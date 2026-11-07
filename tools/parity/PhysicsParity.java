@@ -17,7 +17,8 @@ public class PhysicsParity {
 
     /**
      * 固定的 dt 序列（秒），每步按 f 下标取：
-     * 8ms（正常帧）×2 → 16.7ms → 33.3ms → 50ms（MAX_DT 边界）→ 120ms（&gt;RECOVERY_GAP，触发短路归位）。
+     * 8ms（正常帧）×2 → 16.7ms → 33.3ms → 50ms（旧 MAX_DT 边界；现行 16.67ms，
+     * 这里仍保留 50ms 以覆盖极端 dt）→ 120ms（&gt;RECOVERY_GAP，触发短路归位）。
      * 首帧恒为 8ms，保证每一步都能看到弹簧展开过程，同时覆盖极端 dt 边界。
      */
     static final double[] DTS = {

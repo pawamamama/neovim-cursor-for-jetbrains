@@ -66,8 +66,19 @@ $cp      = (Get-ChildItem $libs -Filter '*.jar' | ForEach-Object { $_.FullName }
 $sources = @(Get-ChildItem -Recurse -File -Filter '*.java' $srcDir | ForEach-Object { $_.FullName })
 Write-Host "[1/4] javac：$($sources.Count) 个 .java，classpath $((Get-ChildItem $libs -Filter '*.jar').Count) 个 jar"
 
-& javac --release 21 -nowarn -g -encoding UTF-8 -classpath $cp -d $classes $sources
-if ($LASTEXITCODE -ne 0) { throw "javac 失败 (exit $LASTEXITCODE)" }
+# 【2026-11-07 修复：源码列表改用 @argfile】
+#
+# 与 tools/settings-probe/build-v-probes.ps1 同一个问题：idea-libs 有 381 个 jar，
+# classpath 本身 27,214 字符；在 worktree（路径比主仓库更深）里再加 37 个源码
+# 绝对路径就超过 Windows 32,767 的命令行上限，javac 起不来。
+# argfile 放在 build\ 根而不是 build\classes\，否则会被第 3 步一起打进 jar。
+$srcArgFile = Join-Path $repo 'build\.offline-srcs.args'
+$sources | ForEach-Object { '"' + ($_ -replace '\\', '\\') + '"' } |
+    Set-Content -LiteralPath $srcArgFile -Encoding UTF8
+& javac --release 21 -nowarn -g -encoding UTF-8 -classpath $cp -d $classes "@$srcArgFile"
+$javacExit = $LASTEXITCODE
+Remove-Item -LiteralPath $srcArgFile -Force -ErrorAction SilentlyContinue
+if ($javacExit -ne 0) { throw "javac 失败 (exit $javacExit)" }
 
 # ---------- 1b) 资源包（src/main/resources 全量）----------
 # properties 必须进 jar，否则运行期 ResourceBundle 找不到包 → 设置页直接抛

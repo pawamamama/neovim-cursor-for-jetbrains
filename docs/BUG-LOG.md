@@ -1159,10 +1159,12 @@ glowWidth = 0.6 × 33.6 = 20.16 px          ← 半径
 
 **已知代码事实（不是根因，只是排查起点）**：
 
-- 每帧 `dt = min(rawDt, MAX_DT = 50ms)`；`recovery = rawDt > 100ms`。
+- 每帧 `dt = min(rawDt, MAX_DT)`；2026-11-07 起 `MAX_DT = 1/60 ≈ 16.67ms`
+  （此前 50ms，见 `CaretAnimator.MAX_DT` 的 javadoc）；`recovery = rawDt > 100ms`。
   见 `CaretAnimator.tick()`。
-- `MAX_DT` 的注释要求它 ≥ `MAX_ADAPTIVE_DELAY_MS = 40ms`，否则调度器交付的
-  33~40ms 间隔会被物理步长丢掉，累计成慢放。
+- 旧注释曾要求 `MAX_DT ≥ MAX_ADAPTIVE_DELAY_MS = 40ms`，否则调度器交付的
+  33~40ms 间隔会被物理步长丢掉、累计成慢放。该契约已于 2026-11-07 明确作废：
+  迟到帧宁可让动画变慢，也不让缎带一帧塌缩。
 - `recovery` 分支：`rawDt ≤ RECOVERY_STEP_CAP_SECONDS` 时按 8ms 一帧推进；
   更长则一次性归位。
 - `DampedSpring.update(dt)` 首句 `animationLength <= dt` 直接归零 —— 一帧到位。

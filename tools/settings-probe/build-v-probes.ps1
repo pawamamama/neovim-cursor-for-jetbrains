@@ -63,7 +63,16 @@ if (Test-Path -LiteralPath $classesDir) { Remove-Item -LiteralPath $classesDir -
 New-Item -ItemType Directory -Force -Path $classesDir | Out-Null
 $srcs = @(Get-ChildItem -Recurse -File -Filter *.java $srcMain | ForEach-Object { $_.FullName })
 Step "javac 源码树（$($srcs.Count) 个 .java）"
-& javac --release 21 -nowarn -g -encoding UTF-8 -classpath $cp -d $classesDir $srcs 2>&1 | Out-Null
+# 【2026-11-07 修复：源码树也要用 @argfile】
+#
+# 与下面探针编译同一个问题：本机 idea-libs 有 381 个 jar，classpath 本身就
+# 27,214 字符；在 worktree（路径比主仓库更深）里再加 37 个源码绝对路径
+# （5,742 字符）就超过 Windows 32,767 的命令行上限，javac 根本起不来，
+# 报「文件名或扩展名太长」。改成 @argfile 后参数不占命令行长度。
+$srcArgFile = Join-Path $tmpRoot 'srcs.args'
+$srcs | ForEach-Object { '"' + ($_ -replace '\\', '\\') + '"' } |
+    Set-Content -LiteralPath $srcArgFile -Encoding UTF8
+& javac --release 21 -nowarn -g -encoding UTF-8 -classpath $cp -d $classesDir "@$srcArgFile" 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { throw '源码树编译失败' }
 
 # ---------- 2. 编译探针 ----------
@@ -87,6 +96,11 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         'VRestoreDefault', 'VDefaultFreeze', 'VColorBinding', 'VTextFacts', 'VLoadState',
         'VReviewFixes', 'VQuadProbeTruth', 'VRgbWash', 'VRankCollapse', 'VDeadField',
         'VSlopePreset', 'VSlopeMigration',
+        # 2026-11-07：A-like 跨行「断带 / 闪一下」的节奏修复（MAX_DT 50ms → 16.67ms）。
+        # 它抓的是「迟到帧被完整喂给弹簧 → 前缘一帧瞬移」这个机制，
+        # 并把上限与 20ms 前缘时长、15.57ms 实测交付中位放在一起断言。
+        # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
+        'VCadence',
         # ============ 2026-10-29：恢复默认值的第三次回归守门 ============
         # VPresetReset 补的是 VRestoreDefault 测不到的缺口：
         # 「恢复按钮有没有顺手把副本条目（customAnimPresets）改写掉」——

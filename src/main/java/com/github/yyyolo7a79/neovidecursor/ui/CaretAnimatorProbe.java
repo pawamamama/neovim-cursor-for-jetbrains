@@ -11,6 +11,20 @@ public final class CaretAnimatorProbe {
     }
 
     /**
+     * 本帧物理步长（秒）：转发 {@link CaretAnimator#physicsStepSeconds(double)}。
+     *
+     * <p>探针断言的就是生产行为，不复刻 {@code Math.min(rawDt, MAX_DT)}。
+     */
+    public static double physicsStepSeconds(double rawDtSeconds) {
+        return CaretAnimator.physicsStepSeconds(rawDtSeconds);
+    }
+
+    /** @return 单帧上限（秒），转发同一个常量 */
+    public static double maxDtSeconds() {
+        return CaretAnimator.maxDtSeconds();
+    }
+
+    /**
      * 【BUG-007】不可见编辑器的调度间隔（纳秒）；可见时返回 {@code -1}（交给原逻辑）。
      *
      * <p>转发生产用的同一个函数，不做任何复刻 —— 探针断言的就是生产行为。

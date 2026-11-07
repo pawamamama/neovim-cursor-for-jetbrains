@@ -75,18 +75,20 @@ public final class VSpring {
                 frames050 - frames035 > 30, "差 " + (frames050 - frames035) + " 帧");
         // 注意一个容易读错的细节：0.05 **不是**「任何 dt 下都瞬移」。
         // 正常帧 dt=8ms 时 0.05 能跑 16 帧 / 128ms（与契约 A-11 的表格逐值吻合）；
-        // 只有某一帧的 dt 冲到 MAX_DT=0.05s（即一次 ≥50ms 的停顿/恢复）才会被首句短路归零。
-        // 契约 §7.2 的原话是「animationLength ≤ dt 时归零，而 MAX_DT = 0.05」，
+        // 只有某一帧的 dt 冲到 0.05s（2026-11-07 之前的 MAX_DT 值；现 MAX_DT = 16.67ms）
+        // 才会被首句短路归零。
+        // 契约 §7.2 的原话是「animationLength ≤ dt 时归零，而当时的 MAX_DT = 0.05」，
         // 所以这里是「最坏帧下的硬边界」，不是「永远瞬移」。
         check("SPR-4 下端 0.05 在正常帧 dt=8ms 下【不会】首帧归零（16 帧 / 128ms）",
                 !shortCircuit005 && framesAt(lens, 0.05) == 16,
                 "首帧静止=" + shortCircuit005 + " 帧数=" + framesAt(lens, 0.05));
 
-        // 下限的另一种写法：0.05 配 dt=0.05（MAX_DT）也立即静止
+        // 下限的另一种写法：0.05 配 dt=0.05（旧 MAX_DT）也立即静止 —— 这条验证的是
+        // DampedSpring 自身的短路边界，与当前 MAX_DT 的值无关
         DampedSpring maxDt = new DampedSpring(0.05);
         maxDt.setPosition(START);
         boolean moved = maxDt.update(0.05);
-        check("SPR-5 animationLength=0.05 且 dt=MAX_DT(0.05) 时第一次 update 即归零",
+        check("SPR-5 animationLength=0.05 且 dt=0.05（旧 MAX_DT）时第一次 update 即归零",
                 !moved && maxDt.getPosition() == 0.0, "moved=" + moved);
 
         // 0.06 应该至少能跑一帧（契约说 0.06 才是实际最小推荐值）
@@ -150,12 +152,12 @@ public final class VSpring {
                 boundary > 0.03 && boundary < 0.05,
                 "第一个能跑的刻度 = " + boundary);
 
-        // ---- 第二个分界：长帧（dt = MAX_DT = 50ms）下的失效边界（供 F-1 的两边界文案）----
+        // ---- 第二个分界：长帧（dt = 50ms，2026-11-07 之前的 MAX_DT）下的失效边界 ----
         // 同理 animationLength <= dt 则归零，长帧 dt = 50ms，
         // 故 rank3 = short x 0.22 必须 > 50ms，即 short > 50 / 0.22 / 1000 = 0.2273。
         // captain 原文案把「0.05」当成 50ms 口径的阈值 —— 这里实测核对真实阈值。
         System.out.println();
-        System.out.println("  前缘（rank3 = short x 0.22）在长帧 dt=MAX_DT=50ms 下的失效边界（实测）：");
+        System.out.println("  前缘（rank3 = short x 0.22）在长帧 dt=50ms（旧 MAX_DT）下的失效边界（实测）：");
         double longBoundary = -1.0;
         for (int ticks = 18; ticks <= 25; ticks++) {
             double shortLen = ticks / 100.0;

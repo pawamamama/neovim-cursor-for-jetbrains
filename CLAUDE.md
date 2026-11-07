@@ -130,11 +130,11 @@ do not hold back on token usage.
 分支         main（2026-10-27 起；此前长期在 fix/f7-override-read）
 ```
 
-## 规模（实测 · 2026-11-04，命令见本节末尾）
+## 规模（实测 · 2026-11-07，命令见本节末尾）
 
 ```
-生产代码   src/main/java/.../neovidecursor/    37 文件 / 21,491 行
-探针       tools/settings-probe/*.java        133 文件 / 34,901 行（118 个 V*.java）
+生产代码   src/main/java/.../neovidecursor/    37 文件 / 22,137 行
+探针       tools/settings-probe/*.java        134 文件 / 36,574 行（119 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
 
@@ -177,7 +177,7 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
              fork 的 remote 已改成 git@github.com:...，`git push fork main` 即可。
 工作区       2026-11-06 A1 分支 worktree 干净；主仓库另有文档改动，发布前由发布任务统一处理 —— **不要 reset / checkout / clean**
 D0 门禁      最近一次 A1 门禁 PASS（2026-11-06，core/NeovideConfig.java 零 diff）
-探针         118 个 V*.java / 133 个 *.java / **117 个注册探针**（2026-11-06 实测）；
+探针         119 个 V*.java / 134 个 *.java / **118 个注册探针**（2026-11-07 实测）；
              最近一次 A1 门禁 ALL PASS（0 失败；VMultiBranchDiag 35 / VPreviewBranch 8 /
              **VTypingSpan 9**）；**改动代码后必须重跑**，不要引用旧结果
 现状摘要     **先读 `docs/CURRENT-STATE-2026-11-04.md`**（页首 2026-11-06 更新：A1 已验收 / 0.9.138-a1 / trailSize / A-E）

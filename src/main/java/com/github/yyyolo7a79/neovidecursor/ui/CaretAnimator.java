@@ -160,30 +160,72 @@ public class CaretAnimator implements Disposable, CaretListener {
     /**
      * 单帧最大时间步长，防止 IDE 卡顿后弹簧"跳变"。
      *
-     * <p><b>【缺陷 1 —— 审计确认】必须 ≥ {@link #MAX_ADAPTIVE_DELAY_MS}。</b>
+     * <p><b>【2026-11-07 从 50ms 改为 1/60 ≈ 16.67ms】</b>
      *
-     * <p>原值 {@code 1.0/30 ≈ 33.3ms}，比调度器的自适应上限 40ms 还小 ——
-     * 这意味着调度器自己会交付 33.3~40ms 的间隔，而物理步长被钳在 33.3ms，
-     * 中间那段（最多 6.7ms）每一帧都被丢掉，累计起来就是
-     * 「慢放 1.3~2.9 倍」。两个门限必须自洽。
+     * <p><b>根因</b>（诊断笔记 §7 / §9：240Hz 单次跨行录像逐帧抽帧 + 调度日志）：
+     * 调度线程实际交付的帧间隔是双峰的 —— 6.9ms 与 15.57ms 交替，另有 20/30/47ms
+     * 的迟到帧。旧上限 50ms 等于「不设防」：47ms 的迟到帧被完整喂给弹簧，后缘角
+     * （animationLength≈0.1s）一帧走完约 56%～90%，整条缎带瞬间塌缩。
+     * 更关键的是 A-like 实验路径（{@code crossShapeExperiment=true}）的前缘角固定为正 20ms
+     * （{@code TrailCorner.A_LIKE_LEADING_ANIMATION_LENGTH}）：
+     * 任何 dt ≥ 20ms 都会命中 {@code DampedSpring.update()} 首句
+     * {@code animationLength <= dt} → 前缘在这一帧内瞬移到位，下一帧又恢复平滑。
+     * 屏幕上就是用户报的「断带、中间闪一下、卡一帧」。
      *
-     * <p>取 {@code 1.0/20 = 50ms}：略大于调度上限 40ms，保证调度能交付的
-     * 任何间隔都能被物理完整推进，不再丢时间。
+     * <p><b>新值同时满足两条约束：</b>
+     * <ol>
+     *   <li><b>&lt; 20ms</b>（前缘吸附时长）：保证任何一帧都不会让前缘角因
+     *       {@code animationLength <= dt} 归零 —— 这是「断带」的直接机制。</li>
+     *   <li><b>≥ 实测正常交付间隔的中位</b>：240Hz 会话 rawDt 的 15ms 桶中位
+     *       15.570ms（诊断 §7.2；该桶占 18.4%）。上限若低于它，常态帧也会被截断，
+     *       整个动画在墙钟上变慢。{@code 1/60 = 16.67ms} 留了约 1.1ms 余量。</li>
+     * </ol>
      *
-     * <p>@verified 2026-11-04：{@code MAX_DT = 1.0/20 = 50ms}；下面的 recovery
-     * 分支在短停顿取 8ms、长停顿取 rawDt，已对照 {@link #tick()} 逐行确认。
+     * <p><b>代价（2026-11-07 用户明确选择「宁可慢也不跳」）</b>：真实间隔超过
+     * 16.67ms 的迟到帧只推进 16.67ms，动画在墙钟上变长（47ms 帧多花 30ms，
+     * 100ms 帧多花 83ms）。>100ms 的停顿仍由 {@link #RECOVERY_GAP_SECONDS}
+     * 的 recovery 分支接管（阈值保持 100ms 不变）。
+     *
+     * <p><b>与 {@link #MAX_ADAPTIVE_DELAY_MS}（40ms）的旧契约不再成立</b>：
+     * 旧注释要求 MAX_DT ≥ 40ms，以免自适应调度交付的间隔被丢掉。现在有意不满足 ——
+     * 诊断 §7.2 的常驻刷新会话实测交付中位 ~15.6ms（40ms 只是 EDT 被长任务
+     * 阻塞时才触达的上界；自适应模式未单独实测）；一旦真的走到 20–40ms，
+     * 说明 EDT 已明显卡顿，此时与迟到帧同样处理：宁可慢，也不让缎带一帧塌缩。若将来要恢复「自适应交付必须
+     * 被完整推进」的语义，必须同时重做本条与 recovery 阈值，不能只改一个数。
+     *
+     * <p>@verified 2026-11-07：值 = {@code 1/60}；证据见
+     * {@code docs/sessions/2026-11-07-cadence/REPORT.md}。
      */
-    private static final double MAX_DT = 1.0 / 20;
+    private static final double MAX_DT = 1.0 / 60;
+
+    /**
+     * 本帧物理步长（秒）：真实间隔与 {@link #MAX_DT} 取小。
+     *
+     * <p>抽成包内静态方法只有一个目的：让守门探针 {@code VCadence} 调用
+     * <b>生产实现</b>，而不是复刻一遍 {@code Math.min(rawDt, MAX_DT)}
+     * （CLAUDE.md 陷阱 3 / 纪律四-G：探针复刻算法 = 假通过的经典来源）。
+     * {@link #tick()} 与探针走同一行代码。
+     *
+     * @param rawDtSeconds 本帧真实间隔（秒）
+     * @return 实际喂给弹簧的步长（秒）
+     */
+    static double physicsStepSeconds(double rawDtSeconds) {
+        return Math.min(rawDtSeconds, MAX_DT);
+    }
+
+    /** 探针用：单帧上限（秒）。转发同一个常量，不复刻。 */
+    static double maxDtSeconds() {
+        return MAX_DT;
+    }
 
     /**
      * 「恢复检测」阈值（秒）：本帧真实间隔超过它，就认为刚从长时间停顿中恢复。
      *
      * <p>触发场景：切到别的窗口再切回、系统休眠唤醒、EDT 被长时间阻塞。
      * 这些情况下 AWT 会延迟派发 {@code invokeLater} 任务，{@code tick()} 整段不执行，
-     * 于是下一帧的 dt 等于离开的整个时长：≤100ms 的停顿中，超过 50ms 的部分被
-     * {@link #MAX_DT} 截断；>100ms 的停顿走 {@link #tick()} 的 recovery 分支
-     * （短停顿按 8ms 分步、长停顿一次性归位）。dt 拉到 50ms 时弹簧一帧走完约 98%
-     * —— 观感就是"回来卡一下"。
+     * 于是下一帧的 dt 等于离开的整个时长：≤100ms 的停顿中，超过 {@link #MAX_DT}
+     * （16.67ms）的部分被截断；>100ms 的停顿走 {@link #tick()} 的 recovery 分支
+     * （短停顿按 8ms 分步、长停顿一次性归位）。
      *
      * <p>阈值取 100ms：正常帧约 8ms，偶发卡顿 20~50ms，都远小于它；
      * 而真正的"离开"通常是几百毫秒到几分钟。取这个量级可以确保
@@ -1249,12 +1291,13 @@ public class CaretAnimator implements Disposable, CaretListener {
             //
             // tick() 开头有 dt = min((now - lastNanos)/1e9, MAX_DT)。
             // 空闲期间 lastNanos 停在最后一次 tick，于是唤醒后的第一帧
-            // dt 直接拉满 MAX_DT = 1/20 = 50ms（正常约 8ms，大 6 倍）。
+            // dt 直接拉满 MAX_DT（2026-11-07 起 = 1/60 ≈ 16.67ms；正常约 8ms）。
             //
             // 而 dt 会原样喂给弹簧：DampedSpring.update() 里 c = exp(-(4/len)·dt)。
             // 取 animationLength = 0.05s、o = 80 时：
-            //   dt = 0.008 → c ≈ 0.527（每帧衰减约 47%，动画跨多帧展开）
-            //   dt = 0.050 → c ≈ 0.018（一帧衰减 98%，等于"瞬移"）
+            //   dt = 0.008  → c ≈ 0.527（每帧衰减约 47%，动画跨多帧展开）
+            //   dt = 0.050  → c ≈ 0.018（一帧衰减 98%，等于"瞬移"）
+            //   dt = 0.0167 → c ≈ 0.263（一帧衰减 74%，仍是可感的跳，故必须重置）
             //
             // 观感上这就是「停几秒后第一次删除到上一行、下方文本并入原行时
             // 卡一下」：位置突变本应由弹簧平滑展开，却被一个超大的 dt
@@ -1416,7 +1459,7 @@ public class CaretAnimator implements Disposable, CaretListener {
         // 保留原始间隔：诊断要用它（lastNanos 下一行就被覆盖了）
         long rawDtNs = now - lastNanos;
         double rawDt = rawDtNs / 1_000_000_000.0;
-        double dt = Math.min(rawDt, MAX_DT);
+        double dt = physicsStepSeconds(rawDt);
         boolean recovery = rawDt > RECOVERY_GAP_SECONDS;
         lastNanos = now;
 
