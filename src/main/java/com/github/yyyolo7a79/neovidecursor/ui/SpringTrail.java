@@ -175,6 +175,22 @@ final class SpringTrail {
     /** 构造时传入的配置（assignRanks 用 trailFactors / shortAnimationLength 等算时长）。 */
     private final NeovideConfig config;
 
+    // ==================== C2（2026-11-07）快速连发时间门控 ====================
+
+    /** 快速连发窗口：相邻两次目标变化间隔 &lt; 80ms 视为 burst。 */
+    static final long BURST_WINDOW_NS = 80_000_000L;
+
+    /**
+     * C2 总开关：jar 默认开启；{@code -Dneovide.cursor.burstSnap=false} 可关闭
+     * （探针与「只含 A」的构建用它验证关闭后逐位不变）。
+     */
+    // BUILD_AC：A + C2，默认开启（-Dneovide.cursor.burstSnap=false 可关）。
+    static final boolean BURST_SNAP_ENABLED =
+            !"false".equalsIgnoreCase(System.getProperty("neovide.cursor.burstSnap", "true"));
+
+    /** 本 trail 上一次目标变化的时刻；0 = 尚未发生过（首次不判 burst）。 */
+    private long lastJumpNanos;
+
     /**
      * 让本光标从另一个光标的当前形状起飞（多光标新增时调用）。
      *
@@ -215,6 +231,16 @@ final class SpringTrail {
             snapToTarget();
             initialized = true;
         } else {
+            // 【C2 2026-11-07】时间门控：只有「距上一次目标变化 < 80ms」才下发 burst。
+            // 慢速单键（150–250ms）不会命中 → 四角时长与改动前逐位相同。
+            long now = System.nanoTime();
+            boolean burst = BURST_SNAP_ENABLED
+                    && lastJumpNanos != 0L
+                    && (now - lastJumpNanos) < BURST_WINDOW_NS;
+            lastJumpNanos = now;
+            for (TrailCorner corner : corners) {
+                corner.setBurstSnap(burst);
+            }
             jumped = true;
         }
         return true;
