@@ -231,6 +231,53 @@ final class RenderScheduler {
         });
     }
 
+    /** 精确等待的粗睡余量：先睡到 {@code due - 2ms}，最后 2ms 用 onSpinWait 补齐。 */
+    private static final long PRECISE_COARSE_LEAD_NS = 2_000_000L;
+
+    /**
+     * 精确等待到 {@code dueNanos}（A1）。
+     *
+     * <p>只在动画进行中调用：先粗睡（留 {@link #PRECISE_COARSE_LEAD_NS} 余量），
+     * 最后一段 {@code Thread.sleep(0)} 让出一次后 {@code onSpinWait} 到点。
+     *
+     * <p>抽成包内静态方法，供 {@code VScheduler} 用真实时钟测量等待误差
+     * （探针调用生产实现，不复刻）。
+     */
+    static void awaitUntil(long dueNanos) throws InterruptedException {
+        long remain = dueNanos - System.nanoTime();
+        if (remain > PRECISE_COARSE_LEAD_NS) {
+            long sleepMs = (remain - PRECISE_COARSE_LEAD_NS) / 1_000_000L;
+            if (sleepMs > 0) {
+                Thread.sleep(sleepMs);
+            }
+        }
+        if (System.nanoTime() < dueNanos) {
+            Thread.sleep(0);
+            while (System.nanoTime() < dueNanos) {
+                Thread.onSpinWait();
+            }
+        }
+    }
+
+    /**
+     * 把用户目标帧率向下对齐到刷新率的整数因数（A1，纯函数）。
+     *
+     * <p><b>当前不接线</b>：P1 尚未拍板，只由 {@code VScheduler} 逐值断言。
+     * 规则：{@code targetFps=144 / refresh=240 → 120}、{@code 125 → 120}、
+     * {@code 60 → 60}；刷心率未知（{@code <= 0}）→ 原值。
+     */
+    static int fpsAlignedToRefresh(int targetFps, int refreshHz) {
+        if (targetFps <= 0 || refreshHz <= 0) {
+            return targetFps;
+        }
+        for (int fps = targetFps; fps >= 1; fps--) {
+            if (refreshHz % fps == 0) {
+                return fps;
+            }
+        }
+        return targetFps;
+    }
+
     private static void loop() {
         // 【H-1 / U-H-3 配套】「连续失败」是**这一条线程**的状态，不能是 static。
         //
@@ -269,10 +316,14 @@ final class RenderScheduler {
             try {
                 long now = System.nanoTime();
                 long due = now + MAX_SLEEP_MS * 1_000_000L;
+                // 【A1 2026-11-07】只有最早到期的那一个是「动画中」时才精确等待；
+                // 静止/空闲仍走原来的粗睡眠（避免常驻自旋）。
+                boolean precise = false;
                 for (CaretAnimator a : ANIMATORS) {
                     long d = a.nextDueNanos;
                     if (d < due) {
                         due = d;
+                        precise = a.preciseWait;
                     }
                 }
 
@@ -286,6 +337,16 @@ final class RenderScheduler {
                 // 实测（BenchGranularity）：连续 sleep(4) 能到 221~223fps，
                 // 说明系统粒度足够；忙等反而更差（180fps，因为占用调度时间片）。
                 // 所以不足 1ms 时用 onSpinWait 短暂让出，而不是死循环空转。
+                if (precise) {
+                    // 【A1 2026-11-07】动画进行中：粗睡留 2ms 余量，最后用 onSpinWait 到点。
+                    // 静止/空闲不会走到这里（preciseWait=false），因此不会常驻自旋。
+                    try {
+                        awaitUntil(due);
+                    } catch (InterruptedException e) {
+                        // 被 wakeUp() / register / unregister 打断：立刻重算最早到期时刻。
+                        continue;
+                    }
+                } else {
                 long remainNs = due - System.nanoTime();
                 if (remainNs >= 1_000_000L) {
                     try {
@@ -317,6 +378,7 @@ final class RenderScheduler {
                         Thread.onSpinWait();
                     }
                 }
+                } // 【A1】非精确等待分支（静止/空闲）结束
 
                 // 睡醒（或本来就已到期）：投递本轮所有到期的 animator
                 if (!dispatchDue()) {
@@ -459,6 +521,9 @@ final class RenderScheduler {
             // 【修法】失败时把两个标志回滚到「未投递」状态，并记一行 warn。
             // 只在异常路径生效，正常路径零变化。
             try {
+                // 【A0 2026-11-07】记录投递时刻，供 [tick] 行把 dispatchLag 拆成
+                // sleepLate（调度线程睡过头）与 edtWait（EDT 排队）。仅诊断，不参与调度。
+                animator.lastPostedNanos = System.nanoTime();
                 SwingUtilities.invokeLater(animator::runTick);
                 // 【M-2】成功投递一次即归零，与 refreshTarget / tick 的「连续失败」语义一致。
                 animator.invokeLaterFailureCount = 0;

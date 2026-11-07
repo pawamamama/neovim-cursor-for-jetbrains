@@ -669,6 +669,31 @@ public class CaretAnimator implements Disposable, CaretListener {
      */
     volatile long lastDispatchedDueNanos = Long.MIN_VALUE;
 
+    /**
+     * 【A0 2026-11-07】调度线程调用 {@code invokeLater} 时的 {@code nanoTime}。
+     *
+     * <p>用途：把 {@code dispatchLag = run - due} 拆成两段，判断卡顿到底是
+     * 「调度线程睡过头」还是「EDT 排队」：
+     * <ul>
+     *   <li>{@code sleepLate = posted - due}：调度线程睡过头多少；</li>
+     *   <li>{@code edtWait = run - posted}：投递后 EDT 排队多久才轮到我们。</li>
+     * </ul>
+     * 只在 {@code diagLogging=true} 时被写进 {@code [tick]} 行；不参与任何调度决策。
+     * 调度线程写、EDT 读，故 volatile。
+     */
+    volatile long lastPostedNanos = Long.MIN_VALUE;
+
+    /**
+     * 【A1 2026-11-07】下一次到期是否希望调度线程使用精确等待。
+     *
+     * <p>只在「本帧有动画」时为 true —— 静止/空闲仍走原来的粗睡眠，避免常驻自旋。
+     * 由 {@link #scheduleNextDue()} 写入，{@link RenderScheduler} 读取。
+     */
+    volatile boolean preciseWait = false;
+
+    /** 本帧是否处于动画/移动状态；{@link #scheduleNextDue()} 用它刷新 {@link #preciseWait}。 */
+    private boolean lastFrameActive;
+
     // 【0.9.126】原 lastAnimatingNanos / lastGlowStrength 已删除。
     // 辉光状态改为逐拖尾的 GlowState（见 glowStates），保持期从「最后一次移动」
     // 起算而不是「最后一次可见」，因此不再需要这两个全局计时字段。
@@ -1153,12 +1178,13 @@ public class CaretAnimator implements Disposable, CaretListener {
      * @param note    出口原因：ok / no-trail / not-showing
      */
     private void traceTick(long rawDtNs, double dt, boolean recovery, boolean showing,
-                           int trails, int quads, long dispatchLagNs, long costNs,
+                           int trails, int quads, long dispatchLagNs,
+                           long sleepLateNs, long edtWaitNs, long costNs,
                            String note) {
         CursorDiag.tickTrace(traceId, rawDtNs, dt, recovery, showing, trails, quads,
                 panel.getWidth(), panel.getHeight(),
                 content.getWidth(), content.getHeight(),
-                currentDelayMs, dispatchLagNs, costNs, note);
+                currentDelayMs, dispatchLagNs, sleepLateNs, edtWaitNs, costNs, note);
     }
 
     // ==================== 渲染调度 ====================
@@ -1249,6 +1275,8 @@ public class CaretAnimator implements Disposable, CaretListener {
         }
         // 单帧耗时已超过 delay：立即到期（追赶），不额外等一个 delay —— 对齐基线
         nextDueNanos = Math.max(next, now);
+        // 【A1 2026-11-07】只有动画中的到期才启用精确等待；静止/空闲保持粗睡眠。
+        preciseWait = lastFrameActive;
     }
 
     /** 供 {@link RenderScheduler} 在投递前判断是否已销毁（{@code dispose()} 与本字段置位之间只有极短窗口） */
@@ -1456,6 +1484,14 @@ public class CaretAnimator implements Disposable, CaretListener {
         // 它把「我们慢」与「EDT 被别人占住」分开：tick 自身耗时看 cost，等不到 EDT 看 dispatchLag。
         long dispatchedDue = lastDispatchedDueNanos;
         long dispatchLagNs = (dispatchedDue == Long.MIN_VALUE) ? -1L : now - dispatchedDue;
+        // 【A0 2026-11-07】把 dispatchLag 拆成两段（详见 lastPostedNanos 的 javadoc）：
+        //   sleepLate = 调度线程投递时已经比目标到期时刻晚了多少
+        //   edtWait   = 投递后到 tick 真正开始之间，EDT 排队了多久
+        // 只有诊断开启时才读 / 计算这两个量；关闭时保持 -1，零额外开销。
+        long posted = CursorDiag.enabled() ? lastPostedNanos : Long.MIN_VALUE;
+        long sleepLateNs = (posted == Long.MIN_VALUE || dispatchedDue == Long.MIN_VALUE)
+                ? -1L : posted - dispatchedDue;
+        long edtWaitNs = (posted == Long.MIN_VALUE) ? -1L : now - posted;
         // 保留原始间隔：诊断要用它（lastNanos 下一行就被覆盖了）
         long rawDtNs = now - lastNanos;
         double rawDt = rawDtNs / 1_000_000_000.0;
@@ -1554,7 +1590,7 @@ public class CaretAnimator implements Disposable, CaretListener {
                 forceResync = true;
             }
             traceTick(rawDtNs, dt, recovery, content.isShowing(), 0, panel.quadCount(),
-                    dispatchLagNs, System.nanoTime() - tickStart, "no-trail");
+                    dispatchLagNs, sleepLateNs, edtWaitNs, System.nanoTime() - tickStart, "no-trail");
             return;
         }
 
@@ -1572,7 +1608,7 @@ public class CaretAnimator implements Disposable, CaretListener {
             currentDelayMs = (int) (currentDelayNs / 1_000_000L);
             wasHidden = true;
             traceTick(rawDtNs, dt, recovery, false, activeTrails.size(), panel.quadCount(),
-                    dispatchLagNs, System.nanoTime() - tickStart, "not-showing");
+                    dispatchLagNs, sleepLateNs, edtWaitNs, System.nanoTime() - tickStart, "not-showing");
             return;
         }
 
@@ -1602,13 +1638,15 @@ public class CaretAnimator implements Disposable, CaretListener {
             anyAnimating = tickSpring(dt, now);
         }
 
-        currentDelayNs = computeNextDelayNs(moved || anyAnimating);
+        final boolean frameActive = moved || anyAnimating;
+        currentDelayNs = computeNextDelayNs(frameActive);
         currentDelayMs = (int) (currentDelayNs / 1_000_000L);
+        lastFrameActive = frameActive;
 
-        recordFrameStats(now, moved || anyAnimating);
+        recordFrameStats(now, frameActive);
 
         traceTick(rawDtNs, dt, recovery, true, activeTrails.size(), panel.quadCount(),
-                dispatchLagNs, System.nanoTime() - tickStart, "ok");
+                dispatchLagNs, sleepLateNs, edtWaitNs, System.nanoTime() - tickStart, "ok");
     }
 
     /**

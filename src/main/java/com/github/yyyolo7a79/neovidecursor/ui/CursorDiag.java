@@ -1156,7 +1156,9 @@ eovide-cursor-diag.log}
     static void tickTrace(int id, long rawDtNs, double dt, boolean recovery,
                           boolean showing, int trails, int quads,
                           int panelW, int panelH, int contentW, int contentH,
-                          int delayMs, long dispatchLagNs, long costNs, String note) {
+                          int delayMs, long dispatchLagNs,
+                          long sleepLateNs, long edtWaitNs,
+                          long costNs, String note) {
         if (!enabled()) {
             return;
         }
@@ -1184,6 +1186,10 @@ eovide-cursor-diag.log}
                 + " content=" + contentW + "x" + contentH
                 + " delayMs=" + delayMs
                 + " dispatchLag=" + (dispatchLagNs < 0 ? "?" : ms(dispatchLagNs / 1e6))
+                // 【A0 2026-11-07】dispatchLag 的两段拆分；追加在行尾，避免破坏
+                // build/analyze-log.ps1 与 diag/extract.py 的固定字段顺序。
+                + " sleepLate=" + (sleepLateNs < 0 ? "?" : ms(sleepLateNs / 1e6))
+                + " edtWait=" + (edtWaitNs < 0 ? "?" : ms(edtWaitNs / 1e6))
                 + " cost=" + (costNs / 1000) + "us"
                 + " note=" + note);
     }
