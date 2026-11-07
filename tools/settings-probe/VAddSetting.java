@@ -1,3 +1,4 @@
+import com.github.yyyolo7a79.neovidecursor.core.DampedSpring;
 import com.github.yyyolo7a79.neovidecursor.core.NeovideConfig;
 import com.github.yyyolo7a79.neovidecursor.core.TrailCorner;
 import com.github.yyyolo7a79.neovidecursor.settings.CursorPresets;
@@ -234,6 +235,14 @@ public final class VAddSetting {
  *   <li>X-7：真实面板里开关置灰 {@code trailSize}、保留值，并只让 {@code crossPreview}
  *       消费开关，{@code inlinePreview} / {@code glowPreview} 不消费；
  *       预览开启态必须真的出现 20ms 前缘。</li>
+ *   <li>X-8（2026-11-07 VS 1.0.1 语义对齐）：吸附判定的方向基准是
+ *       「新目标 − <b>上一目标</b>」并按 {@code width/height} 归一，
+ *       不是「新目标 − 当前位置」。构造「当前位置滞后于上一目标」的场景，
+ *       按 VS 基准下方两角应成对 20ms；若改回当前位置基准只有 1 个角吸附。
+ *       实验关的同一场景必须仍走旧三档（零差异）。</li>
+ *   <li>X-9（同日）：velocity 复位条件与 VS 1.0.1 一致 —— 实验路径只有
+ *       {@code len > 0.075} 才 reset。100ms 角复位，72/42/22ms 角保留；
+ *       实验关与单行短跳仍无条件复位（旧行为逐位不变）。</li>
  * </ul>
  *
  * <p><b>驱动方式</b>：用反射调用生产 {@code ui.SpringTrail}（包私有）走真实链路
@@ -269,6 +278,8 @@ final class VCrossShapeExperiment {
         singleLineUnaffected();
         failureModelAbsent();
         panelAndPreview();
+        leadingAlignmentUsesPreviousTarget();
+        velocityResetMatchesVs();
 
         System.out.println();
         System.out.printf("=== V-CROSS-SHAPE-EXPERIMENT 结果：PASS %d，FAIL %d ===%n", pass, fail);
@@ -545,6 +556,111 @@ final class VCrossShapeExperiment {
                         + " 关=" + java.util.Arrays.toString(offDurations));
     }
 
+    // ==================== X-8：吸附判定的方向基准 ====================
+
+    /**
+     * 构造「当前位置滞后于上一目标」的真实链路场景：
+     *
+     * <pre>
+     *   A(100,100) ──右移 40px──▶ B(140,100)   仅推进一帧 → 当前位置几乎没动
+     *                                    │
+     *                                  下移 40px
+     *                                    ▼
+     *                                  C(140,140)
+     * </pre>
+     *
+     * <p>第二次跳转（B→C）的「上一目标 → 新目标」是<b>纯垂直向下</b>：
+     * 按 VS 1.0.1 的 {@code jv = (t − pd)/dim} 归一后方向为 (0,1)，
+     * 下方两角 BR/BL 的对齐度都是 +0.707 &gt; 0.5，必须成对拿到 20ms。
+     *
+     * <p>而「新目标 − 当前实际位置」是斜向右下（当前位置停在约 x=100.7），
+     * 只有 BR 一只角超过 0.5、BL 只有约 +0.02 —— 两种基准给出不同结果，
+     * 这就是 X-8a/X-8b 的区分点。若吸附判定被改回当前位置基准，
+     * BL 会退回按 rank 取 42ms，X-8a 当场红。
+     */
+    private static void leadingAlignmentUsesPreviousTarget() throws Exception {
+        double[] on = driveLagged(cfg(0.1f), true);
+        check("X-8a 实验开 · 滞后场景：按 VS 基准（上一目标→新目标=纯垂直）下方两角成对 20ms",
+                eqArray(on, new double[]{
+                        0.1, 0.072, A_LIKE_LEADING_SECONDS, A_LIKE_LEADING_SECONDS}),
+                "实际=" + java.util.Arrays.toString(on));
+        check("X-8b 吸附角数量 = 2（「新目标−当前位置」基准只会有 1 个）",
+                countValue(on, A_LIKE_LEADING_SECONDS) == 2,
+                "20ms 角数=" + countValue(on, A_LIKE_LEADING_SECONDS));
+
+        // 实验关：同一场景必须仍走旧三档（rank0=100ms / rank1=50ms / 其余 0），
+        // 与实验代码的任何基准都无关 —— 这是「关掉时逐位不变」的直接证据。
+        double[] off = driveLagged(cfg(0.1f), false);
+        check("X-8c 实验关 · 同一滞后场景仍走旧三档（新基准不生效）",
+                eqArray(off, new double[]{0.1, 0.05, 0.0, 0.0}),
+                "实际=" + java.util.Arrays.toString(off));
+    }
+
+    // ==================== X-9：velocity 复位条件 ====================
+
+    /** VS 1.0.1 的 {@code animationResetThreshold}（秒）：只有更长的动画才清旧动能。 */
+    private static final double VS_RESET_THRESHOLD = 0.075;
+
+    /**
+     * 直接对生产 {@link TrailCorner#jump} 预置 velocity，再读 jump 后的 velocity。
+     *
+     * <p>为什么直接调 {@code jump()} 而不走 {@code SpringTrail.update()}：
+     * {@code update()} 会在 jump 之后立刻推进弹簧、改写 velocity，
+     * 于是「jump 时到底 reset 了没有」就再也观测不到。直接调生产方法、
+     * 在 jump 前后各读一次，是唯一能精确观测复位条件的链路。
+     *
+     * <p>角点取左上角（-0.5,-0.5）、纯水平右移：它的对齐度恒为 −0.707，
+     * 永不吸附 —— 时长完全由传入的 rank 决定，于是四档 100/72/42/22ms
+     * 都能各自命中，不受吸附覆盖。
+     */
+    private static double velocityAfterJump(boolean experiment, int charsMoved, int rank)
+            throws Exception {
+        TrailCorner corner = new TrailCorner(-0.5, -0.5, cfg(0.1f));
+        corner.setCrossShapeExperiment(experiment);
+        corner.setCharsMoved(charsMoved);
+        corner.snapTo(W, H, X0, Y0);              // 建立「上一目标」，否则首帧方向不可用
+        setCornerVelocity(corner, 5.0);           // 残留动能，用于观测是否被清
+        corner.jump(W, H, X0 + 20, Y0, rank);     // 纯水平右移
+        return cornerVelocity(corner);
+    }
+
+    private static void velocityResetMatchesVs() throws Exception {
+        double[] kept = new double[4];
+        for (int rank = 0; rank < 4; rank++) {
+            kept[rank] = velocityAfterJump(true, 99, rank);
+        }
+        check("X-9a 实验开：100ms 角（rank0）复位 velocity",
+                kept[0] == 0.0, "velocity=" + kept[0]);
+        check("X-9b 实验开：72ms 角（rank1）保留 velocity（0.072 ≤ 0.075）",
+                kept[1] == 5.0, "velocity=" + kept[1]);
+        check("X-9c 实验开：42ms 角（rank2）保留 velocity",
+                kept[2] == 5.0, "velocity=" + kept[2]);
+        check("X-9d 实验开：22ms 角（rank3）保留 velocity",
+                kept[3] == 5.0, "velocity=" + kept[3]);
+
+        double threshold = productionResetThreshold();
+        check("X-9e 生产复位阈值 = VS 1.0.1 的 0.075",
+                Math.abs(threshold - VS_RESET_THRESHOLD) < 1e-9,
+                "生产常量=" + threshold);
+
+        double[] off = new double[4];
+        for (int rank = 0; rank < 4; rank++) {
+            off[rank] = velocityAfterJump(false, 99, rank);
+        }
+        check("X-9f 实验关：四档全部无条件复位（旧行为逐位不变）",
+                off[0] == 0.0 && off[1] == 0.0 && off[2] == 0.0 && off[3] == 0.0,
+                "velocity=" + java.util.Arrays.toString(off));
+
+        double[] shortJump = new double[4];
+        for (int rank = 0; rank < 4; rank++) {
+            shortJump[rank] = velocityAfterJump(true, 1, rank);
+        }
+        check("X-9g 实验开但单行短跳：仍无条件复位（VS 语义不进短跳分支）",
+                shortJump[0] == 0.0 && shortJump[1] == 0.0
+                        && shortJump[2] == 0.0 && shortJump[3] == 0.0,
+                "velocity=" + java.util.Arrays.toString(shortJump));
+    }
+
     // ==================== 生产路径调用 ====================
     //
     // 不复制 rank 排序：反射实例化包私有的生产 ui.SpringTrail，
@@ -668,6 +784,56 @@ final class VCrossShapeExperiment {
             out[i] = corners[i].animationLengthForProbe();
         }
         return out;
+    }
+
+    /**
+     * 「当前位置滞后于上一目标」的真实链路驱动（X-8）。
+     *
+     * <p>三次 target：A → B（右移 40px）→ C（正下方 40px）。A→B 之后只推进
+     * <b>一帧</b>（8ms），四角只用掉约 4% 的位移 —— 当前位置仍停在 A 附近，
+     * 而 {@code previousDest} 已经是 B。于是第二次 jump 时：
+     * <ul>
+     *   <li>「上一目标 → 新目标」= B→C = 纯垂直；</li>
+     *   <li>「新目标 − 当前位置」= 斜向右下。</li>
+     * </ul>
+     * 这正是 X-8 要区分的两种基准。
+     */
+    private static double[] driveLagged(NeovideConfig config, boolean experiment) throws Exception {
+        Object trail = newTrail(config);
+        setTrailExperiment(trail, experiment);
+        setTrailChars(trail, 99);
+        setTrailTarget(trail, X0, Y0, W, H);              // A：首次直接吸附
+        setTrailTarget(trail, X0 + 40, Y0, W, H);         // B：右移 40px
+        tickTrail(trail, 0.008);                          // 只推进一帧 → 当前位置滞后
+        setTrailTarget(trail, X0 + 40, Y0 + 40, W, H);    // C：B 的正下方 40px
+        tickTrail(trail, 0.008);                          // 第二次 jump
+        return cornerDurations(trail);
+    }
+
+    /** 读角点的 X 轴弹簧（生产字段，探针专用反射，不复制任何算法）。 */
+    private static DampedSpring cornerSpring(TrailCorner corner) throws Exception {
+        Field f = TrailCorner.class.getDeclaredField("springX");
+        f.setAccessible(true);
+        return (DampedSpring) f.get(corner);
+    }
+
+    private static double cornerVelocity(TrailCorner corner) throws Exception {
+        return cornerSpring(corner).getVelocityForProbe();
+    }
+
+    private static void setCornerVelocity(TrailCorner corner, double velocity) throws Exception {
+        cornerSpring(corner).setVelocityForProbe(velocity);
+    }
+
+    /** 读生产复位阈值（拿不到就返回 NaN，断言必红）。 */
+    private static double productionResetThreshold() {
+        try {
+            Field f = TrailCorner.class.getDeclaredField("A_LIKE_VELOCITY_RESET_THRESHOLD");
+            f.setAccessible(true);
+            return f.getDouble(null);
+        } catch (Throwable t) {
+            return Double.NaN;
+        }
     }
 
     /** 读生产常量（拿不到就返回 NaN，断言必红）。 */

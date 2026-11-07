@@ -111,6 +111,22 @@ public class TrailCorner {
     /** 判定「该角位于运动前方」的对齐度阈值；严格大于才吸附。 */
     private static final double A_LIKE_LEADING_ALIGNMENT_THRESHOLD = 0.5;
 
+    /**
+     * A-like 实验路径的 velocity 复位阈值（秒），逐字取自 VS Code 1.0.1 的
+     * {@code animationResetThreshold = 0.075}。
+     *
+     * <p>VS 的 {@code jump()} 结尾是「只有动画时长大于该阈值才清空旧动能」：
+     * {@code if (len > animationResetThreshold) { ax.reset(); ay.reset(); }}。
+     * 于是 100ms 的后缘角会清掉上一次运动的惯性，而 72/42/22ms 的前缘角
+     * <b>保留</b> velocity、让连续跳转更连贯 —— 这是形状观感的一部分。
+     *
+     * <p><b>只用于实验路径</b>（{@code crossShapeExperiment == true} 且非短跳）。
+     * 实验关与单行短跳仍是本文件自 0.9.88 起的无条件 {@code reset()}：
+     * 那是修复「同行删除先停顿一下」的关键（见 {@code jump()} 结尾注释），
+     * 本轮不许动。
+     */
+    private static final double A_LIKE_VELOCITY_RESET_THRESHOLD = 0.075;
+
     /** 零尺寸告警只报一次：四角每帧都会 jump，逐次记会把日志刷爆。 */
     private static final java.util.concurrent.atomic.AtomicBoolean ZERO_SIZE_WARNED =
             new java.util.concurrent.atomic.AtomicBoolean();
@@ -256,6 +272,13 @@ public class TrailCorner {
         double deltaYpx = destY - previousDestY;
 
         double animationLength;
+
+        // 【2026-11-07 VS 1.0.1 语义对齐】是否清空弹簧旧动能。
+        //
+        // 默认 true = 本插件自 0.9.88 起的无条件复位，实验关与单行短跳逐位不变。
+        // 只有实验路径（crossShapeExperiment && 非短跳）会把它改成
+        // `animationLength > A_LIKE_VELOCITY_RESET_THRESHOLD`（VS 1.0.1 的语义）。
+        boolean resetVelocity = true;
 
         // ==================== 短跳判定 ====================
         //
@@ -432,6 +455,10 @@ public class TrailCorner {
             // 用它判断「是不是前缘」保证吸附角与最高 rank 角一致，
             // 不会出现「rank 说它最靠前、吸附判据说它不是」的两套判据打架。
             animationLength = crossShapeExperimentLength(width, height, centerX, centerY, rank);
+
+            // 【VS 1.0.1 的复位语义】len > animationResetThreshold(0.075) 才清旧动能。
+            // 20/42/72ms 角保留 velocity，100ms 角复位 —— 与 VS 的 jump() 结尾一致。
+            resetVelocity = animationLength > A_LIKE_VELOCITY_RESET_THRESHOLD;
         } else {
             // ---- 原版三档分配（跨行 / 大跨度）----
             //
@@ -499,8 +526,17 @@ public class TrailCorner {
         // 这不是偏离原版：原版 JS 的 Corner.jump() 结尾是【无条件】
         // `this.animationX.reset(); this.animationY.reset();`
         // 反而是本插件早期加的 animationResetThreshold 守卫引入了缺陷。
-        springX.reset();
-        springY.reset();
+        // 【2026-11-07 补充：实验路径按 VS 1.0.1 条件复位】
+        //
+        // 上面这段「无条件归零」是 0.9.88 修「同行删除先停顿」的结论，继续保持；
+        // 但 VS 1.0.1 的 jump() 并不是无条件 —— 它只在 `len > 0.075` 时清旧动能
+        // （20ms 吸附角与 72/42ms 前缘角保留 velocity）。既然本开关的目的就是
+        // 复刻 VS 1.0.1 的 A-like，实验路径必须同语义，否则连续跳转的形状对不上。
+        // 实验关 / 单行短跳的 resetVelocity 恒为 true，与修复前逐位一致。
+        if (resetVelocity) {
+            springX.reset();
+            springY.reset();
+        }
     }
 
     /**
@@ -515,19 +551,69 @@ public class TrailCorner {
      * <p>这里刻意不读 {@code trailSize}，也不读单行参数；因此同一路径改变拖尾密度
      * 时四角时长不变，而关闭开关时仍走旧三档公式。
      *
-     * <p><b>对齐度的含义</b>：{@link #calculateDirectionAlignment} 返回
-     * 「归一化后的运动方向」与「角点相对方向」的点积，取值 -1~1。
-     * 纯水平右移时右侧两角同为 +0.707 &gt; 0.5 → 两只前缘角都拿 20ms（前缘成对）；
+     * <p><b>对齐度的含义</b>：返回「归一化后的运动方向」与「角点相对方向」的点积，
+     * 取值 -1~1。<b>2026-11-07 起实验路径的方向基准换成
+     * {@link #crossShapeLeadingAlignment}（新目标 − 上一目标）</b>，
+     * 与 VS Code 1.0.1 的 {@code jump()} 一致；不再使用
+     * {@link #calculateDirectionAlignment}（新目标 − 当前位置）。
+     * 后者仍是 rank 排序与单行路径的判据，语义不动。
+     *
+     * <p>纯水平右移时右侧两角同为 +0.707 &gt; 0.5 → 两只前缘角都拿 20ms（前缘成对）；
      * 斜跳时通常只有一只角超过阈值 —— 与上游一致。
      */
     private double crossShapeExperimentLength(double width, double height,
                                               double centerX, double centerY, int rank) {
-        double leadingAlignment = calculateDirectionAlignment(width, height, centerX, centerY);
+        double leadingAlignment = crossShapeLeadingAlignment(width, height, centerX, centerY);
         if (leadingAlignment > A_LIKE_LEADING_ALIGNMENT_THRESHOLD) {
             return A_LIKE_LEADING_ANIMATION_LENGTH;
         }
         int i = Math.max(0, Math.min(rank, A_LIKE_TRAIL_FACTORS.length - 1));
         return config.animationLength * A_LIKE_TRAIL_FACTORS[i];
+    }
+
+    /**
+     * 实验路径专用的「前缘对齐度」：方向基准是<b>新目标 − 上一目标</b>，
+     * 且先按 {@code width/height} 归一再取单位向量 —— 逐行对应 VS Code 1.0.1：
+     *
+     * <pre>
+     *   const t  = this.getDest(c, dim);
+     *   const jv = { x: (t.x - this.pd.x) / dim.width,
+     *                y: (t.y - this.pd.y) / dim.height };
+     *   const leadingAlignment = normalize(jv).x * normalize(this.rp).x +
+     *                            normalize(jv).y * normalize(this.rp).y;
+     * </pre>
+     *
+     * <p><b>为什么不能复用 {@link #calculateDirectionAlignment}</b>：那个方法内部是
+     * {@code dest - current}（当前位置），而鼠标拖动 / 连续跳转时当前位置天然滞后
+     * 于上一目标，方向会被「残余位移」带偏；且它直接用像素差归一，不先除以
+     * 光标宽高，宽高差别大时斜向移动的方向与 VS 不同。这两点都会让吸附角集合
+     * 与 VS 对不上，形状自然对不上。{@code calculateDirectionAlignment} 仍服务
+     * {@code SpringTrail.assignRanks()} 的 rank 排序（VS 的 rank 也用当前位置基准，
+     * 见其 {@code updateLoop}），所以<b>不能改它</b>。
+     *
+     * <p>{@code previousDestX/Y} 与 VS 的 {@code pd} 同义、更新时机也相同：
+     * 二者都只在「目标变化」的 {@code update()} 里写入，而 {@code jump()} 发生在其之前，
+     * 因此 jump 读到的正是「上一帧锁定的目标」。
+     *
+     * @return -1~1 的对齐度；零尺寸或零位移时返回 0（不吸附），不产生 NaN
+     */
+    private double crossShapeLeadingAlignment(double width, double height,
+                                              double centerX, double centerY) {
+        // 零/NaN 尺寸不除法：与 jump() 里 L-8 的守卫同一原则，
+        // 退回旧判据也不影响「零尺寸时本就不该产生新吸附」。
+        if (!(width > 0) || !(height > 0)) {
+            return calculateDirectionAlignment(width, height, centerX, centerY);
+        }
+        double destX = destX(centerX, width);
+        double destY = destY(centerY, height);
+        double jumpX = (destX - previousDestX) / width;
+        double jumpY = (destY - previousDestY) / height;
+        double len = Math.hypot(jumpX, jumpY);
+        // `!(len > 0)` 同时挡住 0 与 NaN：此时没有方向可言，判为不吸附。
+        if (!(len > 0)) {
+            return 0;
+        }
+        return (jumpX / len) * relativeNormX + (jumpY / len) * relativeNormY;
     }
 
     // ==================== 物理推进 ====================
