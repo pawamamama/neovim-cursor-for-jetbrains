@@ -96,11 +96,10 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         'VRestoreDefault', 'VDefaultFreeze', 'VColorBinding', 'VTextFacts', 'VLoadState',
         'VReviewFixes', 'VQuadProbeTruth', 'VRgbWash', 'VRankCollapse', 'VDeadField',
         'VSlopePreset', 'VSlopeMigration',
-        # 2026-11-08：42 固定步长（物理步长恒为 1/120 s ≈ 8.333ms，与真实帧间隔解耦）。
-        # 抓的是「每帧推进量不等 → 形状一顿一顿」这个机制；断言任意 rawDt
-        # （1/8/30/200ms/2s）都得到 1/120 s、步长 < 20ms 前缘（不会一帧归零）、
-        # recovery 语义未变，并用源码文本锁住 tick() 的调用点不被绕过。
-        # 历史：2026-11-07 它守的是 MAX_DT 上限（50ms → 16.67ms），42 后该常量已删除。
+        # 2026-11-08：撤回固定步长，回到 min(rawDt, MAX_DT=50ms)（v0.9.127 口径）。
+        # 断言边界映射 1/8/30/200ms→1/8/30/50ms、上限常量、50ms 的已知取舍
+        # （20ms 前缘会一帧归零，2026-11-07 曾用 16.67ms 压掉）、recovery 未变、
+        # tick 调用点不被绕过。变异（去掉 clamp）必红。
         # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
         'VCadence',
         # 2026-11-07：C+A 的 A1 守门（精确等待误差、刷新率因数、非动画路径不进自旋）。

@@ -10,57 +10,44 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * V-CADENCE —— 守门断言：42 固定步长（物理步长与真实帧间隔解耦）。
+ * V-CADENCE —— 守门断言：单帧物理步长 = {@code min(rawDt, MAX_DT)}，上限 50ms。
  *
- * <p><b>它抓什么 bug</b>：设置页的动画预览窗不卡、真实编辑器卡，而两边物理完全相同。
- * 差别之一是时间步长：
- * <ul>
- *   <li>预览 {@code AnimationPreview} 固定 {@code FRAME_MS / 1000 = 0.008s}；</li>
- *   <li>编辑器（41 及以前）{@code min(rawDt, MAX_DT)} —— 每帧推进真实间隔
- *       （实测 6.9ms / 15.57ms 交替，另有 20/30/47ms 迟到帧）。</li>
- * </ul>
- * 每帧推进量不等 ⇒ 即使 tick 节奏已很稳，形状变化仍是一顿一顿。
+ * <p><b>契约变更（2026-11-08），非缺陷</b>：42 曾把物理步长固定为 {@code 1/120 s}
+ * （验证「每帧推进量均匀」）。用户实机对比后决定<b>撤掉固定步长、退回旧时间模型</b>
+ * （= v0.9.127 口径）：步长与真实间隔取小，上限 {@code MAX_DT = 1/20 = 50ms}。
  *
- * <p>42 把物理步长固定为 <b>1/120 s（≈8.333ms，对应 120fps）</b>。本探针锁住三件事：
+ * <p>本探针锁住：
  * <ol>
- *   <li><b>任意 rawDt 都得到 1/120 s</b>（1 / 8 / 30 / 200ms，外加 2s 极端值）；</li>
- *   <li><b>recovery 分支语义未变</b>：阈值 100ms、分步上限 0.5s、两条步长表达式原样；</li>
- *   <li><b>调用点没被绕过</b>：{@code tick()} 仍调 helper，且 helper 直接返回常量。</li>
+ *   <li>边界映射：1 / 8 / 30 / 200ms（及 2s 极端值）→ 1 / 8 / 30 / 50 / 50ms；</li>
+ *   <li>上限常量就是 50ms，且投递方（{@code maxDtSeconds()}）转发它；</li>
+ *   <li>50ms 上限带来的已知取舍（≥20ms 的帧会让 A-like 20ms 前缘一帧归零）；</li>
+ *   <li>recovery 分支语义未变；{@code tick()} 仍调 helper、无内联钳制；</li>
+ *   <li>8ms 正常帧的步长与设置页预览 {@code FRAME_MS} 一致。</li>
  * </ol>
  *
- * <p>所有数值都调 {@link CaretAnimatorProbe} 的<b>生产实现</b>，探针自己不复刻
- * 「固定 1/120 s」（CLAUDE.md 陷阱 3 / 纪律四-G）。
- *
- * <p><b>历史</b>：本探针 2026-11-07 建立时守的是 {@code MAX_DT = 1/60} 的上限语义
- * （迟到帧被截断、前缘不瞬移）。42 把步长固定后上限概念消失，{@code MAX_DT} 已从
- * 生产代码删除，旧 C-1…C-8 相应改写为 D 系列 —— 这是<b>契约变更，不是缺陷</b>。
+ * <p>所有步长都调 {@link CaretAnimatorProbe} 的<b>生产实现</b>，探针不复刻
+ * {@code Math.min(rawDt, MAX_DT)}（CLAUDE.md 陷阱 3 / 纪律四-G）。
  */
 public final class VCadence {
     private static int pass = 0;
     private static int fail = 0;
 
-    /**
-     * 42 的契约值：物理步长恒为 {@code 1/120 s}（≈8.333ms，对应 120fps）。
-     *
-     * <p>2026-11-08 决策会话更正：最初实现误用 8ms，正确目标是 120fps。
-     * 120fps 交付时动画实时；交付更慢（掉帧）时按 rawDt ÷ 8.333ms 等比例变慢。
-     */
-    static final double FIXED_STEP_S = 1.0 / 120.0;
+    /** 契约值：单帧上限 = 1/20 s = 50ms（v0.9.127 口径）。 */
+    static final double MAX_DT_S = 0.05;
 
-    /** 与 {@link #FIXED_STEP_S} 对应的目标帧率（用于断言「这个步长就是 120fps」）。 */
-    static final double TARGET_FPS = 120.0;
-
-    /**
-     * 任意真实间隔都必须得到同一个步长。
-     *
-     * <p>前三项是任务书点名的场景；0.200s 已越过 recovery 阈值（函数层仍须恒定，
-     * 覆盖发生在 {@code tick()}）；2.000s 是极端值，用于证明该函数<b>无条件</b>。
-     */
-    static final double[] RAW_DTS_S = {0.001, 0.008, 0.030, 0.200, 2.000};
+    /** 边界用例：rawDt（秒）与期望步长（秒）一一对应。 */
+    static final double[][] BOUNDARIES = {
+            {0.001, 0.001},   // 1ms  → 1ms
+            {0.008, 0.008},   // 8ms  → 8ms
+            {0.030, 0.030},   // 30ms → 30ms
+            {0.200, 0.050},   // 200ms → 50ms（钳制）
+            {2.000, 0.050},   // 2s    → 50ms（钳制）
+    };
 
     public static void main(String[] args) throws Exception {
-        System.out.println("=== V-CADENCE：42 固定步长（物理步长恒为 8ms）===");
+        System.out.println("=== V-CADENCE：步长 = min(rawDt, MAX_DT=50ms) ===");
 
+        double maxDt = CaretAnimatorProbe.maxDtSeconds();
         double leading = readStaticDouble(
                 "com.github.yyyolo7a79.neovidecursor.core.TrailCorner",
                 "A_LIKE_LEADING_ANIMATION_LENGTH");
@@ -72,103 +59,107 @@ public final class VCadence {
                 "RECOVERY_STEP_CAP_SECONDS");
 
         System.out.printf(Locale.ROOT,
-                "  固定步长 = %.3f ms ｜ 跨行前缘吸附 = %.1f ms ｜ recovery 阈值 = %.0f ms"
-                        + " ｜ recovery 分步上限 = %.0f ms%n",
-                FIXED_STEP_S * 1000, leading * 1000, recoveryGap * 1000, recoveryCap * 1000);
+                "  MAX_DT = %.1f ms ｜ 跨行前缘 = %.1f ms ｜ recovery 阈值 = %.0f ms"
+                        + " ｜ recovery 上限 = %.1f s%n",
+                maxDt * 1000, leading * 1000, recoveryGap * 1000, recoveryCap);
 
-        // ---- D-1…D-5：任意 rawDt 都返回固定 1/120 s ----
-        for (double rawDt : RAW_DTS_S) {
+        check("E-1 单帧上限 = 50ms（与 v0.9.127 一致）",
+                Math.abs(maxDt - MAX_DT_S) < 1e-12,
+                String.format(Locale.ROOT, "%.3f ms", maxDt * 1000));
+
+        // ---- E-2…E-6：边界映射 ----
+        for (double[] row : BOUNDARIES) {
+            double rawDt = row[0];
+            double expected = row[1];
             double step = CaretAnimatorProbe.physicsStepSeconds(rawDt);
-            check(String.format(Locale.ROOT, "D-1 原始间隔 %.3fms 时步长仍为 %.4fms",
-                            rawDt * 1000, FIXED_STEP_S * 1000),
-                    step == FIXED_STEP_S,
-                    String.format(Locale.ROOT, "step=%.6fms", step * 1000));
+            check(String.format(Locale.ROOT,
+                            "E-2 rawDt=%.1fms → 步长 %.1fms", rawDt * 1000, expected * 1000),
+                    Math.abs(step - expected) < 1e-12,
+                    String.format(Locale.ROOT, "step=%.3fms", step * 1000));
         }
 
-        // ---- D-2：取值语义 = 120fps；且结构上保证前缘不会一帧归零 ----
-        check("D-2 固定步长的倒数等于 120fps（取值语义就是 120fps 目标）",
-                Math.abs(1.0 / FIXED_STEP_S - TARGET_FPS) < 1e-9,
-                String.format(Locale.ROOT, "1/step = %.3f fps", 1.0 / FIXED_STEP_S));
-        check("D-2b 固定步长 < 跨行前缘 20ms（不会命中 DampedSpring 的 animationLength<=dt）",
-                FIXED_STEP_S < leading,
-                String.format(Locale.ROOT, "%.3f ms < %.1f ms", FIXED_STEP_S * 1000, leading * 1000));
+        // ---- E-7：上限内的帧必须原样通过（不被截断） ----
+        boolean passthrough = true;
+        for (double rawDt : new double[]{1.0 / 144, 1.0 / 125, 0.01557, 0.03}) {
+            if (Math.abs(CaretAnimatorProbe.physicsStepSeconds(rawDt) - rawDt) > 1e-12) {
+                passthrough = false;
+            }
+        }
+        check("E-7 上限内的常规帧原样通过（6.9 / 8 / 15.57 / 30ms）", passthrough,
+                "任一帧被截断即为 false");
 
-        // ---- D-3 / D-4 / D-5：机制实证（用生产 DampedSpring，不复刻物理） ----
-        DampedSpring leadFixed = new DampedSpring(leading);
-        leadFixed.setPosition(-8.0);
-        boolean movedAtFixedStep = leadFixed.update(FIXED_STEP_S);
-        check("D-3 跨行前缘（20ms）在 1/120 s 固定步长下第一帧不会归零",
-                movedAtFixedStep,
-                String.format(Locale.ROOT, "remaining=%.3fpx", Math.abs(leadFixed.getPosition())));
+        // ---- E-8：50ms 上限的已知取舍（不是缺陷，是契约） ----
+        //
+        // A-like 跨行前缘固定 20ms；dt=50ms 时命中 DampedSpring 首句
+        // animationLength <= dt，该角一帧归零。2026-11-07 曾把上限降到 1/60
+        // 来压掉它；本轮按用户决定回到 50ms。这条断言把取舍钉在明面上：
+        // 若有人改小上限，这里会红，迫使重新决策。
+        DampedSpring leadAtCap = new DampedSpring(leading);
+        leadAtCap.setPosition(-8.0);
+        boolean movedAtCap = leadAtCap.update(maxDt);
+        check("E-8 已知取舍：dt=50ms 时 20ms 前缘角一帧归零（v0.9.127 同款）",
+                !movedAtCap, "moved=" + movedAtCap);
 
-        DampedSpring leadLate = new DampedSpring(leading);
-        leadLate.setPosition(-8.0);
-        boolean movedAtLateStep = leadLate.update(0.047);
-        check("D-4 对照：同一前缘在 47ms 步长下被一帧短路（42 之前迟到帧的「断带」机制）",
-                !movedAtLateStep,
-                "moved=" + movedAtLateStep);
+        DampedSpring leadNormal = new DampedSpring(leading);
+        leadNormal.setPosition(-8.0);
+        boolean movedNormal = leadNormal.update(0.008);
+        check("E-9 对照：dt=8ms 时同一前缘不会归零", movedNormal,
+                String.format(Locale.ROOT, "remaining=%.3fpx", Math.abs(leadNormal.getPosition())));
 
         DampedSpring tail = new DampedSpring(0.10);
         tail.setPosition(-100.0);
-        tail.update(FIXED_STEP_S);
+        tail.update(0.008);
         double remainRatio = Math.abs(tail.getPosition()) / 100.0;
-        check("D-5 后缘角（100ms）在 1/120 s 步长下仍保留 >70% 位移",
+        check("E-10 后缘角（100ms）在 8ms 步长下仍保留 >70% 位移",
                 remainRatio > 0.70,
                 String.format(Locale.ROOT, "%.1f%%", remainRatio * 100));
 
-        // ---- D-6 / D-7：recovery 语义不变（阈值与分步上限） ----
-        check("D-6 recovery 阈值保持 100ms（rawDt > 该值走恢复分支）",
+        // ---- E-11 / E-12：recovery 语义不变 ----
+        check("E-11 recovery 阈值保持 100ms",
                 Math.abs(recoveryGap - 0.1) < 1e-12,
                 String.format(Locale.ROOT, "%.0f ms", recoveryGap * 1000));
-        check("D-7 recovery 分步上限保持 0.5s（超过它一次性归位）",
+        check("E-12 recovery 分步上限保持 0.5s",
                 Math.abs(recoveryCap - 0.5) < 1e-12,
                 String.format(Locale.ROOT, "%.1f s", recoveryCap));
 
-        // ---- D-8…D-13：源码文本守门（helper 被绕过时上面的断言抓不到） ----
-        //
-        // 理由与旧版 C-9/C-10 相同：D-1…D-7 只证明 helper 的行为。若有人把 tick()
-        // 改回内联钳制，helper 不变、断言全绿，运行时却回到旧行为。
+        // ---- E-13…E-16：源码接线 ----
         Path repo = locateRepoRoot();
-        check("D-8 能找到仓库根（找不到 = 门禁 cwd 不对，不能静默跳过）",
+        check("E-13 能找到仓库根（找不到 = 门禁 cwd 不对，不能静默跳过）",
                 repo != null, String.valueOf(repo));
         if (repo != null) {
             Path animator = repo.resolve("src/main/java/com/github/yyyolo7a79/"
                     + "neovidecursor/ui/CaretAnimator.java");
             String code = stripComments(Files.readString(animator, StandardCharsets.UTF_8));
-            check("D-9 tick() 必须调用 physicsStepSeconds(rawDt)，不得绕过",
+            check("E-14 tick() 必须调用 physicsStepSeconds(rawDt)，不得绕过",
                     code.contains("double dt = physicsStepSeconds(rawDt);"),
                     "源码中未找到该调用");
-            check("D-10 tick() 不得再出现 Math.min(rawDt, …) 的内联钳制",
+            check("E-15 tick() 不得出现 Math.min(rawDt, …) 的内联钳制",
                     !code.contains("Math.min(rawDt,"),
                     "源码中仍有内联 Math.min(rawDt, …)");
-            check("D-11 physicsStepSeconds 必须直接返回固定常量（不得重新依赖 rawDt）",
-                    code.contains("return PHYSICS_STEP_SECONDS;"),
-                    "源码中未找到 `return PHYSICS_STEP_SECONDS;`");
-            check("D-12 recovery 分支的两条步长表达式保持原样",
+            check("E-16 helper 必须实现 min(rawDt, MAX_DT)（不得退回固定步长）",
+                    code.contains("return Math.min(rawDtSeconds, MAX_DT);")
+                            && !code.contains("PHYSICS_STEP_SECONDS"),
+                    "未找到 min(rawDtSeconds, MAX_DT) 或仍存在固定步长常量");
+            check("E-17 recovery 分支的两条步长表达式保持原样",
                     code.contains("boolean recovery = rawDt > RECOVERY_GAP_SECONDS;")
                             && code.contains("? ACTIVE_DELAY_MS / 1000.0")
                             && code.contains(": rawDt;"),
                     "recovery 判据或步长选择被改动");
 
-            // ---- D-13：预览与生产仍在同一量级（陷阱 6） ----
-            //
-            // 42 的步长由 120fps 目标决定（1/120 ≈ 8.333ms），预览窗仍用
-            // FRAME_MS = 8（125fps 的近似）。两者允许不同，但不能分家 ——
-            // 差值超过 0.5ms 就说明某一侧被单独改了，需要人重新确认。
+            // ---- E-18：8ms 正常帧与设置页预览同步（陷阱 6） ----
             Path preview = repo.resolve("src/main/java/com/github/yyyolo7a79/"
                     + "neovidecursor/ui/settings/AnimationPreview.java");
             String previewCode = stripComments(Files.readString(preview, StandardCharsets.UTF_8));
-            Matcher frameMsMatcher = Pattern.compile("int\\s+FRAME_MS\\s*=\\s*(\\d+)\\s*;")
-                    .matcher(previewCode);
-            boolean foundFrameMs = frameMsMatcher.find();
-            double previewStepMs = foundFrameMs
-                    ? Double.parseDouble(frameMsMatcher.group(1)) : Double.NaN;
-            double deltaMs = Math.abs(previewStepMs - FIXED_STEP_S * 1000);
-            check("D-13 设置页预览步长与生产步长相差 < 0.5ms（预览 8ms / 生产 8.333ms）",
-                    foundFrameMs && deltaMs < 0.5,
-                    foundFrameMs
-                            ? String.format(Locale.ROOT, "preview=%.0fms, prod=%.4fms, Δ=%.3fms",
-                                    previewStepMs, FIXED_STEP_S * 1000, deltaMs)
+            Matcher fm = Pattern.compile("int\\s+FRAME_MS\\s*=\\s*(\\d+)\\s*;").matcher(previewCode);
+            boolean found = fm.find();
+            double previewStepS = found ? Double.parseDouble(fm.group(1)) / 1000.0 : Double.NaN;
+            double prodAtPreview = found
+                    ? CaretAnimatorProbe.physicsStepSeconds(previewStepS) : Double.NaN;
+            check("E-18 预览 FRAME_MS 的帧在编辑器里步长相同（同源）",
+                    found && Math.abs(prodAtPreview - previewStepS) < 1e-12,
+                    found
+                            ? String.format(Locale.ROOT, "FRAME_MS=%.0fms → step=%.3fms",
+                                    previewStepS * 1000, prodAtPreview * 1000)
                             : "AnimationPreview 中未找到 FRAME_MS 声明");
         }
 
@@ -207,7 +198,7 @@ public final class VCadence {
      * 去掉 Java 源码里的行注释与块注释（保留字符串字面量内容）。
      *
      * <p>只用于源码文本断言：生产源码的 javadoc 里也会出现
-     * {@code PHYSICS_STEP_SECONDS} / {@code rawDt} 等字样，不剥注释会误判。
+     * {@code Math.min(rawDt, MAX_DT)} / {@code rawDt} 等字样，不剥注释会误判。
      */
     private static String stripComments(String src) {
         StringBuilder out = new StringBuilder(src.length());
