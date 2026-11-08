@@ -16,12 +16,18 @@ import java.nio.file.Paths;
 /**
  * V-LEADING-SNAP：前缘贴合（半边拖尾）开关。
  *
- * <p><b>契约变更（2026-11-08 重新接线），非缺陷</b>：
+ * <p><b>契约变更（2026-11-08），非缺陷</b>：
  * 2026-11-01 曾因三版模型实机不可行而回退（见
  * {@code docs/archive/reports/LEADING-SNAP-ISSUES-2026-11-01.md} 与
  * {@code docs/archive/decisions/LEADING-SNAP-DECISION-2026-11-01.md}）。
- * 2026-11-08 按用户方案 2.2 重新接线：只影响「非短跳、且非 A-like」的跨行分支，
- * 前缘角固定 0ms；短跳与 A-like 路径逐位不变。
+ * 2026-11-08 重新接线为两条路径：
+ * <ul>
+ *   <li><b>短跳</b>（单行输入 / 删除）：开 → 前缘两角 20ms 锁定（原 C2，
+ *       已去掉「间隔 &lt; 80ms」时间门控）；关 → 原梯度逐位不变；</li>
+ *   <li><b>跨行</b>（{@code crossShapeExperiment=false}）：开 → 前缘角 0ms；
+ *       关 → 原三档公式；</li>
+ *   <li><b>A-like 实验路径</b>：两种取值逐位相同。</li>
+ * </ul>
  *
  * <p>本探针守的契约：
  * <ol>
@@ -30,15 +36,15 @@ import java.nio.file.Paths;
  *   <li><b>默认值 false</b>：全新安装与老配置升级都是关（L-7）；</li>
  *   <li><b>能持久化</b>：写 true → loadState → 还是 true（L-5/L-6）；</li>
  *   <li><b>接线后的行为</b>（L-21..L-27）：
- *       跨行开=true 时前缘两角 0ms；关=false 时与原公式逐位相同；
- *       短跳与 A-like 路径在两种取值下逐位相同；trailSize 置灰联动；</li>
+ *       短跳开=true 时前缘两角 20ms、关=false 时原梯度；
+ *       跨行开=true 时前缘两角 0ms、关=false 时原公式；
+ *       A-like 路径两种取值逐位相同；trailSize 置灰联动；</li>
  *   <li><b>不进预设域</b>：{@code PRESET_FIELDS} 不含它、{@code AnimPreset}
  *       不含它、切预设不改它（L-8/L-9/L-20）。</li>
  * </ol>
  *
- * <p><b>L-22 已从「行为层零消费点」改为「接线落点守门」</b>：本次接线后
- * 消费点本来就该存在；断言改为「短跳分支与 A-like 分支不含 leadingSnap，
- * 且四个下发点齐全」，防止把 0ms 误加进另外两条路径。
+ * <p><b>L-22 的判据随之更新</b>：短跳分支现在<b>应当</b>读 leadingSnap（合法消费点），
+ * A-like 分支仍然不得读它；同时四个下发点必须齐全。
  */
 public final class VLeadingSnap {
 
@@ -49,7 +55,7 @@ public final class VLeadingSnap {
     private static int pass = 0, fail = 0;
 
     public static void main(String[] a) throws Exception {
-        System.out.println("=== V-LEADING-SNAP：前缘贴合（半边拖尾）—— 回退后契约 ===");
+        System.out.println("=== V-LEADING-SNAP：前缘贴合（半边拖尾）—— 2026-11-08 接线 ===");
         V0Env.install();
 
         // ---------- A. 开关存在（契约 1） ----------
@@ -129,13 +135,34 @@ public final class VLeadingSnap {
                 inPresetFields ? "被误加进 PRESET_FIELDS 了" : "不在 PRESET_FIELDS 里");
 
         // ---------- E. 接线后的行为契约（2026-11-08 变更） ----------
-        // L-21 保留原名：短跳分支在开关 true/false 下逐位相同（走真实 UI 链路）。
+        // L-21（契约变更）：短跳分支现在受开关控制。
+        //   开 → 前缘两角 20ms，后缘与关逐位相同；
+        //   关 → 四角不含 20ms（原梯度）。
         double[] offDur = uiPathDurations(false);
         double[] onDur = uiPathDurations(true);
-        check("L-21 短跳分支：开关 true / false 四角时长逐位相同（短跳不受影响）",
-                offDur != null && onDur != null && eqArray(offDur, onDur),
+        int shortLocked = 0;
+        boolean shortTrailingSame = true;
+        boolean offHasNoLock = true;
+        if (offDur != null && onDur != null) {
+            for (int i = 0; i < onDur.length; i++) {
+                if (Math.abs(onDur[i] - 0.02) < 1e-9) {
+                    shortLocked++;
+                } else if (Math.abs(onDur[i] - offDur[i]) > 1e-6) {
+                    shortTrailingSame = false;
+                }
+            }
+            for (double d : offDur) {
+                if (Math.abs(d - 0.02) < 1e-9) {
+                    offHasNoLock = false;
+                }
+            }
+        }
+        check("L-21 短跳：开→前缘两角 20ms、后缘与关逐位相同；关→无 20ms（原梯度）",
+                offDur != null && onDur != null
+                        && shortLocked == 2 && shortTrailingSame && offHasNoLock,
                 "false=" + java.util.Arrays.toString(offDur)
-                        + " true=" + java.util.Arrays.toString(onDur));
+                        + " true=" + java.util.Arrays.toString(onDur)
+                        + " locked=" + shortLocked);
 
         // ---- L-23/L-24：跨行（非短跳、非 A-like）----
         // trailSize=0.5，原公式：rank0=100ms、rank1=75ms、rank2/3=50ms。
@@ -172,22 +199,24 @@ public final class VLeadingSnap {
         check("L-26 勾选 leadingSnap 时 trailSize 置灰条件为 false（值保留）",
                 greyed, "crossTrailSizeEnabled=" + !greyed);
 
-        // ---- L-22：接线落点守门（契约变更：允许消费，但不得漏进短跳/A-like）----
+        // ---- L-22：接线落点守门（2026-11-08：短跳是合法消费点）----
         String trail = stripComments(src("core/TrailCorner.java"));
         String shortBranch = slice(trail, "if (isShortJump) {", "} else if (crossShapeExperiment) {");
         String aLikeBranch = slice(trail, "} else if (crossShapeExperiment) {", "} else {");
-        boolean isolated = !shortBranch.isEmpty() && !aLikeBranch.isEmpty()
-                && !shortBranch.contains("leadingSnap")
-                && !aLikeBranch.contains("leadingSnap");
+        boolean shortConsumes = !shortBranch.isEmpty()
+                && shortBranch.contains("leadingSnap")
+                && shortBranch.contains("A_LIKE_LEADING_ANIMATION_LENGTH");
+        boolean aLikeClean = !aLikeBranch.isEmpty() && !aLikeBranch.contains("leadingSnap");
         boolean wired = trail.contains("setLeadingSnap")
                 && trail.contains("leadingSnap")
                 && trail.contains("A_LIKE_LEADING_ALIGNMENT_THRESHOLD")
                 && stripComments(src("ui/SpringTrail.java")).contains("setLeadingSnap")
                 && stripComments(src("ui/CaretAnimator.java")).contains("setLeadingSnap")
                 && stripComments(src("ui/settings/AnimationPreview.java")).contains("setLeadingSnap");
-        check("L-22 接线落点：只在非短跳/非 A-like 分支；四个下发点齐全",
-                isolated && wired,
-                "isolated=" + isolated + " wired=" + wired
+        check("L-22 接线落点：短跳与跨行读它、A-like 不读；四个下发点齐全",
+                shortConsumes && aLikeClean && wired,
+                "short=" + shortConsumes + " aLikeClean=" + aLikeClean
+                        + " wired=" + wired
                         + " shortLen=" + shortBranch.length() + " aLikeLen=" + aLikeBranch.length());
 
         System.out.println();

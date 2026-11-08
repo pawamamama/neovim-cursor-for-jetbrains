@@ -171,27 +171,6 @@ public class TrailCorner {
     }
 
     /**
-     * 【C2 2026-11-07】本次短跳是否命中「快速连发」窗口。
-     *
-     * <p>由 {@code SpringTrail} 按「本次目标变化距上一次目标变化 &lt; 80ms」判定并下发。
-     * <b>只在短跳分支生效</b>：burst 时 rank 最高的两个角（前缘）取
-     * {@link #A_LIKE_LEADING_ANIMATION_LENGTH}（20ms），其余角仍按
-     * {@code shortAnimationLength × trailFactors} —— 慢速单键的四角时长逐位不变。
-     * 跨行/大跨度分支完全不读它。
-     */
-    private boolean burstSnap;
-
-    /** 下发 burst 标志（由 {@code SpringTrail} 每次目标变化时调用）。 */
-    public void setBurstSnap(boolean burstSnap) {
-        this.burstSnap = burstSnap;
-    }
-
-    /** 探针用：读当前 burst 标志。 */
-    public boolean isBurstSnapForProbe() {
-        return burstSnap;
-    }
-
-    /**
      * 设备级「跨行形状实验」开关。默认 false；只影响跨行/大跨度分支。
      *
      * <p>由 {@code SpringTrail} / {@code AnimationPreview} 在每次推进前下发，
@@ -200,12 +179,22 @@ public class TrailCorner {
     /**
      * 【2026-11-08】前缘贴合（半边拖尾）开关。
      *
-     * <p>只在 {@code jump()} 的「非短跳、且 {@code crossShapeExperiment=false}」分支生效：
-     * 对齐度 &gt; 0.5 的前缘角固定 <b>0ms</b>（独立于 {@code trailSize}），
-     * 让 {@code DampedSpring.update()} 首句 {@code animationLength <= dt} 直接归零。
+     * <p>两条路径读它，语义不同：
+     * <ul>
+     *   <li><b>短跳</b>（单行输入 / 删除）：rank 最高的两个角（前缘）固定
+     *       {@link #A_LIKE_LEADING_ANIMATION_LENGTH}（20ms，正时长、走弹簧），
+     *       其余角仍按 {@code shortAnimationLength × trailFactors}；</li>
+     *   <li><b>非短跳且 {@code crossShapeExperiment=false}</b>（跨行 / 大跨度）：
+     *       对齐度 &gt; 0.5 的前缘角固定 <b>0ms</b>（独立于 {@code trailSize}），
+     *       让 {@code DampedSpring.update()} 首句 {@code animationLength <= dt} 直接归零。</li>
+     * </ul>
      *
-     * <p>短跳分支与 A-like 实验分支<b>不读</b>它；{@code leadingSnap=false} 时走原公式，
+     * <p>A-like 实验分支<b>不读</b>它；{@code leadingSnap=false} 时两条路径都走原公式，
      * 四角时长逐位不变。
+     *
+     * <p><b>2026-11-08 变更</b>：短跳的 20ms 锁定原先由 C2 的「两次输入间隔 &lt; 80ms」
+     * 时间门控决定（{@code burstSnap}），现改为直接由本开关控制 —— 去掉时间门控，
+     * 单字 / 慢速输入只要勾选就同样锁定前缘。
      */
     private boolean leadingSnap;
 
@@ -415,9 +404,10 @@ public class TrailCorner {
             // 改为仍然乘 trailFactors，让后缘慢、前缘快：
             //   shortAnimationLength=0.08 时四角为 80/72/40/24ms，梯度完整保留。
             double factor = (rank < config.trailFactors.length ? config.trailFactors[rank] : 1.0f);
-            if (burstSnap && rank >= config.trailFactors.length - 2) {
-                // 【C2】快速连发：前缘两角取 20ms（与跨行 A-like 同一常量）；
-                // 其余角保持原梯度。慢速输入 burstSnap=false，走下面的原式。
+            if (leadingSnap && rank >= config.trailFactors.length - 2) {
+                // 【2026-11-08】前缘贴合（原 C2）：前缘两角取 20ms（与跨行 A-like
+                // 同一常量），其余角保持原梯度。开关关闭时走下面的原式，逐位不变。
+                // 这里<b>没有</b>时间门控：单字 / 慢速输入只要开关勾选就锁定前缘。
                 animationLength = A_LIKE_LEADING_ANIMATION_LENGTH;
             } else {
                 animationLength = config.shortAnimationLength * clamp(factor, 0, 1);

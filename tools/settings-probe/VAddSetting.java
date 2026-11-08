@@ -434,17 +434,16 @@ final class VCrossShapeExperiment {
         check("X-5b 单行短跳四角 == 短跳金值（与实验常量无关）",
                 eqArray(on, SHORT_GOLDEN), java.util.Arrays.toString(on));
 
-        // 【2026-11-07 契约变更（C2）】连续快速输入（间隔 <80ms）现在会命中
-        // burstSnap，前缘两角取 20ms —— 这是 C2 的设计，不是回归。
-        // 原断言「从不出现 20ms」只对慢速输入成立，故拆成两条：
-        //   X-5c 慢速（间隔 200ms）：四角仍为短跳金值；
-        //   X-5d 快速（间隔 0）：恰好两个角 20ms，另外两个角保持金值。
-        boolean slowStable = continuousTypingStable(false, 200);
-        boolean fastStable = continuousTypingStable(true, 0);
-        check("X-5c 慢速连续 30 次「f」（间隔 200ms）：四角保持短跳金值",
-                slowStable, "stable=" + slowStable);
-        check("X-5d 快速连续 30 次「f」（间隔 0）：前缘两角 20ms、后缘保持金值",
-                fastStable, "stable=" + fastStable);
+        // 【2026-11-08 契约变更（C2 → leadingSnap）】短跳前缘锁定不再由
+        // 「两次输入间隔 <80ms」的时间门控决定，而由 leadingSnap 开关控制：
+        //   X-5c 开关关（默认）：连续 30 次仍为短跳金值；
+        //   X-5d 开关开：前缘两角 20ms、后缘保持金值（与输入快慢无关）。
+        boolean offStable = continuousTypingStable(false, false);
+        boolean onStable = continuousTypingStable(false, true);
+        check("X-5c leadingSnap=false：连续 30 次「f」四角保持短跳金值",
+                offStable, "stable=" + offStable);
+        check("X-5d leadingSnap=true：连续 30 次「f」前缘两角 20ms、后缘保持金值",
+                onStable, "stable=" + onStable);
     }
 
     // ==================== X-6：失败模型未回归 ====================
@@ -477,15 +476,17 @@ final class VCrossShapeExperiment {
                 !stripComments(source("ui/CaretTrailPanel.java")).contains("crossShapeExperiment"),
                 "CaretTrailPanel 只保留原有单次四边形填充");
 
-        // A-5（2026-11-07 契约变更 · C2）：短跳分支现在允许在 burstSnap 保护下
-        // 引用 A_LIKE_LEADING_ANIMATION_LENGTH（20ms）。仍然不得出现实验开关
-        // 或对齐度计算 —— 那才是「A-like 漏进短跳」的原始风险。
+        // A-5（2026-11-08 契约变更 · C2 → leadingSnap）：短跳分支允许在
+        // leadingSnap 开关下引用 A_LIKE_LEADING_ANIMATION_LENGTH（20ms）。
+        // 仍然不得出现实验开关或对齐度计算 —— 那才是「A-like 漏进短跳」的原始风险。
         String trail = stripComments(source("core/TrailCorner.java"));
         String shortBranch = slice(trail, "if (isShortJump) {", "} else if (crossShapeExperiment) {");
         boolean clean = !shortBranch.isEmpty()
                 && !shortBranch.contains("crossShapeExperiment")
-                && !shortBranch.contains("calculateDirectionAlignment");
-        check("X-6c 短跳分支源码不含实验开关/对齐度（C2 允许 burstSnap 下的 20ms 常量）",
+                && !shortBranch.contains("calculateDirectionAlignment")
+                && !shortBranch.contains("burstSnap")
+                && !shortBranch.contains("lastJumpNanos");
+        check("X-6c 短跳分支不含实验开关/对齐度/时间门控（只允许 leadingSnap + 20ms 常量）",
                 clean, shortBranch.isEmpty() ? "短跳分支切片失败" : "切片长度=" + shortBranch.length());
 
         // 反向断言：跨行实验分支必须真的接上对齐度 + 20ms，防止「开关存在但分支没接」。
@@ -699,25 +700,23 @@ final class VCrossShapeExperiment {
 
     /**
      * 连续 30 次「同方向、每次 1 个字符」的移动（模拟 {@code ffffffffff...}）。
-     * 每次都必须仍是短跳金值 —— 一旦 A-like 吸附漏进短跳分支就会返回 false。
+     *
+     * <p>{@code leadingSnap=false}：每次都必须仍是短跳金值；
+     * {@code leadingSnap=true}：每次前缘两角 20ms、后缘保持金值。
+     * 一旦 A-like 吸附漏进短跳分支、或时间门控复活导致锁定时有时无，都会返回 false。
      */
-    private static boolean continuousTypingStable(boolean experiment, long gapMs) {
+    private static boolean continuousTypingStable(boolean experiment, boolean leadingSnap) {
         try {
             Object trail = newTrail(cfg(0.1f));
             setTrailExperiment(trail, experiment);
+            setTrailLeadingSnap(trail, leadingSnap);
             setTrailChars(trail, 1);
             setTrailTarget(trail, X0, Y0, W, H);
             for (int i = 1; i <= 30; i++) {
-                // 用反射把「上一次目标变化」摆到指定间隔之前：
-                // gapMs >= 80 → burstSnap=false（慢速）；gapMs=0 → burstSnap=true。
-                // setField 只有 double 版，long 字段必须用 setLong。
-                Field lastJump = trail.getClass().getDeclaredField("lastJumpNanos");
-                lastJump.setAccessible(true);
-                lastJump.setLong(trail, System.nanoTime() - gapMs * 1_000_000L);
                 setTrailTarget(trail, X0 + 2.0 * i, Y0, W, H);
                 tickTrail(trail, 0.008);
                 double[] d = cornerDurations(trail);
-                if (gapMs >= 80) {
+                if (!leadingSnap) {
                     if (!eqArray(d, SHORT_GOLDEN)) {
                         return false;
                     }
@@ -779,6 +778,13 @@ final class VCrossShapeExperiment {
 
     private static void setTrailExperiment(Object trail, boolean on) throws Exception {
         Method m = trail.getClass().getDeclaredMethod("setCrossShapeExperiment", boolean.class);
+        m.setAccessible(true);
+        m.invoke(trail, on);
+    }
+
+    /** 下发 leadingSnap（包私有转发方法，反射调用；探针不复制行为）。 */
+    private static void setTrailLeadingSnap(Object trail, boolean on) throws Exception {
+        Method m = trail.getClass().getDeclaredMethod("setLeadingSnap", boolean.class);
         m.setAccessible(true);
         m.invoke(trail, on);
     }

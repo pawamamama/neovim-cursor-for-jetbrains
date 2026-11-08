@@ -174,7 +174,10 @@ final class SpringTrail {
 
     /**
      * 【2026-11-08】前缘贴合：只转发给四角，不改 {@link #assignRanks()}。
-     * 生效点在 {@code TrailCorner.jump()} 的非短跳 / 非 A-like 分支。
+     *
+     * <p>生效点在 {@code TrailCorner.jump()} 的两条路径：短跳（前缘 20ms 锁定）
+     * 与「非短跳且 {@code crossShapeExperiment=false}」（前缘 0ms）。
+     * A-like 实验分支不读它。
      */
     void setLeadingSnap(boolean enabled) {
         for (TrailCorner corner : corners) {
@@ -185,21 +188,9 @@ final class SpringTrail {
     /** 构造时传入的配置（assignRanks 用 trailFactors / shortAnimationLength 等算时长）。 */
     private final NeovideConfig config;
 
-    // ==================== C2（2026-11-07）快速连发时间门控 ====================
-
-    /** 快速连发窗口：相邻两次目标变化间隔 &lt; 80ms 视为 burst。 */
-    static final long BURST_WINDOW_NS = 80_000_000L;
-
-    /**
-     * C2 总开关：jar 默认开启；{@code -Dneovide.cursor.burstSnap=false} 可关闭
-     * （探针与「只含 A」的构建用它验证关闭后逐位不变）。
-     */
-    // BUILD_AC：A + C2，默认开启（-Dneovide.cursor.burstSnap=false 可关）。
-    static final boolean BURST_SNAP_ENABLED =
-            !"false".equalsIgnoreCase(System.getProperty("neovide.cursor.burstSnap", "true"));
-
-    /** 本 trail 上一次目标变化的时刻；0 = 尚未发生过（首次不判 burst）。 */
-    private long lastJumpNanos;
+    // 【2026-11-08】C2 的时间门控（BURST_WINDOW_NS / BURST_SNAP_ENABLED /
+    // lastJumpNanos）已删除：短跳前缘锁定改由 leadingSnap 开关控制，
+    // 不再按「两次输入间隔 < 80ms」判断。见 TrailCorner.jump() 的短跳分支。
 
     /**
      * 让本光标从另一个光标的当前形状起飞（多光标新增时调用）。
@@ -241,16 +232,8 @@ final class SpringTrail {
             snapToTarget();
             initialized = true;
         } else {
-            // 【C2 2026-11-07】时间门控：只有「距上一次目标变化 < 80ms」才下发 burst。
-            // 慢速单键（150–250ms）不会命中 → 四角时长与改动前逐位相同。
-            long now = System.nanoTime();
-            boolean burst = BURST_SNAP_ENABLED
-                    && lastJumpNanos != 0L
-                    && (now - lastJumpNanos) < BURST_WINDOW_NS;
-            lastJumpNanos = now;
-            for (TrailCorner corner : corners) {
-                corner.setBurstSnap(burst);
-            }
+            // 【2026-11-08】不再有 burst 时间门控：短跳前缘是否锁定由
+            // leadingSnap 开关决定（四角在 jump() 时自己读该字段）。
             jumped = true;
         }
         return true;

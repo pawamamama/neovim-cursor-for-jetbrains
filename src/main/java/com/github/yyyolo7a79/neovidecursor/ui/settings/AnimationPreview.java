@@ -276,14 +276,18 @@ public final class AnimationPreview extends JComponent {
 
     // ==================== 前缘贴合（2026-11-08） ====================
 
-    /** 面板推送的前缘贴合开关；只有 CROSS 预览消费（与 crossShapeExperiment 同型）。 */
+    /**
+     * 面板推送的前缘贴合开关。
+     *
+     * <p><b>2026-11-08</b>：短跳（单行输入 / 删除）也开始消费它（原 C2 接线），
+     * 因此<b>所有</b>预览模式都必须接收。原实现「只有 CROSS 预览消费」会让
+     * 单行预览与真机分家（陷阱 6：预览与生产必须同源）。
+     * A-like 实验分支本身仍不读它。
+     */
     private boolean leadingSnap;
 
-    /** 面板在 refreshPreviews / pushStyleTo 里推送；非 CROSS 预览直接忽略。 */
+    /** 面板在 refreshPreviews / pushStyleTo 里推送；所有预览模式都转发给四角。 */
     public void setLeadingSnap(boolean on) {
-        if (mode != Mode.CROSS) {
-            return;
-        }
         if (leadingSnap == on) {
             return;
         }
@@ -294,7 +298,7 @@ public final class AnimationPreview extends JComponent {
         repaint();
     }
 
-    /** 供守门探针断言；非 CROSS 预览应恒为 false。 */
+    /** 供守门探针断言（所有模式都应反映开关值）。 */
     public boolean leadingSnapForProbe() {
         return leadingSnap;
     }

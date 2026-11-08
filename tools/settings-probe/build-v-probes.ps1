@@ -105,7 +105,8 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         'VCadence',
         # 2026-11-07：C+A 的 A1 守门（精确等待误差、刷新率因数、非动画路径不进自旋）。
         'VScheduler',
-        # 2026-11-07：C2 时间门控（慢键逐位不变、burst 前缘 20ms、跨行不变）。
+        # 2026-11-08：C2 改为 leadingSnap 开关控制（无时间门控）：
+        # 开→短跳前缘 20ms（含慢键）、关→原梯度逐位不变、A-like 不受影响。
         'VShortSnap',
         # ============ 2026-10-29：恢复默认值的第三次回归守门 ============
         # VPresetReset 补的是 VRestoreDefault 测不到的缺口：
