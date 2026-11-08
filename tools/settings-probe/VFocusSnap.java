@@ -18,13 +18,17 @@ import java.nio.file.Paths;
  * 恢复到新位置（vp 4:3 → 6:56，x 48 → 896）。四角仍停在旧位置，若按动画路径播放，
  * 拖尾会横扫约 130ms —— 用户报的「回来第一次回收变慢」。
  *
- * <p><b>契约</b>：
+ * <p><b>契约（0.9.147）</b>：
  * <ul>
- *   <li>焦点丢失 → 获得后，<b>第一次</b>目标变化直接吸附（四角到位、速度清零、不播动画）；</li>
- *   <li>没丢过焦点：任何目标变化都不吸附；</li>
- *   <li>归位机会只消费一次；目标没变时不消费；重复获得焦点不叠加；</li>
+ *   <li>焦点丢失 → 获得后，<b>第一帧</b>若目标已变则直接吸附（四角到位、速度清零、不播动画）；</li>
+ *   <li>该帧目标没变：不吸附，但机会<b>作废</b>（不会留到下一次按键）；</li>
+ *   <li>没丢过焦点：任何目标变化都不吸附；重复获得焦点不叠加；</li>
  *   <li>连续正常移动（无焦点事件）永不归位 —— 正常大跳仍播动画。</li>
  * </ul>
+ *
+ * <p><b>为什么不是「下一次目标变化」（0.9.146 的缺陷）</b>：焦点回来后的第一次
+ * 目标变化往往就是用户的第一次按键；按「下一次变化」消费会把那一下吸附掉，
+ * 表现为「第一次按键没有拖尾，第二次才正常」。
  *
  * <p>状态机是生产类 {@link CaretAnimator.FocusSnapState}（纯逻辑，探针直接驱动）；
  * 归位行为用生产 {@code SpringTrail.snapToTarget(...)} 实测，探针不复刻算法。
@@ -67,43 +71,52 @@ public final class VFocusSnap {
         check("F-3 丢焦点 → 获得 → 有待归位机会", s.snapPending(),
                 "pending=" + s.snapPending());
 
-        check("F-4 目标没变时不消费机会（shouldSnap(false)=false 且 pending 保留）",
-                !s.shouldSnap(false) && s.snapPending(),
-                "shouldSnap(false)=" + s.shouldSnap(false) + " pending=" + s.snapPending());
-
-        check("F-5 目标变了 → 应归位", s.shouldSnap(true),
+        // ---- 0.9.147 核心：机会只对「焦点获得后的第一帧」有效 ----
+        // 第一帧目标没变 → 不归位，但机会必须作废（0.9.146 缺陷就是把它留给第一次按键）
+        boolean snapNoChange = s.shouldSnap(false);
+        s.endFrame();
+        check("F-4 第一帧目标未变：不归位，且 pending 被清",
+                !snapNoChange && !s.snapPending(),
+                "snap=" + snapNoChange + " pending=" + s.snapPending());
+        check("F-5 机会不会留到下一次按键：随后的目标变化必须播动画",
+                !s.shouldSnap(true),
                 "shouldSnap(true)=" + s.shouldSnap(true));
 
-        boolean first = s.consume();
-        boolean second = s.consume();
-        check("F-6 只归位一次：consume 第二次返回 false", first && !second && !s.snapPending(),
-                "first=" + first + " second=" + second);
+        // 第一帧目标已变 → 归位一次，随后必须播动画
+        CaretAnimator.FocusSnapState changed = new CaretAnimator.FocusSnapState();
+        changed.onFocusLost();
+        changed.onFocusGained();
+        boolean snapOnChange = changed.shouldSnap(true);
+        changed.endFrame();
+        check("F-6 第一帧目标已变：归位一次且机会被清",
+                snapOnChange && !changed.snapPending(),
+                "snap=" + snapOnChange + " pending=" + changed.snapPending());
+        check("F-7 紧随其后的下一次目标变化必须播动画（不被归位）",
+                !changed.shouldSnap(true),
+                "shouldSnap(true)=" + changed.shouldSnap(true));
 
-        s.onFocusLost();
-        s.onFocusGained();
-        check("F-7 再次丢焦点 → 获得，可以再次归位", s.snapPending(),
-                "pending=" + s.snapPending());
-        s.consume();
-
-        s.onFocusGained();
-        check("F-8 重复 focusGained 不叠加（一次消费后即空）",
-                !s.snapPending(), "pending=" + s.snapPending());
+        // 重复获得不叠加 / 可重复布置
+        CaretAnimator.FocusSnapState repeat = new CaretAnimator.FocusSnapState();
+        repeat.onFocusLost();
+        repeat.onFocusGained();
+        repeat.onFocusGained();
+        check("F-8 重复 focusGained 不叠加（仍只是一次机会）", repeat.snapPending(),
+                "pending=" + repeat.snapPending());
+        repeat.endFrame();
+        repeat.onFocusLost();
+        repeat.onFocusGained();
+        check("F-9 再次丢焦点 → 获得，可以再次布置归位", repeat.snapPending(),
+                "pending=" + repeat.snapPending());
+        repeat.endFrame();
 
         CaretAnimator.FocusSnapState normal = new CaretAnimator.FocusSnapState();
         boolean everSnap = false;
         for (int i = 0; i < 30; i++) {
             everSnap |= normal.shouldSnap(true);
+            normal.endFrame();
         }
-        check("F-9 无焦点事件时连续 30 次目标变化都不归位", !everSnap,
+        check("F-10 无焦点事件时连续 30 帧目标变化都不归位", !everSnap,
                 "everSnap=" + everSnap);
-
-        CaretAnimator.FocusSnapState stuck = new CaretAnimator.FocusSnapState();
-        stuck.onFocusLost();
-        stuck.onFocusGained();
-        boolean consumedOnNoChange = stuck.shouldSnap(false);
-        check("F-10 目标一直不变时机会不被空帧吃掉（仍待命）",
-                !consumedOnNoChange && stuck.snapPending(),
-                "pending=" + stuck.snapPending());
     }
 
     // ==================== B. 生产 SpringTrail 的归位行为 ====================
@@ -160,19 +173,25 @@ public final class VFocusSnap {
         check("F-17 归位调用存在（trail.snapToTarget(cx, cy, w, h)）",
                 anim.contains("trail.snapToTarget(cx, cy, w, h)"),
                 "未找到归位调用 —— 删掉它本轮修复就失效");
-        check("F-18 消费只在确实归位后发生（snappedAny → consume）",
-                anim.contains("if (snappedAny)") && anim.contains("focusSnap.consume()"),
-                "未找到一次性消费");
+        check("F-18 归位机会在每帧结束无条件清除（tick 里 focusSnap.endFrame()）",
+                anim.contains("\n        focusSnap.endFrame();"),
+                "未找到无条件的 endFrame 调用");
+        check("F-19 生产不再按条件消费（consume / snappedAny 已删除）",
+                !anim.contains("focusSnap.consume(") && !anim.contains("snappedAny"),
+                "仍存在条件消费 —— 0.9.146 的「第一次按键无拖尾」会回来");
 
         String springTrail = stripComments(src("ui/SpringTrail.java"));
-        check("F-19 SpringTrail 提供 targetDiffers 与归位重载",
+        check("F-20 SpringTrail 提供 targetDiffers 与归位重载",
                 springTrail.contains("boolean targetDiffers(")
                         && springTrail.contains("void snapToTarget(double cx"),
                 "未找到 targetDiffers / snapToTarget(double…)");
-        check("F-20 归位重载会更新目标并置 initialized",
+        check("F-21 归位重载会更新目标并置 initialized",
                 springTrail.contains("void snapToTarget(double cx")
                         && springTrail.contains("initialized = true;"),
                 "归位重载实现缺失");
+        check("F-22 状态机提供无条件 endFrame()",
+                anim.contains("public void endFrame()") && anim.contains("pending = false;"),
+                "未找到 endFrame() 实现");
     }
 
     // ==================== 生产反射驱动 ====================

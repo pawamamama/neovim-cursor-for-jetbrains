@@ -590,11 +590,15 @@ public class CaretAnimator implements Disposable, CaretListener {
     }
 
     /**
-     * 【2026-11-08 焦点归位】切窗口回来后的**第一次**目标变化直接吸附。
+     * 【2026-11-08 焦点归位】切窗口回来后的**第一帧**：若该帧目标已变，直接吸附。
      *
      * <p><b>它解决什么</b>：切到别的窗口 &gt;1s 再切回时，平台会把光标恢复到新位置
      * （实机日志：vp 4:3 → 6:56，x 48 → 896）。四角仍停在旧位置，若按动画路径播放，
      * 拖尾会横扫约 130ms —— 用户报的「回来第一次回收变慢」。
+     *
+     * <p><b>0.9.147 修正消费时机</b>：机会只在「焦点获得后的第一帧」有效，
+     * 由 {@link #endFrame()} 无条件清除。0.9.146 是「下一次目标变化时消费」，
+     * 而那次变化常常就是用户的第一次按键 —— 按键被吸附、没有拖尾。
      *
      * <p><b>为什么用焦点而不是 {@code wasHidden} / {@code forceResync}</b>：
      * 实机日志里该编辑器全程 {@code showing=true}、tick 正常；跳变发生在焦点回来
@@ -629,18 +633,26 @@ public class CaretAnimator implements Disposable, CaretListener {
         /**
          * 本帧是否应当归位：必须「有待消费机会」且「目标确实变了」。
          *
-         * <p>目标没变时不消费机会 —— 否则焦点回来后若光标一直不动，机会会被
-         * 一个空帧白白用掉，真正的那次跳变反而又播动画。
+         * <p>只负责「本帧要不要吸附」；<b>机会的清理由 {@link #endFrame()} 无条件完成</b>。
          */
         public boolean shouldSnap(boolean targetDiffers) {
             return targetDiffers && pending;
         }
 
-        /** 消费一次归位机会；返回是否真的消费掉了。 */
-        public boolean consume() {
-            boolean had = pending;
+        /**
+         * 一帧结束：<b>无论本帧是否归位、目标是否变化，都清掉待归位机会</b>。
+         *
+         * <p><b>为什么必须无条件清（0.9.147）</b>：0.9.146 只在「目标变化时」消费，
+         * 而焦点回来后的第一次目标变化往往就是用户的第一次按键 —— 那一下被吸附、
+         * 没有拖尾（用户实测：第一次按键像原生光标，第二下才正常）。
+         * 现在机会只对「焦点获得后的第一帧」有效：那一帧若有目标变化就吸附，
+         * 没有就作废；此后所有按键都正常播动画。
+         *
+         * <p>必须在 {@code tick()} 里、{@code refreshTarget()} 之后无条件调用 ——
+         * 不能放进「目标变化」分支，也不能只放在慢路径循环里（快路径早退时同样要清）。
+         */
+        public void endFrame() {
             pending = false;
-            return had;
         }
 
         /** 供探针观察「当前是否处于丢过焦点、等待获得」阶段。 */
@@ -1669,6 +1681,12 @@ public class CaretAnimator implements Disposable, CaretListener {
         recheckThisFrame.addAll(recheckNextFrame);
         recheckNextFrame.clear();
         boolean moved = refreshTarget(now);
+        // 【2026-11-08 焦点归位 · 0.9.147】机会只对「焦点获得后的第一帧」有效：
+        // 无论本帧是否归位、目标是否变化，都在这里无条件清掉。
+        // 0.9.146 只在「目标变化时」消费，结果焦点回来后的第一次按键本身就是
+        // 第一次目标变化 —— 那一下被吸附、没有拖尾（用户实测：第一次按键像原生
+        // 光标，第二下才正常）。见 FocusSnapState.endFrame()。
+        focusSnap.endFrame();
 
         // 多光标：只要没有任何活跃拖尾就退出（等价于旧的 !initialized）
         if (activeTrails.isEmpty()) {
@@ -2470,9 +2488,8 @@ public class CaretAnimator implements Disposable, CaretListener {
             }
 
             activeTrails.clear();
-            // 【2026-11-08 焦点归位】只有「本帧目标确实变了」才消费机会。
-            // snappedAny 记录本帧是否真的归位过；消费在循环结束后统一做。
-            boolean snappedAny = false;
+            // 【2026-11-08 焦点归位】本帧要不要吸附由 focusSnap.shouldSnap(...) 决定；
+            // 机会的清理由 tick() 在 refreshTarget() 之后无条件完成（见 endFrame）。
             for (int i = 0; i < count; i++) {
                 // 【历史：2026-10-24 用 offset 当 key 会随中文输入抖动】
                 //
@@ -2748,7 +2765,6 @@ public class CaretAnimator implements Disposable, CaretListener {
                     boolean targetChanged;
                     if (snapThisTrail) {
                         trail.snapToTarget(cx, cy, w, h);
-                        snappedAny = true;
                         targetChanged = true;
                     } else {
                         targetChanged = trail.setTarget(cx, cy, w, h);
@@ -2790,12 +2806,6 @@ public class CaretAnimator implements Disposable, CaretListener {
                     // 旧平台兜底没有 caret 身份可比：沿用「取第 0 个当代表」。
                     cameraTrail = trail;
                 }
-            }
-
-            // 【2026-11-08 焦点归位】只有本帧确实有目标变化才消费机会；
-            // 否则留到真正发生跳变的那一帧（见 FocusSnapState.shouldSnap）。
-            if (snappedAny) {
-                focusSnap.consume();
             }
 
             // 【帧号标记-清除：无条件执行】
