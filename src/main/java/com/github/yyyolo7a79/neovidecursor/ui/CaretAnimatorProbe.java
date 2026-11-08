@@ -13,15 +13,11 @@ public final class CaretAnimatorProbe {
     /**
      * 本帧物理步长（秒）：转发 {@link CaretAnimator#physicsStepSeconds(double)}。
      *
-     * <p>探针断言的就是生产行为，不复刻 {@code Math.min(rawDt, MAX_DT)}。
+     * <p>探针断言的就是生产行为，不复刻「固定 0.008s」这个实现。
+     * 42（2026-11-08）起该函数恒返回 8ms，与传入的 rawDt 无关。
      */
     public static double physicsStepSeconds(double rawDtSeconds) {
         return CaretAnimator.physicsStepSeconds(rawDtSeconds);
-    }
-
-    /** @return 单帧上限（秒），转发同一个常量 */
-    public static double maxDtSeconds() {
-        return CaretAnimator.maxDtSeconds();
     }
 
     /**

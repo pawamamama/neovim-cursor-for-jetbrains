@@ -96,9 +96,11 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         'VRestoreDefault', 'VDefaultFreeze', 'VColorBinding', 'VTextFacts', 'VLoadState',
         'VReviewFixes', 'VQuadProbeTruth', 'VRgbWash', 'VRankCollapse', 'VDeadField',
         'VSlopePreset', 'VSlopeMigration',
-        # 2026-11-07：A-like 跨行「断带 / 闪一下」的节奏修复（MAX_DT 50ms → 16.67ms）。
-        # 它抓的是「迟到帧被完整喂给弹簧 → 前缘一帧瞬移」这个机制，
-        # 并把上限与 20ms 前缘时长、15.57ms 实测交付中位放在一起断言。
+        # 2026-11-08：42 固定步长（物理步长恒为 8ms，与真实帧间隔解耦）。
+        # 抓的是「每帧推进量不等 → 形状一顿一顿」这个机制；断言任意 rawDt
+        # （1/8/30/200ms/2s）都得到 8ms、8ms < 20ms 前缘（不会一帧归零）、
+        # recovery 语义未变，并用源码文本锁住 tick() 的调用点不被绕过。
+        # 历史：2026-11-07 它守的是 MAX_DT 上限（50ms → 16.67ms），42 后该常量已删除。
         # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
         'VCadence',
         # 2026-11-07：C+A 的 A1 守门（精确等待误差、刷新率因数、非动画路径不进自旋）。
