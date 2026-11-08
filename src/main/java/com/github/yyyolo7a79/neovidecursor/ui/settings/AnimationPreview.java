@@ -401,6 +401,60 @@ public final class AnimationPreview extends JComponent {
         pendingCharsMoved = (mode == Mode.INLINE) ? 0 : CROSS_CHARS_MOVED;
         // RGB 初值从 panel 读（config 里没有这个字段，panel 持有启动参数兜底值）
         rgbGradient = panel.isRgbEnabled();
+
+        // 【2026-11-08】切到别的窗口再回来：四角直接摆到当前目标，不按 8ms 步长
+        // 追赶失活期间积累的旧距离（表现为「变慢、等一会才载入」）。
+        // 与编辑器的焦点归位同源；预览没有真实光标，目标就是 centerX/centerY。
+        //
+        // 窗口焦点监听挂在顶层 Window 上（JComponent 本身没有 addWindowFocusListener），
+        // 在 addNotify 时挂、removeNotify 时摘；标签页切走/切回用 SHOWING_CHANGED 兜底。
+        addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0
+                    && isShowing() && placed) {
+                resync();
+            }
+        });
+    }
+
+    /** 顶层窗口；{@link #addNotify()} 时解析，{@link #removeNotify()} 时清空（防泄漏）。 */
+    private java.awt.Window previewWindow;
+
+    /** 窗口重新获得焦点 → 预览归位（见 {@link #resync()}）。 */
+    private final java.awt.event.WindowFocusListener windowFocusListener =
+            new java.awt.event.WindowAdapter() {
+                @Override
+                public void windowGainedFocus(java.awt.event.WindowEvent e) {
+                    if (placed) {
+                        resync();
+                    }
+                }
+            };
+
+    /**
+     * 【2026-11-08】把四角直接摆到当前目标，并确保两个 Timer 在跑。
+     *
+     * <p><b>为什么需要</b>：窗口失活 / 标签页切走期间，演示目标仍在推进，
+     * 四角却停在旧位置；回来第一帧要按固定 8ms 步长把旧距离走完，
+     * 看上去就是「动画变慢、等一会才对准」。归位是「重新定位」，不是「移动」。
+     *
+     * <p>包内可见：守门探针 {@code VFocusSnap} 直接驱动它断言行为。
+     */
+    void resync() {
+        for (TrailCorner corner : corners) {
+            corner.snapTo(cursorW, cursorH, centerX, centerY);
+        }
+        ensureTimersRunning();
+        repaint();
+    }
+
+    /** Timer 可能因 {@link #removeNotify()} 停掉；窗口回来时补齐（null 交给 addNotify 创建）。 */
+    private void ensureTimersRunning() {
+        if (physicsTimer != null && !physicsTimer.isRunning()) {
+            physicsTimer.start();
+        }
+        if (actionTimer != null && !actionTimer.isRunning()) {
+            actionTimer.start();
+        }
     }
 
     public static AnimationPreview inline(NeovideConfig c) { return new AnimationPreview(c, Mode.INLINE); }
@@ -449,12 +503,25 @@ public final class AnimationPreview extends JComponent {
         }
         physicsTimer.start();
         actionTimer.start();
+
+        // 【2026-11-08】窗口焦点监听只能挂在顶层 Window 上；这里解析一次。
+        if (previewWindow == null) {
+            previewWindow = javax.swing.SwingUtilities.getWindowAncestor(this);
+            if (previewWindow != null) {
+                previewWindow.addWindowFocusListener(windowFocusListener);
+            }
+        }
     }
 
     @Override
     public void removeNotify() {
         if (physicsTimer != null) physicsTimer.stop();
         if (actionTimer != null) actionTimer.stop();
+        // 【2026-11-08】摘掉顶层窗口上的焦点监听，避免窗口比组件活得久时泄漏。
+        if (previewWindow != null) {
+            previewWindow.removeWindowFocusListener(windowFocusListener);
+            previewWindow = null;
+        }
         super.removeNotify();
     }
 

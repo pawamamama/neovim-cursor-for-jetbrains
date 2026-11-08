@@ -609,12 +609,24 @@ public class CaretAnimator implements Disposable, CaretListener {
      * 断言「丢焦点后首次目标变化 → 归位一次」「没丢过焦点 / 连续移动 → 不归位」。
      */
     public static final class FocusSnapState {
+        /**
+         * 焦点回来后强制活跃档的帧数（约 1 秒；活跃档约 8ms/帧）。
+         *
+         * <p><b>为什么需要</b>：切窗口回来时，animator 可能还停在空闲档
+         * （`delayMs=120`）。若此时光标被平台恢复到新位置，接下来的帧以 120ms
+         * 间隔推进、而物理步长固定 8.33ms → 墙钟慢 2.6~11 倍，表现为
+         * 「回来动画变慢、几秒后才准」。强制活跃帧覆盖「回来但还没按键」的窗口。
+         */
+        public static final int FOCUS_ACTIVE_FRAMES = 120;
+
         private boolean lostSinceSnap;
         private boolean pending;
+        private int activeFramesLeft;
 
         /** 焦点丢失：只记事实，不立即触发归位（这时还没有目标变化）。 */
         public void onFocusLost() {
             lostSinceSnap = true;
+            activeFramesLeft = 0;
         }
 
         /** 焦点获得：只有「先丢过后获得」才布置一次归位；重复获得不会叠加。 */
@@ -623,6 +635,17 @@ public class CaretAnimator implements Disposable, CaretListener {
                 pending = true;
                 lostSinceSnap = false;
             }
+            activeFramesLeft = FOCUS_ACTIVE_FRAMES;
+        }
+
+        /** 本帧是否应强制活跃档（焦点回来后的前若干帧）。 */
+        public boolean wantsActiveTier() {
+            return activeFramesLeft > 0;
+        }
+
+        /** 供探针观察剩余强制活跃帧数。 */
+        public int activeFramesLeftForProbe() {
+            return activeFramesLeft;
         }
 
         /** 是否还有一次待消费的归位机会（探针用它观察内部状态）。 */
@@ -653,6 +676,10 @@ public class CaretAnimator implements Disposable, CaretListener {
          */
         public void endFrame() {
             pending = false;
+            // 【2026-11-08】强制活跃档的帧数按帧递减（tick 每帧都会调 endFrame）。
+            if (activeFramesLeft > 0) {
+                activeFramesLeft--;
+            }
         }
 
         /** 供探针观察「当前是否处于丢过焦点、等待获得」阶段。 */
@@ -679,6 +706,13 @@ public class CaretAnimator implements Disposable, CaretListener {
         @Override
         public void focusGained(java.awt.event.FocusEvent e) {
             focusSnap.onFocusGained();
+            // 【2026-11-08 0.9.147】立即回到活跃档：切窗口回来时 animator 可能还停在
+            // 空闲档（delayMs=120），此时若目标变化，帧按 120ms 间隔推进、物理步长却是
+            // 固定 8.33ms → 墙钟慢 2.6~11 倍。wakeUp 只作用于**本** animator
+            // （RenderScheduler.wakeUp(this)），不会广播到其它编辑器。
+            if (!disposed) {
+                wakeUp();
+            }
         }
     };
 
@@ -1815,7 +1849,10 @@ public class CaretAnimator implements Disposable, CaretListener {
             return activeDelayNsForTarget();
         }
 
-        if (active) {
+        // 【2026-11-08】焦点回来后前 FOCUS_ACTIVE_FRAMES 帧强制走活跃档：
+        // 否则「回来但光标还没动」的那一帧会把调度重新设回空闲档 120ms，
+        // 把平台恢复光标/第一段动画拖慢。
+        if (active || focusSnap.wantsActiveTier()) {
             // 自适应：跟随实测间隔的 85%。仍以毫秒为语义单位（smoothedIntervalMs
             // 是实测均值），但换算成纳秒返回，避免二次取整。
             long adaptiveMs = Math.round(smoothedIntervalMs * 0.85);

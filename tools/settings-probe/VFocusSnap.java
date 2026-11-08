@@ -2,6 +2,7 @@ import com.github.yyyolo7a79.neovidecursor.core.DampedSpring;
 import com.github.yyyolo7a79.neovidecursor.core.NeovideConfig;
 import com.github.yyyolo7a79.neovidecursor.core.TrailCorner;
 import com.github.yyyolo7a79.neovidecursor.ui.CaretAnimator;
+import com.github.yyyolo7a79.neovidecursor.ui.settings.AnimationPreview;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -45,8 +46,10 @@ public final class VFocusSnap {
         V0Env.install();
 
         stateMachine();
+        activeTier();
         trailBehavior();
         sourceWiring();
+        previewResync();
 
         System.out.printf("%nRESULT: %d passed, %d failed%n", pass, fail);
         if (fail > 0) {
@@ -117,6 +120,35 @@ public final class VFocusSnap {
         }
         check("F-10 无焦点事件时连续 30 帧目标变化都不归位", !everSnap,
                 "everSnap=" + everSnap);
+    }
+
+    // ==================== A2. 焦点回来后的强制活跃档 ====================
+
+    private static void activeTier() {
+        CaretAnimator.FocusSnapState s = new CaretAnimator.FocusSnapState();
+        check("F-23 初始不强制活跃档", !s.wantsActiveTier(),
+                "left=" + s.activeFramesLeftForProbe());
+
+        s.onFocusLost();
+        s.onFocusGained();
+        check("F-24 focusGained 后进入强制活跃档（默认 "
+                        + CaretAnimator.FocusSnapState.FOCUS_ACTIVE_FRAMES + " 帧）",
+                s.wantsActiveTier()
+                        && s.activeFramesLeftForProbe()
+                        == CaretAnimator.FocusSnapState.FOCUS_ACTIVE_FRAMES,
+                "left=" + s.activeFramesLeftForProbe());
+
+        for (int i = 0; i < CaretAnimator.FocusSnapState.FOCUS_ACTIVE_FRAMES; i++) {
+            s.endFrame();
+        }
+        check("F-25 强制活跃帧耗尽后回到按需调度", !s.wantsActiveTier(),
+                "left=" + s.activeFramesLeftForProbe());
+
+        s.onFocusLost();
+        s.onFocusGained();
+        s.onFocusLost();
+        check("F-26 再次失焦立即取消强制活跃", !s.wantsActiveTier(),
+                "left=" + s.activeFramesLeftForProbe());
     }
 
     // ==================== B. 生产 SpringTrail 的归位行为 ====================
@@ -192,6 +224,84 @@ public final class VFocusSnap {
         check("F-22 状态机提供无条件 endFrame()",
                 anim.contains("public void endFrame()") && anim.contains("pending = false;"),
                 "未找到 endFrame() 实现");
+
+        String focusGainedBody = slice(anim,
+                "public void focusGained(java.awt.event.FocusEvent e) {", "}");
+        check("F-27 focusGained 分支调用 wakeUp()（只作用于本 animator，不广播）",
+                !focusGainedBody.isEmpty()
+                        && focusGainedBody.contains("wakeUp();")
+                        && !focusGainedBody.contains("RenderScheduler"),
+                "body=" + oneLine(focusGainedBody));
+        check("F-28 调度读取强制活跃档（wantsActiveTier）",
+                anim.contains("focusSnap.wantsActiveTier()"),
+                "未找到 wantsActiveTier 接线");
+    }
+
+    // ==================== D. 设置页预览的窗口焦点归位 ====================
+
+    private static void previewResync() throws Exception {
+        AnimationPreview p = AnimationPreview.inline(new NeovideConfig());
+        setDouble(p, "cursorW", 2.0);
+        setDouble(p, "cursorH", 32.0);
+        setDouble(p, "centerX", 300.0);
+        setDouble(p, "centerY", 200.0);
+
+        Method resync = p.getClass().getDeclaredMethod("resync");
+        resync.setAccessible(true);
+        resync.invoke(p);
+
+        TrailCorner[] corners = (TrailCorner[]) getField(p, "corners");
+        double maxDelta = 0.0;
+        double maxVelocity = 0.0;
+        for (TrailCorner c : corners) {
+            double ex = (double) invoke(c, "destX", 300.0, 2.0);
+            double ey = (double) invoke(c, "destY", 200.0, 32.0);
+            maxDelta = Math.max(maxDelta, Math.max(
+                    Math.abs(c.getCurrentX() - ex), Math.abs(c.getCurrentY() - ey)));
+            maxVelocity = Math.max(maxVelocity, Math.max(
+                    Math.abs(springVelocity(c, "springX")),
+                    Math.abs(springVelocity(c, "springY"))));
+        }
+        check("F-29 预览 resync 后四角逐位在目标、速度清零",
+                maxDelta < 1e-9 && maxVelocity < 1e-9,
+                "maxDelta=" + maxDelta + " maxVelocity=" + maxVelocity);
+
+        String preview = stripComments(src("ui/settings/AnimationPreview.java"));
+        String gained = slice(preview,
+                "public void windowGainedFocus(java.awt.event.WindowEvent e) {", "}");
+        check("F-30 预览监听窗口获得焦点并调用 resync()",
+                preview.contains("addWindowFocusListener")
+                        && !gained.isEmpty() && gained.contains("resync();"),
+                "gained=" + oneLine(gained));
+        check("F-31 resync 开四角吸附并确保计时器运行",
+                preview.contains("corner.snapTo(cursorW, cursorH, centerX, centerY)")
+                        && preview.contains("ensureTimersRunning();"),
+                "未找到 snapTo / ensureTimersRunning");
+    }
+
+    private static void setDouble(Object o, String name, double v) throws Exception {
+        Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        f.setDouble(o, v);
+    }
+
+    private static Object getField(Object o, String name) throws Exception {
+        Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(o);
+    }
+
+    private static String slice(String text, String start, String end) {
+        int i = text.indexOf(start);
+        if (i < 0) {
+            return "";
+        }
+        int j = text.indexOf(end, i + start.length());
+        return j < 0 ? "" : text.substring(i + start.length(), j);
+    }
+
+    private static String oneLine(String s) {
+        return s.replace('\n', ' ').replaceAll("\\s+", " ").trim();
     }
 
     // ==================== 生产反射驱动 ====================
