@@ -191,7 +191,12 @@ public final class VFadeTick {
                     code.contains("glowStates"), "未找到状态容器");
             // 0.9.126 的关键契约：保持期必须从「最后一次移动」起算。
             // 若改回收拢时刻，观感就退回 0.9.125「停下才暗」。
-            int iSetTarget = code.indexOf("if (trail.setTarget(cx, cy, w, h)) {");
+            //
+            // 【2026-11-08 契约变更（焦点归位），非缺陷】目标下发点从
+            // `if (trail.setTarget(...))` 改成 `if (targetChanged) {`：该分支现在
+            // 同时覆盖「普通 setTarget」与「焦点归位 snapToTarget」两条路径，
+            // lastMoveNanos 仍必须在这个分支内更新（两种到达方式都算「移动」）。
+            int iSetTarget = code.indexOf("if (targetChanged) {");
             int iSetTargetEnd = iSetTarget < 0 ? -1 : code.indexOf("}", iSetTarget);
             int iLastMove = iSetTarget < 0 ? -1
                     : code.indexOf("lastMoveNanos = now;", iSetTarget);

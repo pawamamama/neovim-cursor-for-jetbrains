@@ -18,7 +18,7 @@ Gradle 也完整入库（`build.gradle.kts` / `gradlew` / `gradle/wrapper/`）�
 **规模**（2026-11-07 实测，`wc -l` 口径）：
 ```
 生产代码   src/main/java/.../neovidecursor/   37 文件 / 22,137 行
-探针       tools/settings-probe/*.java        136 文件 / 37,057 行（121 个 V*.java）
+探针       tools/settings-probe/*.java        137 文件 / 37,672 行（122 个 V*.java）
 基准程序   tools/bench/Bench*.java            16 个
 ```
 

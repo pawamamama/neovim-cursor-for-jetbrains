@@ -19,8 +19,8 @@
 | 版本 | **v0.9.138**（A1 验收包 0.9.138-a1；IDEA 2026.1 已装；A1 视觉行分支统一已实机验收；PyCharm 2025.2 装的是上游 0.6.0，用于对比。读 jar 内 `META-INF/plugin.xml` 确认，不是文件名） |
 | dist 最新 jar | `dist/neovide-cursor-0.9.138-a1.jar`（A1 验收包） |
 | git tag | **v0.9.127**（0.9.128 起未打；发布任务补 0.9.138-a1） |
-| 探针文件 | **121 个 `V*.java`**（全部 .java 136 个，2026-11-07 实测；其中 120 个注册进门禁） |
-| 探针基线 | **120 个注册探针 ALL PASS（0 红；VMultiBranchDiag 35 / VPreviewBranch 8 / VTypingSpan 9 / VCadence 17 / VScheduler 10 / VShortSnap 12）**；VRegr2 R-5/R-6 仍是 informational |
+| 探针文件 | **122 个 `V*.java`**（全部 .java 137 个，2026-11-08 实测；其中 121 个注册进门禁） |
+| 探针基线 | **121 个注册探针 ALL PASS（0 红；VMultiBranchDiag 35 / VPreviewBranch 8 / VTypingSpan 9 / VCadence 18 / VScheduler 10 / VShortSnap 11 / VFocusSnap 20）**；VRegr2 R-5/R-6 仍是 informational |
 | D0 门禁 | PASS（`core/NeovideConfig` 零 diff） |
 | PhysicsParity | PASS |
 | 生产代码 | **21,412 行 / 37 文件**（2026-11-02 实测，`find … -exec cat {} + \| wc -l`） |
@@ -354,5 +354,5 @@ TR（前缘单角）   2.11     7.43    11.58
 | 项 | 现状 |
 |---|---|
 | `git tag` | 停在 `v0.9.83`；实际已装到 **0.9.120**，中间三十七个版本无 tag |
-| 探针总数 | **121 个** `V*.java`（新增 `VInputCommit` / `VFadeTick` / `VFadePreview` / `VMultiCursorFix` / `VTypingSpan` / `VCadence` / `VScheduler` / `VShortSnap`），文档数字已由 `VDocCheck` 纳入门禁 |
+| 探针总数 | **122 个** `V*.java`（新增 `VInputCommit` / `VFadeTick` / `VFadePreview` / `VMultiCursorFix` / `VTypingSpan` / `VCadence` / `VScheduler` / `VShortSnap` / `VFocusSnap`），文档数字已由 `VDocCheck` 纳入门禁 |
 | `CLAUDE.md` 状态数字 | 已同步为 0.9.127 / 121 个探针；**提交号一律写「见 `git log -1`」**，不写死 hash |

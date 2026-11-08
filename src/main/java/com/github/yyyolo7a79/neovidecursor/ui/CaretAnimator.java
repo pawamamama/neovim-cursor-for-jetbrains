@@ -590,6 +590,87 @@ public class CaretAnimator implements Disposable, CaretListener {
     }
 
     /**
+     * 【2026-11-08 焦点归位】切窗口回来后的**第一次**目标变化直接吸附。
+     *
+     * <p><b>它解决什么</b>：切到别的窗口 &gt;1s 再切回时，平台会把光标恢复到新位置
+     * （实机日志：vp 4:3 → 6:56，x 48 → 896）。四角仍停在旧位置，若按动画路径播放，
+     * 拖尾会横扫约 130ms —— 用户报的「回来第一次回收变慢」。
+     *
+     * <p><b>为什么用焦点而不是 {@code wasHidden} / {@code forceResync}</b>：
+     * 实机日志里该编辑器全程 {@code showing=true}、tick 正常；跳变发生在焦点回来
+     * 的那一刻，由平台恢复光标引起。复用那两个标志会把语义搅混（它们的时序坑见
+     * 各自字段的注释），而且隐藏标签页的路径不该被这里改变。
+     *
+     * <p><b>纯逻辑、无平台依赖</b>：守门探针 {@code VFocusSnap} 直接驱动本类，
+     * 断言「丢焦点后首次目标变化 → 归位一次」「没丢过焦点 / 连续移动 → 不归位」。
+     */
+    public static final class FocusSnapState {
+        private boolean lostSinceSnap;
+        private boolean pending;
+
+        /** 焦点丢失：只记事实，不立即触发归位（这时还没有目标变化）。 */
+        public void onFocusLost() {
+            lostSinceSnap = true;
+        }
+
+        /** 焦点获得：只有「先丢过后获得」才布置一次归位；重复获得不会叠加。 */
+        public void onFocusGained() {
+            if (lostSinceSnap) {
+                pending = true;
+                lostSinceSnap = false;
+            }
+        }
+
+        /** 是否还有一次待消费的归位机会（探针用它观察内部状态）。 */
+        public boolean snapPending() {
+            return pending;
+        }
+
+        /**
+         * 本帧是否应当归位：必须「有待消费机会」且「目标确实变了」。
+         *
+         * <p>目标没变时不消费机会 —— 否则焦点回来后若光标一直不动，机会会被
+         * 一个空帧白白用掉，真正的那次跳变反而又播动画。
+         */
+        public boolean shouldSnap(boolean targetDiffers) {
+            return targetDiffers && pending;
+        }
+
+        /** 消费一次归位机会；返回是否真的消费掉了。 */
+        public boolean consume() {
+            boolean had = pending;
+            pending = false;
+            return had;
+        }
+
+        /** 供探针观察「当前是否处于丢过焦点、等待获得」阶段。 */
+        public boolean lostSinceSnapForProbe() {
+            return lostSinceSnap;
+        }
+    }
+
+    /** 焦点归位状态机（只在 EDT 上访问；见 {@link FocusSnapState}）。 */
+    private final FocusSnapState focusSnap = new FocusSnapState();
+
+    /**
+     * 焦点监听：<b>只在 content 组件上</b>，不回退到全局 KeyboardFocusManager。
+     *
+     * <p>content 就是编辑器的内容组件，窗口激活时 AWT 会把焦点还给此前拥有焦点的
+     * 组件，因此一次切窗口会稳定产生 lost → gained 一对事件。
+     */
+    private final java.awt.event.FocusListener focusListener = new java.awt.event.FocusAdapter() {
+        @Override
+        public void focusLost(java.awt.event.FocusEvent e) {
+            focusSnap.onFocusLost();
+        }
+
+        @Override
+        public void focusGained(java.awt.event.FocusEvent e) {
+            focusSnap.onFocusGained();
+        }
+    };
+
+    /**
      * 把四个角点当前的 X 写进 {@code out}（原地填充，不分配）。
      *
      * <p><b>为什么拆成静态方法</b>：探针要能直接调用它断言「写出来的值 = 四角真实坐标」——
@@ -1011,6 +1092,17 @@ public class CaretAnimator implements Disposable, CaretListener {
             }
         });
         panel.addHierarchyListener(showListener);
+
+        // 【2026-11-08】焦点归位：见 FocusSnapState 的类注释。
+        // 先登记撤销、再注册（对未注册的监听器 remove 无害）。
+        undoOnFail.push(() -> {
+            try {
+                content.removeFocusListener(focusListener);
+            } catch (Throwable ignored) {
+                // 卸载路径上再失败不能挡住后面的撤销步骤
+            }
+        });
+        content.addFocusListener(focusListener);
 
         // 【平台 252】getCaretModel() 本身是编辑器读取，注册动作也放进同一个 read action。
         //
@@ -2378,6 +2470,9 @@ public class CaretAnimator implements Disposable, CaretListener {
             }
 
             activeTrails.clear();
+            // 【2026-11-08 焦点归位】只有「本帧目标确实变了」才消费机会。
+            // snappedAny 记录本帧是否真的归位过；消费在循环结束后统一做。
+            boolean snappedAny = false;
             for (int i = 0; i < count; i++) {
                 // 【历史：2026-10-24 用 offset 当 key 会随中文输入抖动】
                 //
@@ -2646,7 +2741,19 @@ public class CaretAnimator implements Disposable, CaretListener {
                         CursorDiag.geometryTrace(traceId, cvp.line, cvp.column, cp.x, cp.y,
                                 (float) lineHeight, offsetX, cx, cy, w, h);
                     }
-                    if (trail.setTarget(cx, cy, w, h)) {
+                    // 【2026-11-08 焦点归位】焦点回来后第一次目标变化：直接吸附，
+                    // 不播动画（详见 FocusSnapState）。其余所有帧走原路径。
+                    boolean targetDiffers = trail.targetDiffers(cx, cy, w, h);
+                    boolean snapThisTrail = focusSnap.shouldSnap(targetDiffers);
+                    boolean targetChanged;
+                    if (snapThisTrail) {
+                        trail.snapToTarget(cx, cy, w, h);
+                        snappedAny = true;
+                        targetChanged = true;
+                    } else {
+                        targetChanged = trail.setTarget(cx, cy, w, h);
+                    }
+                    if (targetChanged) {
                         // 【0.9.126】逐 trail 记录最后一次移动：辉光保持期从这里起算，
                         // 而不是从「拖尾收拢」起算（那是 0.9.125「停下才暗」的根因）。
                         glowStates.computeIfAbsent(trail, k -> new GlowState()).lastMoveNanos = now;
@@ -2683,6 +2790,12 @@ public class CaretAnimator implements Disposable, CaretListener {
                     // 旧平台兜底没有 caret 身份可比：沿用「取第 0 个当代表」。
                     cameraTrail = trail;
                 }
+            }
+
+            // 【2026-11-08 焦点归位】只有本帧确实有目标变化才消费机会；
+            // 否则留到真正发生跳变的那一帧（见 FocusSnapState.shouldSnap）。
+            if (snappedAny) {
+                focusSnap.consume();
             }
 
             // 【帧号标记-清除：无条件执行】
@@ -3495,6 +3608,13 @@ public class CaretAnimator implements Disposable, CaretListener {
             panel.removeHierarchyListener(showListener);
         } catch (Throwable ignored) {
             // 面板可能已不可用；摘不掉也不影响正确性（panel 会随编辑器一起回收）
+        }
+
+        // 【2026-11-08】摘掉焦点监听（与注册侧对称），避免编辑器销毁后仍被回调
+        try {
+            content.removeFocusListener(focusListener);
+        } catch (Throwable ignored) {
+            // content 可能已不可用；摘不掉不影响正确性（随编辑器一起回收）
         }
 
         try {

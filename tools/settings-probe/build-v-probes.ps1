@@ -108,6 +108,10 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         # 2026-11-08：C2 改为 leadingSnap 开关控制（无时间门控）：
         # 开→短跳前缘 20ms（含慢键）、关→原梯度逐位不变、A-like 不受影响。
         'VShortSnap',
+        # 2026-11-08：焦点归位。切窗口回来后第一次目标变化直接吸附，
+        # 防止四角停在旧位置、把 700+px 的跳变按动画播完（用户报「回收变慢」）。
+        # 断言状态机 + 生产 SpringTrail 的归位行为 + 接线落点。
+        'VFocusSnap',
         # ============ 2026-10-29：恢复默认值的第三次回归守门 ============
         # VPresetReset 补的是 VRestoreDefault 测不到的缺口：
         # 「恢复按钮有没有顺手把副本条目（customAnimPresets）改写掉」——
