@@ -172,6 +172,16 @@ final class SpringTrail {
         }
     }
 
+    /**
+     * 【2026-11-08】前缘贴合：只转发给四角，不改 {@link #assignRanks()}。
+     * 生效点在 {@code TrailCorner.jump()} 的非短跳 / 非 A-like 分支。
+     */
+    void setLeadingSnap(boolean enabled) {
+        for (TrailCorner corner : corners) {
+            corner.setLeadingSnap(enabled);
+        }
+    }
+
     /** 构造时传入的配置（assignRanks 用 trailFactors / shortAnimationLength 等算时长）。 */
     private final NeovideConfig config;
 

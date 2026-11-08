@@ -303,6 +303,9 @@ public class CaretAnimator implements Disposable, CaretListener {
     /** 跨行形状实验（设备级，来自 State，不随预设变化） */
     private boolean crossShapeExperiment;
 
+    /** 前缘贴合（设备级，来自 State，不随预设变化；只在非短跳 / 非 A-like 分支生效） */
+    private boolean leadingSnap;
+
 
     /** 光标宽度像素（1–5）；来自 State，不随预设变化 */
     private int cursorWidthPx = 2;
@@ -2449,6 +2452,7 @@ public class CaretAnimator implements Disposable, CaretListener {
                 if (trail == null) {
                     trail = new SpringTrail(config);
                     trail.setCrossShapeExperiment(crossShapeExperiment);
+            trail.setLeadingSnap(leadingSnap);
                     // 【块选区不做出场动画，直接各自吸附】
                     //
                     // 用户反馈：「第一行拖尾长，最后一行短」。
@@ -3333,6 +3337,7 @@ public class CaretAnimator implements Disposable, CaretListener {
             rgbGradient = s.rgbGradient;
             targetFps = s.targetFps;
             crossShapeExperiment = s.crossShapeExperiment;
+            leadingSnap = s.leadingSnap;
             // 【0.9.86】彩虹与双拼互斥：从「当前颜色匹配哪个预设」反推
             cursorRgbWash = resolveRgbWash(s);
         } catch (Throwable t) {
@@ -3348,10 +3353,12 @@ public class CaretAnimator implements Disposable, CaretListener {
             rgbGradient = false;
             targetFps = 125;
             crossShapeExperiment = false;
+            leadingSnap = false;
             cursorRgbWash = false;
         }
         for (SpringTrail trail : trails.values()) {
             trail.setCrossShapeExperiment(crossShapeExperiment);
+            trail.setLeadingSnap(leadingSnap);
         }
     }
 

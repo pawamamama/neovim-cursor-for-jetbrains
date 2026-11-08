@@ -929,6 +929,8 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
         // 跨行形状实验：实例级开关，AnimationPreview 只让 Mode.CROSS 消费；
         // inlinePreview / glowPreview 的 setter 会直接 return。
         preview.setCrossShapeExperiment(pending.crossShapeExperiment);
+        // 前缘贴合：同为实例级开关，只有 CROSS 预览消费。
+        preview.setLeadingSnap(pending.leadingSnap);
     }
 
     /**
@@ -1483,9 +1485,14 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
                 // 【M-6】与同组「拉伸强度 / 斜度」同一条规则：原实现只被 SpringTrail 消费，
                 // 残影（AFTERIMAGE）模式走 tickAfterimage、根本不跑 assignRanks ——
                 // 沿用置灰规则，避免出现「看起来可点但完全无效」的开关。
-                bindCheck(row, () -> pending.leadingSnap,
+                Cell<JBCheckBox> leadingSnapCell = bindCheck(row, () -> pending.leadingSnap,
                         v -> pending.leadingSnap = v).enabledIf(springMode);
-                // 【文案口径】必须让用户一眼看出「勾了没效果」，否则会被当成 bug 上报。
+                JBCheckBox leadingSnapBox = leadingSnapCell.getComponent();
+                if (leadingSnapBox != null) {
+                    // 勾选/取消时同步「拖尾密度」置灰（两者共同决定该滑块是否可用）。
+                    leadingSnapBox.addActionListener(e -> syncCrossTrailSizeEnabled());
+                }
+                // 【文案口径】必须让用户一眼看出实际语义（2026-11-08 起已接线）。
                 row.rowComment(TAG_GLOBAL
                                 + NeovideCursorBundle.message("settings.comment.leadingSnap"),
                         COMMENT, NO_LINK)
@@ -4134,14 +4141,15 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
         shadowOn.set(s.useShadow);
         fadeOn.set(s.overlayFadeOut);
         crossTrailSizeEnabled.set(
-                s.trailMode == NeovideConfig.TrailMode.SPRING && !s.crossShapeExperiment);
+                s.trailMode == NeovideConfig.TrailMode.SPRING
+                        && !s.crossShapeExperiment && !s.leadingSnap);
     }
 
     /** 复选框点击后同步「拖尾密度」置灰；与 graphReset / 模式下拉共用同一判据。 */
     private void syncCrossTrailSizeEnabled() {
         crossTrailSizeEnabled.set(
                 pending.trailMode == NeovideConfig.TrailMode.SPRING
-                        && !pending.crossShapeExperiment);
+                        && !pending.crossShapeExperiment && !pending.leadingSnap);
     }
 
     private static NeovideCursorSettings serviceOrNull() {

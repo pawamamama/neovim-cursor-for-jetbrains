@@ -197,6 +197,23 @@ public class TrailCorner {
      * <p>由 {@code SpringTrail} / {@code AnimationPreview} 在每次推进前下发，
      * 不经过 {@code NeovideConfig}（那是预设域，且 D0 零 diff）。
      */
+    /**
+     * 【2026-11-08】前缘贴合（半边拖尾）开关。
+     *
+     * <p>只在 {@code jump()} 的「非短跳、且 {@code crossShapeExperiment=false}」分支生效：
+     * 对齐度 &gt; 0.5 的前缘角固定 <b>0ms</b>（独立于 {@code trailSize}），
+     * 让 {@code DampedSpring.update()} 首句 {@code animationLength <= dt} 直接归零。
+     *
+     * <p>短跳分支与 A-like 实验分支<b>不读</b>它；{@code leadingSnap=false} 时走原公式，
+     * 四角时长逐位不变。
+     */
+    private boolean leadingSnap;
+
+    /** 下发前缘贴合开关（由 {@code SpringTrail} / {@code AnimationPreview} 每次推进前调用）。 */
+    public void setLeadingSnap(boolean leadingSnap) {
+        this.leadingSnap = leadingSnap;
+    }
+
     public void setCrossShapeExperiment(boolean enabled) {
         this.crossShapeExperiment = enabled;
     }
@@ -513,7 +530,14 @@ public class TrailCorner {
             // 判据保持不动；这一支走同一个公式，前缘同样是 0 —— 已知行为。
             // 面板的「跨行动画时长」提示必须与本行同源：leading = animationLength × (1 - trailSize)。
             double trailing = config.animationLength;
-            if (rank >= 2) {
+            if (leadingSnap
+                    && calculateDirectionAlignment(width, height, centerX, centerY)
+                            > A_LIKE_LEADING_ALIGNMENT_THRESHOLD) {
+                // 【2026-11-08 前缘贴合】对齐度 > 0.5 的前缘角固定 0ms，
+                // 独立于 trailSize；DampedSpring 首句会把它当「已到位」直接归零。
+                // 只在这一条 else 分支（非短跳、非 A-like）生效。
+                animationLength = 0.0;
+            } else if (rank >= 2) {
                 animationLength = leading;
             } else if (rank == 1) {
                 animationLength = (leading + trailing) / 2.0;

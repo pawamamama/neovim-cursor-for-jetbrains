@@ -274,6 +274,31 @@ public final class AnimationPreview extends JComponent {
         return crossShapeExperiment;
     }
 
+    // ==================== 前缘贴合（2026-11-08） ====================
+
+    /** 面板推送的前缘贴合开关；只有 CROSS 预览消费（与 crossShapeExperiment 同型）。 */
+    private boolean leadingSnap;
+
+    /** 面板在 refreshPreviews / pushStyleTo 里推送；非 CROSS 预览直接忽略。 */
+    public void setLeadingSnap(boolean on) {
+        if (mode != Mode.CROSS) {
+            return;
+        }
+        if (leadingSnap == on) {
+            return;
+        }
+        leadingSnap = on;
+        for (TrailCorner corner : corners) {
+            corner.setLeadingSnap(on);
+        }
+        repaint();
+    }
+
+    /** 供守门探针断言；非 CROSS 预览应恒为 false。 */
+    public boolean leadingSnapForProbe() {
+        return leadingSnap;
+    }
+
     /**
      * 设置是否走彩虹（面板在 refreshPreviews 里推送）。
      *
@@ -720,6 +745,7 @@ public final class AnimationPreview extends JComponent {
             // 实例级开关：Mode.INLINE 时本字段恒为 false（setter 拒绝非 CROSS），
             // 所以单行预览即使走兜底跨行分支也不会读实验形状。
             corners[i].setCrossShapeExperiment(crossShapeExperiment);
+            corners[i].setLeadingSnap(leadingSnap);
         }
         int[] ranks = assignRanks(centerX, centerY);
         for (int i = 0; i < 4; i++) {

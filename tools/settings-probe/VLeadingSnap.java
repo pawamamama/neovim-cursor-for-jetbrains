@@ -1,3 +1,4 @@
+import com.github.yyyolo7a79.neovidecursor.core.NeovideConfig;
 import com.github.yyyolo7a79.neovidecursor.core.TrailCorner;
 import com.github.yyyolo7a79.neovidecursor.settings.CursorPresets;
 import com.github.yyyolo7a79.neovidecursor.settings.NeovideCursorSettings;
@@ -13,29 +14,31 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
- * V-LEADING-SNAP：前缘贴合（半边拖尾）开关 —— <b>回退后</b>的契约。
+ * V-LEADING-SNAP：前缘贴合（半边拖尾）开关。
  *
- * <p><b>契约变更（功能回退，2026-11-01 用户决定），非缺陷</b>：
- * 实测证明「前缘贴合」的三版实现模型都不可行（见
+ * <p><b>契约变更（2026-11-08 重新接线），非缺陷</b>：
+ * 2026-11-01 曾因三版模型实机不可行而回退（见
  * {@code docs/archive/reports/LEADING-SNAP-ISSUES-2026-11-01.md} 与
- * {@code docs/archive/decisions/LEADING-SNAP-DECISION-2026-11-01.md}），实现逻辑已全部删除，
- * 只保留开关控件与 State 字段。本探针守的是回退后的五类契约：
+ * {@code docs/archive/decisions/LEADING-SNAP-DECISION-2026-11-01.md}）。
+ * 2026-11-08 按用户方案 2.2 重新接线：只影响「非短跳、且非 A-like」的跨行分支，
+ * 前缘角固定 0ms；短跳与 A-like 路径逐位不变。
+ *
+ * <p>本探针守的契约：
  * <ol>
  *   <li><b>开关存在</b>：{@code SettingsField} 里有 {@code leadingSnap}，
  *       且 {@code runtimeSwitch == true}（L-4a/L-4d）；</li>
  *   <li><b>默认值 false</b>：全新安装与老配置升级都是关（L-7）；</li>
  *   <li><b>能持久化</b>：写 true → loadState → 还是 true（L-5/L-6）；</li>
- *   <li><b>不影响任何行为</b>：开关 true 与 false 两种状态下，同一场景的
- *       四角动画时长逐位相同（L-21，走真实 UI 链路）；并有源码级守门
- *       L-22 —— 五个行为层源文件中不得出现任何消费点，防止悄悄复活；</li>
+ *   <li><b>接线后的行为</b>（L-21..L-27）：
+ *       跨行开=true 时前缘两角 0ms；关=false 时与原公式逐位相同；
+ *       短跳与 A-like 路径在两种取值下逐位相同；trailSize 置灰联动；</li>
  *   <li><b>不进预设域</b>：{@code PRESET_FIELDS} 不含它、{@code AnimPreset}
  *       不含它、切预设不改它（L-8/L-9/L-20）。</li>
  * </ol>
  *
- * <p><b>为什么 L-22 是结构断言</b>：回退后行为层根本没有这个开关的读取点，
- * 「true/false 行为相同」在物理上恒成立 —— 若没有守门，将来有人把消费逻辑
- * 加回来（哪怕只在一个分支里），L-21 的逐位对比也可能碰巧不红。
- * L-22 直接断言行为层源码零出现，把「复活」堵在编译期之后、运行期之前。
+ * <p><b>L-22 已从「行为层零消费点」改为「接线落点守门」</b>：本次接线后
+ * 消费点本来就该存在；断言改为「短跳分支与 A-like 分支不含 leadingSnap，
+ * 且四个下发点齐全」，防止把 0ms 误加进另外两条路径。
  */
 public final class VLeadingSnap {
 
@@ -125,36 +128,67 @@ public final class VLeadingSnap {
         check("L-20 PRESET_FIELDS 不含 leadingSnap（不进自定义预设快照）", !inPresetFields,
                 inPresetFields ? "被误加进 PRESET_FIELDS 了" : "不在 PRESET_FIELDS 里");
 
-        // ---------- E. 不影响任何行为（契约 4 = AC-002） ----------
-        // 真实 UI 链路：建面板 → pending.leadingSnap = true/false → refreshPreviews
-        // → 驱动一次单行移动 → 读四角时长。回退后两种状态必须逐位相同。
+        // ---------- E. 接线后的行为契约（2026-11-08 变更） ----------
+        // L-21 保留原名：短跳分支在开关 true/false 下逐位相同（走真实 UI 链路）。
         double[] offDur = uiPathDurations(false);
         double[] onDur = uiPathDurations(true);
-        check("L-21 开关 true / false 两种状态下，同一场景四角时长逐位相同（AC-002）",
+        check("L-21 短跳分支：开关 true / false 四角时长逐位相同（短跳不受影响）",
                 offDur != null && onDur != null && eqArray(offDur, onDur),
                 "false=" + java.util.Arrays.toString(offDur)
                         + " true=" + java.util.Arrays.toString(onDur));
 
-        // 结构守门：五个行为层源文件中不得出现任何消费点（防复活）。
-        String[] behaviorFiles = {
-                "core/TrailCorner.java",
-                "ui/SpringTrail.java",
-                "ui/CaretTrailPanel.java",
-                "ui/CaretAnimator.java",
-                "ui/settings/AnimationPreview.java",
-        };
-        StringBuilder hits = new StringBuilder();
-        for (String rel : behaviorFiles) {
-            String body = stripComments(src(rel));
-            for (String symbol : new String[]{
-                    "leadingSnap", "halfTrail", "setAnimationLengthForTrail", "HALF_TRAIL_CAP"}) {
-                if (body.contains(symbol)) {
-                    hits.append(rel).append(" 含 ").append(symbol).append("; ");
-                }
+        // ---- L-23/L-24：跨行（非短跳、非 A-like）----
+        // trailSize=0.5，原公式：rank0=100ms、rank1=75ms、rank2/3=50ms。
+        double[] crossOff = crossDurations(false, false);
+        double[] crossOn = crossDurations(true, false);
+        int zeroCount = 0;
+        boolean trailingSame = true;
+        for (int i = 0; i < 4; i++) {
+            if (Math.abs(crossOn[i]) < 1e-9) {
+                zeroCount++;
+            } else if (Math.abs(crossOn[i] - crossOff[i]) > 1e-6) {
+                trailingSame = false;
             }
         }
-        check("L-22 行为层五文件零消费点（防复活守门）", hits.length() == 0,
-                hits.length() == 0 ? "五个文件剥注释后零出现" : hits.toString());
+        check("L-23 跨行开=true：前缘两角 0ms、后缘与原公式逐位相同",
+                zeroCount == 2 && trailingSame,
+                "on=" + java.util.Arrays.toString(crossOn)
+                        + " off=" + java.util.Arrays.toString(crossOff));
+        check("L-24 跨行关=false：与原三档公式逐位相同（rank0=100 / rank1=75 / rank2,3=50ms）",
+                near(crossOff[0], 0.100) && near(crossOff[1], 0.075)
+                        && near(crossOff[2], 0.050) && near(crossOff[3], 0.050),
+                java.util.Arrays.toString(crossOff));
+
+        // ---- L-25：A-like 路径不受影响 ----
+        double[] aOff = crossDurations(false, true);
+        double[] aOn = crossDurations(true, true);
+        check("L-25 A-like 路径：开关 true / false 四角时长逐位相同（A-like 不读 leadingSnap）",
+                eqArray(aOff, aOn),
+                "off=" + java.util.Arrays.toString(aOff)
+                        + " on=" + java.util.Arrays.toString(aOn));
+
+        // ---- L-26：trailSize 置灰联动（GraphProperty 是 addSlider enabledIf 的输入）----
+        boolean greyed = trailSizeGreyedWhenSnap(true);
+        check("L-26 勾选 leadingSnap 时 trailSize 置灰条件为 false（值保留）",
+                greyed, "crossTrailSizeEnabled=" + !greyed);
+
+        // ---- L-22：接线落点守门（契约变更：允许消费，但不得漏进短跳/A-like）----
+        String trail = stripComments(src("core/TrailCorner.java"));
+        String shortBranch = slice(trail, "if (isShortJump) {", "} else if (crossShapeExperiment) {");
+        String aLikeBranch = slice(trail, "} else if (crossShapeExperiment) {", "} else {");
+        boolean isolated = !shortBranch.isEmpty() && !aLikeBranch.isEmpty()
+                && !shortBranch.contains("leadingSnap")
+                && !aLikeBranch.contains("leadingSnap");
+        boolean wired = trail.contains("setLeadingSnap")
+                && trail.contains("leadingSnap")
+                && trail.contains("A_LIKE_LEADING_ALIGNMENT_THRESHOLD")
+                && stripComments(src("ui/SpringTrail.java")).contains("setLeadingSnap")
+                && stripComments(src("ui/CaretAnimator.java")).contains("setLeadingSnap")
+                && stripComments(src("ui/settings/AnimationPreview.java")).contains("setLeadingSnap");
+        check("L-22 接线落点：只在非短跳/非 A-like 分支；四个下发点齐全",
+                isolated && wired,
+                "isolated=" + isolated + " wired=" + wired
+                        + " shortLen=" + shortBranch.length() + " aLikeLen=" + aLikeBranch.length());
 
         System.out.println();
         System.out.printf("=== V-LEADING-SNAP 结果：PASS %d，FAIL %d ===%n", pass, fail);
@@ -163,6 +197,73 @@ public final class VLeadingSnap {
             System.exit(1);
         }
         System.out.println("V-LEADING-SNAP RESULT: ALL PASS");
+    }
+
+    // ==================== 跨行路径（L-23..L-25） ====================
+
+    private static final double[][] REL = {
+            {-0.5, -0.5}, {0.5, -0.5}, {0.5, 0.5}, {-0.5, 0.5},
+    };
+
+    /**
+     * 用生产 {@link TrailCorner#jump} 驱动一次「跨行」移动。
+     *
+     * <p>{@code charsMoved = Integer.MAX_VALUE} 强制走非短跳分支；水平右移
+     * 让前缘两个角的对齐度为 ±0.707（&gt; 0.5）。trailSize=0.5 才能看出
+     * 「0ms 覆盖原公式」的差异（默认 1.0 时原公式前缘本来就是 0）。
+     */
+    private static double[] crossDurations(boolean snap, boolean experiment) {
+        NeovideConfig cfg = new NeovideConfig();
+        cfg.animationLength = 0.1f;
+        cfg.trailSize = 0.5f;
+        double[] out = new double[4];
+        for (int rank = 0; rank < 4; rank++) {
+            TrailCorner c = new TrailCorner(REL[rank][0], REL[rank][1], cfg);
+            c.setCrossShapeExperiment(experiment);
+            c.setLeadingSnap(snap);
+            c.setCharsMoved(Integer.MAX_VALUE);
+            c.snapTo(2.0, 32.0, X0, Y0);
+            c.jump(2.0, 32.0, X0 + DX, Y0, rank);
+            out[rank] = c.animationLengthForProbe();
+        }
+        return out;
+    }
+
+    private static boolean near(double a, double b) {
+        return Math.abs(a - b) < 1e-6;
+    }
+
+    /** 反射切片：从 start 到其后第一次出现的 end（不含 end）。 */
+    private static String slice(String text, String start, String end) {
+        int i = text.indexOf(start);
+        if (i < 0) {
+            return "";
+        }
+        int j = text.indexOf(end, i + start.length());
+        return j < 0 ? "" : text.substring(i, j);
+    }
+
+    // ==================== trailSize 置灰联动（L-26） ====================
+
+    private static boolean trailSizeGreyedWhenSnap(boolean snap) {
+        try {
+            NeovideCursorConfigurable conf = new NeovideCursorConfigurable();
+            VUi.build(conf);
+            conf.pendingForProbe().leadingSnap = snap;
+            Method m = NeovideCursorConfigurable.class
+                    .getDeclaredMethod("syncCrossTrailSizeEnabled");
+            m.setAccessible(true);
+            m.invoke(conf);
+            Field f = NeovideCursorConfigurable.class
+                    .getDeclaredField("crossTrailSizeEnabled");
+            f.setAccessible(true);
+            Object prop = f.get(conf);
+            Method get = prop.getClass().getMethod("get");
+            return !((Boolean) get.invoke(prop));
+        } catch (Throwable t) {
+            System.out.println("    [L-26 失败] " + t);
+            return false;
+        }
     }
 
     // ==================== 真实 UI 链路 ====================
