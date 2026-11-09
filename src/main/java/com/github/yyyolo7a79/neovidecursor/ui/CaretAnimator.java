@@ -160,23 +160,22 @@ public class CaretAnimator implements Disposable, CaretListener {
     /**
      * 单帧最大物理步长（秒）：本帧真实间隔与它取小。
      *
-     * <p><b>2026-11-08 撤回「42 固定步长」</b>：42 曾把步长固定为
-     * {@code 1/120 s}，用来验证「每帧推进量均匀」。用户实机对比后决定
-     * <b>撤掉固定步长、退回旧时间模型</b>（本版 = v0.9.127 口径）：
-     * 步长 = {@code min(rawDt, MAX_DT)}，上限取 50ms。
+     * <p><b>2026-11-09 恢复 {@code 1/60 ≈ 16.67ms}</b>（用户授权「我同意改回去」）。
+     * 历史：v0.9.127 用 50ms；0.9.140 降到 16.67ms；0.9.147 撤回固定步长后回到 50ms。
+     * 本轮恢复 16.67ms 的理由：用户实测 0.9.140（16.67ms）与 50ms
+     * <b>都没有改善断带</b>（「40也没改善啊」），所以这<b>不是断带修复</b>，
+     * 只是一次已授权的口径回退；断带主因不在单帧塌缩
+     * （见 {@code docs/PROJECT-DECISIONS.md} §十 P12）。
      *
-     * <p><b>为什么上限是 50ms（1/20）</b>：与 v0.9.127 完全一致。它允许 20/30/47ms
-     * 的迟到帧被完整推进（动画与墙钟保持同步）。代价是：A-like 跨行前缘固定 20ms，
-     * 任何 {@code dt ≥ 20ms} 都会命中 {@code DampedSpring.update()} 首句
-     * {@code animationLength <= dt} 一帧瞬移 —— 即历史上「断带」的机制。
-     * 2026-11-07 曾把上限降到 {@code 1/60} 来压掉它；本轮按用户决定回到 50ms，
-     * 这是<b>已知取舍</b>，不是回归漏项。
+     * <p>语义：{@code min(rawDt, MAX_DT)}。16.67ms 仍高于 144fps 的 6.94ms 与
+     * 125fps 的 8ms，正常帧不被截断；20/30/47ms 的迟到帧会被截到 16.67ms，
+     * 从而 A-like 的 20ms 前缘角不会因 {@code animationLength <= dt} 一帧归零。
      *
-     * <p>固定步长版与本次撤回的证据、差异见
+     * <p>固定步长版与撤回的证据见
      * {@code docs/sessions/2026-11-08-fixed-dt/REPORT.md} 与
      * {@code docs/sessions/2026-11-08-revert-fixed-step/REPORT.md}。
      */
-    private static final double MAX_DT = 1.0 / 20;
+    private static final double MAX_DT = 1.0 / 60;
 
     /**
      * 本帧物理步长（秒）：真实间隔与 {@link #MAX_DT} 取小。
@@ -209,7 +208,7 @@ public class CaretAnimator implements Disposable, CaretListener {
      * <p>触发场景：切到别的窗口再切回、系统休眠唤醒、EDT 被长时间阻塞。
      * 这些情况下 AWT 会延迟派发 {@code invokeLater} 任务，{@code tick()} 整段不执行，
      * 于是下一帧的 rawDt 等于离开的整个时长：≤100ms 的停顿仍按常规帧
-     * （{@code min(rawDt, MAX_DT)}，上限 50ms）推进一部分；>100ms 的停顿走
+     * （{@code min(rawDt, MAX_DT)}，上限 16.67ms）推进一部分；>100ms 的停顿走
      * {@link #tick()} 的 recovery 分支（≤0.5s 按 8ms 分步、>0.5s 一次性归位）。
      *
      * <p>阈值取 100ms：正常帧约 8ms，偶发卡顿 20~50ms，都远小于它；
@@ -1460,9 +1459,9 @@ public class CaretAnimator implements Disposable, CaretListener {
             // 大 dt，把弹簧一步推到位 —— 观感就是「停几秒后第一次删除到上一行、
             // 下方文本并入原行时卡一下」。重置 lastNanos 是为了挡住这个。
             //
-            // 2026-11-08 撤回固定步长后：dt = min(rawDt, MAX_DT(50ms))，rawDt 又会
+            // 2026-11-08 撤回固定步长后：dt = min(rawDt, MAX_DT(16.67ms))，rawDt 又会
             // 影响 dt —— 空闲期结束后的第一帧若 lastNanos 未重置，会拿到一个大 dt
-            // （最多被 50ms 截断），弹簧一帧走掉大半。重置同时挡住这个。
+            // （最多被 16.67ms 截断），弹簧一帧走掉大半。重置同时挡住这个。
             //
             // 它还驱动 tick() 开头的 `recovery` 判据
             // （rawDt > RECOVERY_GAP_SECONDS）—— 若不重置，整个空闲期会被当成一次

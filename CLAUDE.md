@@ -163,7 +163,7 @@ ui/         25 文件  绘制 + 帧调度 + Tools 菜单
 # 二、当前状态（用这组数字判断一切）
 
 ```
-版本         0.9.151-dlag2（D2a 取证包，已装；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
+版本         v0.9.151-dlag2（D2a 取证包，已装；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
              D1 已收主干：main 含 0.9.149 全部提交 + mask-analyzer + D2a 诊断；D2a REPORT 已入库。
              本轮 D2c 将装 0.9.153-xshape（只加 [xshape] 诊断，不改形状行为）。
              PyCharm 2025.2 装的是**上游 0.6.0**，用于对比，不是本地版 —— 见 docs/UPSTREAM-COMPARE-2026-11-02.md。
