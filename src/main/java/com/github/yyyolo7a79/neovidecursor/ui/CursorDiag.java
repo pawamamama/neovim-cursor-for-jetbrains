@@ -1329,7 +1329,8 @@ eovide-cursor-diag.log}
         if (!enabled()) {
             return;
         }
-        writeFileAndReport("[dlag] f=" + frame
+        writeFileAndReport("[dlag] " + traceStamp()
+                + " f=" + frame
                 + " stamp=" + stamp
                 + " vp=" + vpLine + ":" + vpColumn
                 + " px=-,- fast=1 recheck=0 dest=-,-");
@@ -1347,7 +1348,8 @@ eovide-cursor-diag.log}
         if (!enabled()) {
             return;
         }
-        writeFileAndReport("[dlag] f=" + frame
+        writeFileAndReport("[dlag] " + traceStamp()
+                + " f=" + frame
                 + " stamp=" + stamp
                 + " vp=" + vpLine + ":" + vpColumn
                 + " px=" + px + "," + py
