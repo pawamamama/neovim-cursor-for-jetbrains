@@ -163,9 +163,9 @@ ui/         25 文件  绘制 + 帧调度 + Tools 菜单
 # 二、当前状态（用这组数字判断一切）
 
 ```
-版本         v0.9.138（A1 验收包 0.9.138-a1，已装；IDEA 2026.1 实测读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
-             A1（视觉行分支统一）已实机验收通过；安装包由 0.9.138-a1 源码重打包，SHA 与 dist 原始包不同属正常。
-             当前验收分支为 claude/a1-visual-line-05e7f0（未合并/未 push；发布合并由发布任务处理）。
+版本         0.9.151-dlag2（D2a 取证包，已装；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
+             D1 已收主干：main 含 0.9.149 全部提交 + mask-analyzer + D2a 诊断；D2a REPORT 已入库。
+             本轮 D2c 将装 0.9.153-xshape（只加 [xshape] 诊断，不改形状行为）。
              PyCharm 2025.2 装的是**上游 0.6.0**，用于对比，不是本地版 —— 见 docs/UPSTREAM-COMPARE-2026-11-02.md。
              git tag 停在 v0.9.127（0.9.128 起未打 tag）—— **不要用 tag 判断已装版本**。
 HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过期一次；2026-11-04 是 Step B 撤回提交）
@@ -175,10 +175,10 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
              ⚠️ 推送必须走 SSH：https 经本机代理 127.0.0.1:7897 会 TLS 中途断开
              （`error:0A000126 SSL unexpected eof`），绕过代理直连 443 也会超时。
              fork 的 remote 已改成 git@github.com:...，`git push fork main` 即可。
-工作区       2026-11-06 A1 分支 worktree 干净；主仓库另有文档改动，发布前由发布任务统一处理 —— **不要 reset / checkout / clean**
+工作区       2026-11-09：主仓库在 main；D1/D2a 已并回；本轮 D2c 文档提交在 main、诊断提交在 fix/cross-shape-diag —— **不要 reset / checkout / clean**
 D0 门禁      最近一次 A1 门禁 PASS（2026-11-06，core/NeovideConfig.java 零 diff）
-探针         123 个 V*.java / 138 个 *.java / **122 个注册探针**（2026-11-09 D2a 实测 @verified；
-             新增 `VDeleteLag`，契约变更非缺陷；合并回 main 前 main 上仍是 122/137/121）；
+探针         123 个 V*.java / 138 个 *.java / 38 个源码 / **122 个注册探针**（2026-11-09 main 实测 @verified；
+             新增 `VDeleteLag`，契约变更非缺陷）；
              最近一次门禁 ALL PASS（0 失败；VCadence 18 / VShortSnap 11 /
              **VFocusSnap 20**）；**改动代码后必须重跑**，不要引用旧结果
 现状摘要     **先读 `docs/CURRENT-STATE-2026-11-04.md`**（页首 2026-11-06 更新：A1 已验收 / 0.9.138-a1 / trailSize / A-E）
