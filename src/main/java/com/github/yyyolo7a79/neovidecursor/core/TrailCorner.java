@@ -1,5 +1,7 @@
 package com.github.yyyolo7a79.neovidecursor.core;
 
+import com.github.yyyolo7a79.neovidecursor.ui.CursorDiag;
+
 /**
  * 拖尾角点 —— 光标矩形的四个角之一，每个角独立挂一组 X/Y 阻尼弹簧。
  *
@@ -87,6 +89,21 @@ public class TrailCorner {
      * 设备开关由 {@code CaretAnimator} / {@code AnimationPreview} 显式下发。
      */
     private boolean crossShapeExperiment = false;
+
+    /**
+     * 【D2c 2026-11-09】本角最近一次 A-like 分支实际用到的「前缘对齐度」。
+     *
+     * <p>由 {@link #crossShapeExperimentLength} 在计算时顺手记下 —— 只为日志复用，
+     * <b>不新增任何对齐度计算</b>。非 A-like 路径不会读它。
+     */
+    private double lastCrossShapeLeadingAlignment = Double.NaN;
+
+    /**
+     * 【D2c 2026-11-09】[xshape] 的分组序号：SpringTrail 每次 jump 固定调用四角各一次，
+     * 故 {@code seq / 4} 就是同一帧同一拖尾的四行共用的 jumpId。
+     */
+    private static final java.util.concurrent.atomic.AtomicLong XSHAPE_JUMP_SEQ =
+            new java.util.concurrent.atomic.AtomicLong();
 
     /**
      * 跨行形状实验的四档时间系数（A-like，对应 VS Code 版 1.0.1 的 rank 系数）。
@@ -298,6 +315,12 @@ public class TrailCorner {
         double deltaXpx = destX - previousDestX;
         double deltaYpx = destY - previousDestY;
 
+        // 【D2c 2026-11-09】诊断分组序号。diagLogging 关闭时只付一次 enabled() 判断。
+        long xshapeJumpId = -1L;
+        if (CursorDiag.enabled()) {
+            xshapeJumpId = XSHAPE_JUMP_SEQ.getAndIncrement() / 4L;
+        }
+
         double animationLength;
 
         // 【2026-11-07 VS 1.0.1 语义对齐】是否清空弹簧旧动能。
@@ -490,6 +513,16 @@ public class TrailCorner {
             // 不会出现「rank 说它最靠前、吸附判据说它不是」的两套判据打架。
             animationLength = crossShapeExperimentLength(width, height, centerX, centerY, rank);
 
+            // 【D2c 2026-11-09】四角各一行，按 jumpId 聚组。
+            // leadAlign 复用上面刚算出的值；dirAlign 在 TrailCorner 里拿不到
+            // （它由 SpringTrail.assignRanks 计算，本轮不许改 SpringTrail），输出 "-"。
+            if (xshapeJumpId >= 0) {
+                CursorDiag.crossShapeTrace(xshapeJumpId, relativeX, relativeY, rank,
+                        lastCrossShapeLeadingAlignment, Double.NaN,
+                        lastCrossShapeLeadingAlignment > A_LIKE_LEADING_ALIGNMENT_THRESHOLD,
+                        animationLength, deltaXpx, deltaYpx);
+            }
+
             // 【VS 1.0.1 的复位语义】len > animationResetThreshold(0.075) 才清旧动能。
             // 20/42/72ms 角保留 velocity，100ms 角复位 —— 与 VS 的 jump() 结尾一致。
             resetVelocity = animationLength > A_LIKE_VELOCITY_RESET_THRESHOLD;
@@ -605,6 +638,7 @@ public class TrailCorner {
     private double crossShapeExperimentLength(double width, double height,
                                               double centerX, double centerY, int rank) {
         double leadingAlignment = crossShapeLeadingAlignment(width, height, centerX, centerY);
+        lastCrossShapeLeadingAlignment = leadingAlignment;
         if (leadingAlignment > A_LIKE_LEADING_ALIGNMENT_THRESHOLD) {
             return A_LIKE_LEADING_ANIMATION_LENGTH;
         }

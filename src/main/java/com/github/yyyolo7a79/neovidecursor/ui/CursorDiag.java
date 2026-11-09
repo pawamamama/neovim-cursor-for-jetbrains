@@ -1357,6 +1357,30 @@ eovide-cursor-diag.log}
                 + " dest=" + fr(destX) + "," + fr(destY));
     }
 
+    // ==================== 【D2c 2026-11-09】跨行形状取证 ====================
+    //
+    // 只做诊断，不改判据：A-like 跨行 jump 时四个角各输出一行，供 X-1~X-6 聚合。
+    // dirAlign 若拿不到（算出它的 SpringTrail.assignRanks 在本轮不许改）就传 NaN，
+    // 输出 "-" —— 不为打日志新增任何对齐度计算。
+    // 与 [dlag] 同一纪律：只写独立诊断文件、不刷 idea.log。
+
+    public static void crossShapeTrace(long jumpId, double relX, double relY, int rank,
+                                double leadAlign, double dirAlign, boolean snapped,
+                                double lenSeconds, double dx, double dy) {
+        if (!enabled()) {
+            return;
+        }
+        writeFileAndReport("[xshape] " + traceStamp()
+                + " jumpId=" + jumpId
+                + " corner=" + fr(relX) + "," + fr(relY)
+                + " rank=" + rank
+                + " leadAlign=" + fr(leadAlign)
+                + " dirAlign=" + (Double.isNaN(dirAlign) ? "-" : fr(dirAlign))
+                + " snapped=" + (snapped ? 1 : 0)
+                + " len=" + fr(lenSeconds * 1000.0)
+                + " dx=" + fr(dx) + " dy=" + fr(dy));
+    }
+
     /** 毫秒格式（三位小数，6.944ms 这种帧间隔才看得出来）。 */
     private static String ms(double v) {
         return String.format("%.3f", v);
