@@ -300,7 +300,12 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         # VTypingSpan 守六条：真跨行前缘 = 0 / 短跳 1..3 逐位等于公式 /
         # 同行 4..6（已知误判）前缘 = 0 / 大跨度梯度还在 /
         # 短跳分支逐位不变 / 前缘不超过后缘。
-        'VTypingSpan')
+        'VTypingSpan',
+        # 【2026-11-09】D2a 删除时拖尾跟不上取证：[dlag] 诊断契约。
+        # DL-1 关闭时零输出 / DL-2 快速路径帧 fast=1 /
+        # DL-3 快速路径帧零昂贵调用 / DL-4 文档戳变化后下一帧 recheck=1。
+        # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
+        'VDeleteLag')
         # ↑ 数组到此闭合（这个右括号 0.9.83 之后一直缺失，
         #   整份脚本从那时起就 ParseError，从未真正执行过 —— 详见审计报告）。
 # VSlopeMigration 锁 0.9.81 斜度默认值变更的迁移：

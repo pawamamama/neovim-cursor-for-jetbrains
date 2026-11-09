@@ -348,6 +348,19 @@ public class CaretAnimator implements Disposable, CaretListener {
     private long frameSeq = 0L;
 
     /**
+     * 【D2a 2026-11-09 · 删除时拖尾跟不上取证】[dlag] 专用帧序号。
+     *
+     * <p><b>为什么不复用 {@link #frameSeq}</b>：那个只在<b>慢路径</b>递增
+     * （见它的声明处），快速路径帧根本不动。本取证要回答的是
+     * 「按键后第<b>几</b>帧 px 才更新」—— 必须每 tick 都递增，
+     * 否则连续快速路径帧会打出一串相同的 f，数不出帧数。
+     *
+     * <p>只在诊断开启时才有观测意义；关闭时它仍然递增（一次 long 自增，
+     * 与 {@code frameSeq} 同量级的成本），保证开启后的第一行 f 也是连续的。
+     */
+    private long dlagFrame = 0L;
+
+    /**
      * 主光标对应的拖尾（残影模式 / 日志 / 探针需要"一个代表"）。
      *
      * <p>为什么保留单数语义：残影模型 {@link AfterimageTrail} 目前只记一条轨迹，
@@ -2129,6 +2142,9 @@ public class CaretAnimator implements Disposable, CaretListener {
      * @return true 表示位置确实发生了变化
      */
     private boolean refreshTargetInReadAction(long now) {
+        // 【D2a 2026-11-09】[dlag] 帧序号：每 tick 一次（含快速路径帧）。
+        // 放在方法入口而不是慢路径里 —— 快速路径帧也要能数「第几帧」。
+        dlagFrame++;
         // 【MEDIUM-2】「这一次没抛异常」就打平连续失败计数。
         //
         // 原来只在方法末尾（慢路径走到底）归零，但快速路径 / IME skip / 无拖尾
@@ -2216,10 +2232,15 @@ public class CaretAnimator implements Disposable, CaretListener {
             boolean resyncRequested = forceResync;
 
             VisualPosition vp = editor.getCaretModel().getVisualPosition();
+            // 【D2a 2026-11-09】文档戳提前到快速路径判据之前读一次：
+            // ① 判据读的就是这一个值（与 [dlag] 打的 stamp 必然同源）；
+            // ② 慢路径里原来还会再读一次，提前后全帧只读一次。
+            // getModificationStamp 不在 P0-5 的昂贵调用名单上（名单只管
+            // getOffset / visualPositionToXY / offsetToXY），不破坏快速路径契约。
+            long stamp = editor.getDocument().getModificationStamp();
             if (!forceResync && !fontScaleChanged && !inlayChanged
                     && cameraTrail != null && cameraTrail.isInitialized()
-                    && cameraTrail.isAt(vp.line, vp.column,
-                            editor.getDocument().getModificationStamp())) {
+                    && cameraTrail.isAt(vp.line, vp.column, stamp)) {
                 // 【多光标补充】主光标没变，但光标集合可能变了（Alt+拖拽新增、
                 // 平台合并、Alt+点击移除）。这些情况由 caretAdded/Removed 事件
                 // 置 forceResync 兜住 —— 那三个监听器已经实现了。
@@ -2229,6 +2250,13 @@ public class CaretAnimator implements Disposable, CaretListener {
                 // 数量变化一定伴随 caret 事件，事件会先置 forceResync，
                 // 下一帧就走不到这里。
                 CursorDiag.tickPathTrace(traceId, "fast");
+                // 【D2a 2026-11-09】快速路径帧也必须留一行（fast=1），否则数不出
+                // 「按键后第几帧 px 才更新」。这里只用已经取到的 vp + stamp，
+                // 绝不为了打日志新增 getOffset / visualPositionToXY / offsetToXY。
+                if (CursorDiag.enabled()) {
+                    CursorDiag.deleteLagFast(traceId, dlagFrame, stamp,
+                            vp.line, vp.column);
+                }
                 success = true;
                 return false;
             }
@@ -2420,8 +2448,8 @@ public class CaretAnimator implements Disposable, CaretListener {
             //    而不是遍历顺序的前一个（上游做法，Alt+散点选会从远处飞入）。
             // 3. 缓存键复用 hasCaretChanged() —— 见该方法的 IME 与时序说明。
 
-            long stamp = editor.getDocument().getModificationStamp();
             // 【BUG-007】诊断：这个 stamp 本来就要读，顺手判定「第一次改文档」
+            // 【D2a 2026-11-09】stamp 已在快速路径判据之前读过（同帧同一个值）。
             CursorDiag.noteStampTrace(traceId, stamp);
             frameSeq++;
             boolean branchDiagWanted = CursorDiag.branchTraceWanted(frameSeq);
@@ -2799,6 +2827,15 @@ public class CaretAnimator implements Disposable, CaretListener {
                                     branchSlopeTicks, crossShapeExperiment);
                         }
                     }
+                    // 【D2a 2026-11-09】慢路径证据：px 是本帧 visualPositionToXY
+                    // 的真实返回值（复用上面已算好的 cp，不新增调用），
+                    // dest 是本帧真正喂给拖尾的目标中心。recheck=1 表示本帧是
+                    // 被 recheckThisFrame 强制拉进慢路径的（BUG-016-2 的补帧机制）。
+                    if (CursorDiag.enabled()) {
+                        CursorDiag.deleteLagSlow(traceId, dlagFrame, stamp,
+                                cvp.line, cvp.column, cp.x, cp.y,
+                                recheckThisFrame.contains(trail), cx, cy);
+                    }
                     // 【BUG-016-2】本帧的像素是在文档刚改过之后读的：平台布局可能
                     // 晚一帧，visualPositionToXY 仍返回旧坐标。本帧照常记账，
                     // 下一帧强制再走一次慢路径把目标点纠正过来。
@@ -2810,6 +2847,12 @@ public class CaretAnimator implements Disposable, CaretListener {
                     // A1：用 0（同一视觉行 / 短跳语义）而不是 -1（旧的像素兜底），
                     // 保证「16px 像素阈值」不再有任何可达路径。
                     trail.applyCharsMoved(0);
+                    // 【D2a 2026-11-09】逐光标的快速路径同样留一行（fast=1、px=-,-）。
+                    // 本分支没有坐标换算，正是「没更新」要抓的帧。
+                    if (CursorDiag.enabled()) {
+                        CursorDiag.deleteLagFast(traceId, dlagFrame, stamp,
+                                cvp.line, cvp.column);
+                    }
                 }
 
                 // 主光标的那份用于残影 / 日志 / 探针（保持旧语义）。

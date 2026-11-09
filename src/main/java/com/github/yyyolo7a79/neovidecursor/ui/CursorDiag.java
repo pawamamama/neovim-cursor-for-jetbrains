@@ -1305,6 +1305,56 @@ eovide-cursor-diag.log}
         writeTrace(id, "clear", "reason=" + reason);
     }
 
+    // ==================== 【D2a 2026-11-09】删除时拖尾跟不上取证 ====================
+    //
+    // 用户口径：「删除的时候动画跟不上」。已知修法是 BUG-016-2 的
+    // 「文档戳本帧变过 → 下一帧强制再走一次慢路径」，它已经在 0.9.149 里。
+    // 本轮不改修法，只用日志回答一个二选一的问题：
+    //   平台在文档修改后，视觉位置 / 像素坐标到底是第几帧才更新？
+    //
+    // 行格式（PROMPT §6.1 逐字）：
+    //   [dlag] f=<帧号> stamp=<modificationStamp> vp=<line>:<col>
+    //          px=<x>,<y> fast=<0|1> recheck=<0|1> dest=<destX>,<destY>
+    //
+    // 三条纪律：
+    //   ① 快速路径帧也要有一行（fast=1），否则数不出「第几帧」；
+    //      但那一行只用调用方已经取到的 vp + stamp，px/dest 打 "-"，
+    //      绝不为日志新增 getOffset / visualPositionToXY / offsetToXY。
+    //   ② diagLogging=false 时方法第一句就返回 —— 调用方不拼字符串。
+    //   ③ 只写独立诊断文件、不刷 idea.log（U-L-8：125fps 逐帧行会淹没主日志）。
+
+    /** 快速路径帧：没有坐标换算结果，px / dest 都是未知。 */
+    static void deleteLagFast(int animatorId, long frame, long stamp,
+                              int vpLine, int vpColumn) {
+        if (!enabled()) {
+            return;
+        }
+        writeFileAndReport("[dlag] f=" + frame
+                + " stamp=" + stamp
+                + " vp=" + vpLine + ":" + vpColumn
+                + " px=-,- fast=1 recheck=0 dest=-,-");
+    }
+
+    /**
+     * 慢路径帧：px 是本帧 {@code visualPositionToXY} 的真实返回值，
+     * dest 是本帧真正喂给拖尾的目标中心。
+     *
+     * @param recheck 本帧是否因 {@code recheckThisFrame} 被强制走慢路径
+     */
+    static void deleteLagSlow(int animatorId, long frame, long stamp,
+                              int vpLine, int vpColumn, int px, int py,
+                              boolean recheck, double destX, double destY) {
+        if (!enabled()) {
+            return;
+        }
+        writeFileAndReport("[dlag] f=" + frame
+                + " stamp=" + stamp
+                + " vp=" + vpLine + ":" + vpColumn
+                + " px=" + px + "," + py
+                + " fast=0 recheck=" + (recheck ? 1 : 0)
+                + " dest=" + fr(destX) + "," + fr(destY));
+    }
+
     /** 毫秒格式（三位小数，6.944ms 这种帧间隔才看得出来）。 */
     private static String ms(double v) {
         return String.format("%.3f", v);

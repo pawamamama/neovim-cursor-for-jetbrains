@@ -134,7 +134,7 @@ do not hold back on token usage.
 
 ```
 生产代码   src/main/java/.../neovidecursor/    37 文件 / 22,137 行
-探针       tools/settings-probe/*.java        137 文件 / 37,672 行（122 个 V*.java）
+探针       tools/settings-probe/*.java        138 文件 / 38,207 行（123 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
 
@@ -177,7 +177,8 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
              fork 的 remote 已改成 git@github.com:...，`git push fork main` 即可。
 工作区       2026-11-06 A1 分支 worktree 干净；主仓库另有文档改动，发布前由发布任务统一处理 —— **不要 reset / checkout / clean**
 D0 门禁      最近一次 A1 门禁 PASS（2026-11-06，core/NeovideConfig.java 零 diff）
-探针         122 个 V*.java / 137 个 *.java / **121 个注册探针**（2026-11-08 实测）；
+探针         123 个 V*.java / 138 个 *.java / **122 个注册探针**（2026-11-09 D2a 实测 @verified；
+             新增 `VDeleteLag`，契约变更非缺陷；合并回 main 前 main 上仍是 122/137/121）；
              最近一次门禁 ALL PASS（0 失败；VCadence 18 / VShortSnap 11 /
              **VFocusSnap 20**）；**改动代码后必须重跑**，不要引用旧结果
 现状摘要     **先读 `docs/CURRENT-STATE-2026-11-04.md`**（页首 2026-11-06 更新：A1 已验收 / 0.9.138-a1 / trailSize / A-E）
