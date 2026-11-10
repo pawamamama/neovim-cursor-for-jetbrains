@@ -67,7 +67,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File build\offline-build.ps1 -Version <
 
 | 想知道 | 看 |
 |---|---|
-| 现状（版本 / trailSize / A-E 状态） | `docs/CURRENT-STATE-2026-11-04.md` |
+| 现状（版本 / 探针数 / 工作区） | **本文件 §二**（唯一真值） |
 | 为什么这么规定（14 条纪律） | `docs/WORK-DISCIPLINE.md` |
 | 每次按什么顺序做（五步展开） | `docs/WORKFLOW.md` |
 | 待办 / 已放弃方向 | `docs/NEXT-STEPS.md` |
@@ -162,10 +162,16 @@ ui/         25 文件  绘制 + 帧调度 + Tools 菜单
 
 # 二、当前状态（用这组数字判断一切）
 
+⚠️ 下面这三行的格式被 VDocCheck 守着，改文案可以，改格式会当场红：
+   「版本 v<x.y.z>」(D-1) / 「探针 <N> 个 V*」(D-2) / 不得出现 7~40 位十六进制串 (D-3)
+   对应断言：tools/settings-probe/VDocCheck.java:76-110
+   2026-11-04 与 2026-11-09 已两次因「重写状态块时顺手改了行格式」破契约，不要有第三次。
+
 ```
-版本         v0.9.151-dlag2（D2a 取证包，已装；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
-             D1 已收主干：main 含 0.9.149 全部提交 + mask-analyzer + D2a 诊断；D2a REPORT 已入库。
-             本轮 D2c 将装 0.9.153-xshape（只加 [xshape] 诊断，不改形状行为）。
+版本         v0.9.153（0.9.153-xshape，已装；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
+             @verified 2026-11-10：D2c 已收进 main（rebase + 快进，无 merge 提交），main 源码 == 已装 jar 的源码。
+             D1/D2a/D2c 全部已并回 main；D2a 与 D2c 的 REPORT 均已入库。
+             [xshape] 跨行四角时长取证已入库（只加诊断，不改形状行为）；MAX_DT 已回 1/60。
              PyCharm 2025.2 装的是**上游 0.6.0**，用于对比，不是本地版 —— 见 docs/UPSTREAM-COMPARE-2026-11-02.md。
              git tag 停在 v0.9.127（0.9.128 起未打 tag）—— **不要用 tag 判断已装版本**。
 HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过期一次；2026-11-04 是 Step B 撤回提交）
@@ -175,13 +181,14 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
              ⚠️ 推送必须走 SSH：https 经本机代理 127.0.0.1:7897 会 TLS 中途断开
              （`error:0A000126 SSL unexpected eof`），绕过代理直连 443 也会超时。
              fork 的 remote 已改成 git@github.com:...，`git push fork main` 即可。
-工作区       2026-11-09：主仓库在 main；D1/D2a 已并回；本轮 D2c 文档提交在 main、诊断提交在 fix/cross-shape-diag —— **不要 reset / checkout / clean**
-D0 门禁      最近一次 A1 门禁 PASS（2026-11-06，core/NeovideConfig.java 零 diff）
-探针         123 个 V*.java / 138 个 *.java / 38 个源码 / **122 个注册探针**（2026-11-09 main 实测 @verified；
+工作区       @verified 2026-11-10：主仓库在 main，D2c 已并回（rebase + 快进）；worktree 8 个，
+             清单与建议见 `docs/sessions/2026-11-10-cleanup/REPORT.md` §4 —— **不要 reset / checkout / clean**
+D0 门禁      @verified 2026-11-10：core/NeovideConfig.java 零 diff（D0_EXIT=0）
+探针         123 个 V*.java / 138 个 *.java / 38 个源码 / **122 个注册探针**（2026-11-10 main 实测 @verified；
              新增 `VDeleteLag`，契约变更非缺陷）；
-             最近一次门禁 ALL PASS（0 失败；VCadence 18 / VShortSnap 11 /
-             **VFocusSnap 20**）；**改动代码后必须重跑**，不要引用旧结果
-现状摘要     **先读 `docs/CURRENT-STATE-2026-11-04.md`**（页首 2026-11-06 更新：A1 已验收 / 0.9.138-a1 / trailSize / A-E）
+             最近一次门禁：VDocCheck 4/4 绿，其余探针 0 失败；`VRegr2` R-5/R-6 为 informational；
+             **改动代码后必须重跑**，不要引用旧结果
+现状摘要     就是本块。`docs/CURRENT-STATE-2026-11-04.md` 已 @stale，只是 0.9.131~0.9.138 的历史快照
 ```
 
 ## 那 6 个探针：2026-10-28 已修绿（**改方向不删断言**）

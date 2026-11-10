@@ -1,7 +1,9 @@
 # 下一步做什么
 
-> 状态：**基线 0.9.138-a1 已装 IDEA**（A1 视觉行分支统一已实机验收；`crossShapeExperiment` 仍是实验开关，默认关，不建议日常使用；PyCharm 2025.2 装的是上游 0.6.0，用于对比）· 当前分支是否同步用 `git rev-list --left-right --count fork/main...HEAD` 核实（**不写死 hash**）· tag 停在 v0.9.127（0.9.128 起未打；发布时补）
-> 本文最后更新：2026-11-02
+> 状态：**已装 0.9.153-xshape**；`crossShapeExperiment` 仍是实验开关，默认关，不建议日常使用。
+> 版本 / 探针数 / 工作区等状态真值一律看 `CLAUDE.md` §二 · 当前分支是否同步用
+> `git rev-list --left-right --count fork/main...HEAD` 核实（**不写死 hash**）· tag 停在 v0.9.127（0.9.128 起未打）
+> 本文最后更新：2026-11-10
 
 > ⚠️ **本文的数字曾长期失真，请勿直接采信或转抄。**
 >
@@ -12,20 +14,16 @@
 
 ---
 
-## 一、当前硬状态（2026-11-02 实测）
+## 一、当前硬状态
+
+> **状态真值见 `CLAUDE.md` §二。** 本表只保留 `VDocCheck` D-1/D-2 要求的版本号与探针数两行，
+> 其余数字不在此维护（防漂移）。要写数字先跑命令，见 `CLAUDE.md` §十一。
 
 | 项 | 值 |
 |---|---|
-| 版本 | **v0.9.151**（D2a [dlag] 取证包 0.9.151-dlag2 已装；本轮将装 0.9.153-xshape；PyCharm 2025.2 装的是上游 0.6.0，用于对比。读 jar 内 `META-INF/plugin.xml` 确认，不是文件名） |
-| dist 最新 jar | `dist/neovide-cursor-0.9.138-a1.jar`（A1 验收包） |
-| git tag | **v0.9.127**（0.9.128 起未打；发布任务补 0.9.138-a1） |
-| 探针文件 | **123 个 `V*.java`**（全部 .java 138 个，2026-11-09 D2a 实测；其中 122 个注册进门禁。新增 `VDeleteLag`，契约变更非缺陷） |
-| 探针基线 | **121 个注册探针 ALL PASS（0 红；VMultiBranchDiag 35 / VPreviewBranch 8 / VTypingSpan 9 / VCadence 18 / VScheduler 10 / VShortSnap 11 / VFocusSnap 20）**；VRegr2 R-5/R-6 仍是 informational |
-| D0 门禁 | PASS（`core/NeovideConfig` 零 diff） |
-| PhysicsParity | PASS |
-| 生产代码 | **21,412 行 / 37 文件**（2026-11-02 实测，`find … -exec cat {} + \| wc -l`） |
-| 探针代码 | **34,669 行 / 133 文件**（同上口径，2026-11-03 实测；本行与上一行的数字必须同时更新） |
-| 构建 | javac + 手写 plugin.xml；Gradle 也完整入库（两条路径并存） |
+| 版本 | **v0.9.153**（0.9.153-xshape 已装；D2c 已收进 main。PyCharm 2025.2 装的是上游 0.6.0，用于对比。读 jar 内 `META-INF/plugin.xml` 确认，不是文件名） |
+| 探针文件 | **123 个 `V*.java`**（全部 .java 138 个、38 个源码文件、122 个注册进门禁；2026-11-10 main 实测。新增 `VDeleteLag`，契约变更非缺陷） |
+| 其余项 | 见 `CLAUDE.md` §二（版本 / 探针数 / 工作区 / D0 / 门禁结果） |
 
 ---
 

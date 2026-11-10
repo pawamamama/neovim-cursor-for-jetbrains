@@ -1,8 +1,11 @@
 # 开发档案 —— 从这里开始
 
-> **版本：v0.9.151**（D2a [dlag] 取证包 0.9.151-dlag2；本轮将装 0.9.153-xshape） · 最后更新：2026-11-09
+> **版本：v0.9.153**（0.9.153-xshape · 最后更新：2026-11-10）
 >
-> 这是本项目唯一的状态入口。如果你是新会话，读完这一页就知道该干什么。
+> **这一页是导航页，不是状态真值。** 版本 / 探针数 / 工作区 / main 状态一律看 `CLAUDE.md` §二
+> （唯一状态源）。本页只保留 `VDocCheck` D-1/D-2 要求的版本号与探针数两行，其余数字不在此维护（防漂移）。
+>
+> 如果你是新会话，读完这一页就知道该干什么。
 
 ---
 
@@ -36,10 +39,9 @@ git diff --exit-code -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/N
 pwsh -NoProfile -ExecutionPolicy Bypass -File tools\\settings-probe\\build-v-probes.ps1
 ```
 
-**当前基线**：**ALL PASS（0 红）** —— 2026-10-28 修绿了最后 6 个过期断言探针
-（`VTools` / `VHints` / `VCustom` / `VReset2` / `VSepBound` / `VSleep`）。
-只改探针、生产代码零改动，并做过 5 组变异测试；逐条根因见 `docs/NEXT-STEPS.md` §7.1.1。
-（`VDefects` 与 `VSnap` 已于 2026-10-27 按「改方向不删断言」修绿。）
+**当前基线**：以最近一次全量门禁为准（**不要引用这里的旧数字**）——
+`VDocCheck` 4/4 绿、其余探针 0 失败；`VRegr2` 的 R-5/R-6 是 informational，不计入失败门。
+门禁结果与探针数见 `CLAUDE.md` §二。
 
 ---
 
