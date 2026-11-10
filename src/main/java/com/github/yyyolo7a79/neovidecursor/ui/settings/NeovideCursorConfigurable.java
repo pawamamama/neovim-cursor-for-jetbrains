@@ -231,14 +231,14 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
      * 契约 §9.4：短动画时长的 comment。<b>两边界版本</b>（t7 / R-06 定稿）。
      *
      * <p><b>为什么不再是「下限 0.05s 是硬边界」</b>：那句话把
-     * 当时的 {@code MAX_DT = 0.05s} 直接当成了滑块下限（2026-11-07 起 MAX_DT 已降到
-     * 16.67ms），但滑块量程是 <b>0.02–0.25</b>
+     * 当时的 {@code MAX_DT = 0.05s} 直接当成了滑块下限（2026-11-10 起 MAX_DT 已改为
+     * 真上游值 1/30 ≈ 33.3ms），但滑块量程是 <b>0.02–0.25</b>
      * （契约 §7.1，captain 已裁决保持），文案与量程互相矛盾。
      *
      * <p>真实机制是：<b>前缘（rank3）</b>的有效时长 = 本值 × {@code trailFactors[3]=0.22}，
      * 而 {@code DampedSpring.update()} 首句是
      * {@code if (animationLength <= dt) 归零} —— 所以短路发生在<b>前缘</b>而不是整体，
-     * 且阈值是 {@code 0.0167 / 0.22 ≈ 0.076s}（卡顿帧，dt 取现行 {@code MAX_DT}）
+     * 且阈值是 {@code 0.0333 / 0.22 ≈ 0.151s}（卡顿帧，dt 取现行 {@code MAX_DT}=1/30）
      * 与 {@code 0.008 / 0.22 ≈ 0.036s}（日常帧），不是 0.05s。
      *
      * <p>文案由 verifier §10.0 实测 + reviewer 独立复算确认（0.03 起步步归零、0.04 起能跑）。

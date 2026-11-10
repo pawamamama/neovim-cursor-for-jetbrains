@@ -1,4 +1,3 @@
-import com.github.yyyolo7a79.neovidecursor.core.DampedSpring;
 import com.github.yyyolo7a79.neovidecursor.core.NeovideConfig;
 import com.github.yyyolo7a79.neovidecursor.core.TrailCorner;
 import com.github.yyyolo7a79.neovidecursor.ui.CaretAnimator;
@@ -13,26 +12,21 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
- * V-FOCUS-SNAP —— 切窗口回来后第一次目标变化直接归位。
+ * V-FOCUS-SNAP —— 焦点回来后的强制活跃档（吸附分支已删）。
  *
- * <p><b>它抓什么 bug</b>：实机日志显示「切到别的窗口 &gt;1s 再切回」时，平台会把光标
- * 恢复到新位置（vp 4:3 → 6:56，x 48 → 896）。四角仍停在旧位置，若按动画路径播放，
- * 拖尾会横扫约 130ms —— 用户报的「回来第一次回收变慢」。
+ * <p><b>契约变更（2026-11-10），非缺陷</b>：0.9.147 曾在「焦点回来后第一帧」把四角
+ * 直接吸附到新目标（跳过动画）。用户实机报「鼠标点击第一次没有动画」——
+ * 吸附的定义就是跳过动画，这正是它的根因。用户拍板「只删吸附」
+ * （{@code docs/sessions/2026-11-10-shape-golden/MERGE-PLAN-0.9.160.md} §3），
+ * 保留与吸附无关的「强制活跃档」（解决的是另一个问题：animator 停在空闲档时
+ * 物理步长却按固定节奏推进，墙钟变慢）。
  *
- * <p><b>契约（0.9.147）</b>：
- * <ul>
- *   <li>焦点丢失 → 获得后，<b>第一帧</b>若目标已变则直接吸附（四角到位、速度清零、不播动画）；</li>
- *   <li>该帧目标没变：不吸附，但机会<b>作废</b>（不会留到下一次按键）；</li>
- *   <li>没丢过焦点：任何目标变化都不吸附；重复获得焦点不叠加；</li>
- *   <li>连续正常移动（无焦点事件）永不归位 —— 正常大跳仍播动画。</li>
- * </ul>
+ * <p>本探针随之删掉只测「吸附」的那些断言
+ * （{@code snapPending} / {@code shouldSnap} / {@code lostSinceSnapForProbe} /
+ * {@code SpringTrail.targetDiffers} / {@code SpringTrail.snapToTarget(double,...)}
+ * 均已从生产代码删除），只保留「强制活跃档」与「正常动画路径」两组契约。
  *
- * <p><b>为什么不是「下一次目标变化」（0.9.146 的缺陷）</b>：焦点回来后的第一次
- * 目标变化往往就是用户的第一次按键；按「下一次变化」消费会把那一下吸附掉，
- * 表现为「第一次按键没有拖尾，第二次才正常」。
- *
- * <p>状态机是生产类 {@link CaretAnimator.FocusSnapState}（纯逻辑，探针直接驱动）；
- * 归位行为用生产 {@code SpringTrail.snapToTarget(...)} 实测，探针不复刻算法。
+ * <p>状态机是生产类 {@link CaretAnimator.FocusSnapState}（纯逻辑，探针直接驱动）。
  */
 public final class VFocusSnap {
     private static int pass = 0;
@@ -42,10 +36,9 @@ public final class VFocusSnap {
     private static final double H = 32.0;
 
     public static void main(String[] args) throws Exception {
-        System.out.println("=== V-FOCUS-SNAP：焦点回来后首次目标变化直接归位 ===");
+        System.out.println("=== V-FOCUS-SNAP：焦点归位（吸附已删，只留强制活跃档）===");
         V0Env.install();
 
-        stateMachine();
         activeTier();
         trailBehavior();
         sourceWiring();
@@ -57,72 +50,7 @@ public final class VFocusSnap {
         }
     }
 
-    // ==================== A. 状态机 ====================
-
-    private static void stateMachine() {
-        CaretAnimator.FocusSnapState s = new CaretAnimator.FocusSnapState();
-        check("F-1 初始状态：无待归位、不吸附", !s.snapPending() && !s.shouldSnap(true),
-                "pending=" + s.snapPending());
-
-        s.onFocusGained();
-        check("F-2 只获得焦点（没丢过）→ 不归位",
-                !s.snapPending() && !s.shouldSnap(true),
-                "pending=" + s.snapPending());
-
-        s.onFocusLost();
-        s.onFocusGained();
-        check("F-3 丢焦点 → 获得 → 有待归位机会", s.snapPending(),
-                "pending=" + s.snapPending());
-
-        // ---- 0.9.147 核心：机会只对「焦点获得后的第一帧」有效 ----
-        // 第一帧目标没变 → 不归位，但机会必须作废（0.9.146 缺陷就是把它留给第一次按键）
-        boolean snapNoChange = s.shouldSnap(false);
-        s.endFrame();
-        check("F-4 第一帧目标未变：不归位，且 pending 被清",
-                !snapNoChange && !s.snapPending(),
-                "snap=" + snapNoChange + " pending=" + s.snapPending());
-        check("F-5 机会不会留到下一次按键：随后的目标变化必须播动画",
-                !s.shouldSnap(true),
-                "shouldSnap(true)=" + s.shouldSnap(true));
-
-        // 第一帧目标已变 → 归位一次，随后必须播动画
-        CaretAnimator.FocusSnapState changed = new CaretAnimator.FocusSnapState();
-        changed.onFocusLost();
-        changed.onFocusGained();
-        boolean snapOnChange = changed.shouldSnap(true);
-        changed.endFrame();
-        check("F-6 第一帧目标已变：归位一次且机会被清",
-                snapOnChange && !changed.snapPending(),
-                "snap=" + snapOnChange + " pending=" + changed.snapPending());
-        check("F-7 紧随其后的下一次目标变化必须播动画（不被归位）",
-                !changed.shouldSnap(true),
-                "shouldSnap(true)=" + changed.shouldSnap(true));
-
-        // 重复获得不叠加 / 可重复布置
-        CaretAnimator.FocusSnapState repeat = new CaretAnimator.FocusSnapState();
-        repeat.onFocusLost();
-        repeat.onFocusGained();
-        repeat.onFocusGained();
-        check("F-8 重复 focusGained 不叠加（仍只是一次机会）", repeat.snapPending(),
-                "pending=" + repeat.snapPending());
-        repeat.endFrame();
-        repeat.onFocusLost();
-        repeat.onFocusGained();
-        check("F-9 再次丢焦点 → 获得，可以再次布置归位", repeat.snapPending(),
-                "pending=" + repeat.snapPending());
-        repeat.endFrame();
-
-        CaretAnimator.FocusSnapState normal = new CaretAnimator.FocusSnapState();
-        boolean everSnap = false;
-        for (int i = 0; i < 30; i++) {
-            everSnap |= normal.shouldSnap(true);
-            normal.endFrame();
-        }
-        check("F-10 无焦点事件时连续 30 帧目标变化都不归位", !everSnap,
-                "everSnap=" + everSnap);
-    }
-
-    // ==================== A2. 焦点回来后的强制活跃档 ====================
+    // ==================== A. 焦点回来后的强制活跃档 ====================
 
     private static void activeTier() {
         CaretAnimator.FocusSnapState s = new CaretAnimator.FocusSnapState();
@@ -149,37 +77,22 @@ public final class VFocusSnap {
         s.onFocusLost();
         check("F-26 再次失焦立即取消强制活跃", !s.wantsActiveTier(),
                 "left=" + s.activeFramesLeftForProbe());
+
+        // 【2026-11-10 新增】focusGained 不依赖「先丢过焦点」——吸附删除后
+        // onFocusGained() 不再读取任何「是否丢过焦点」的记忆，重复调用同样生效。
+        CaretAnimator.FocusSnapState repeat = new CaretAnimator.FocusSnapState();
+        repeat.onFocusGained();
+        check("F-32（契约变更）：即使没调用过 onFocusLost，onFocusGained 仍进入强制活跃档"
+                        + "（吸附删除前这条机会要求先丢焦点，现在只剩活跃档、无此前提）",
+                repeat.wantsActiveTier(), "left=" + repeat.activeFramesLeftForProbe());
     }
 
-    // ==================== B. 生产 SpringTrail 的归位行为 ====================
+    // ==================== B. 生产 SpringTrail：目标变化恒走动画路径 ====================
 
     private static void trailBehavior() throws Exception {
-        // ---- F-11/12/13：归位 = 四角到位 + 速度清零 + 不再动画 ----
-        Object trail = newTrail();
-        setTarget(trail, 100.0, 100.0);
-        update(trail, 0.008);
-        snapTo(trail, 900.0, 300.0);
-
-        TrailCorner[] corners = corners(trail);
-        double maxDelta = 0.0;
-        double maxVelocity = 0.0;
-        for (TrailCorner c : corners) {
-            double ex = (double) invoke(c, "destX", 900.0, W);
-            double ey = (double) invoke(c, "destY", 300.0, H);
-            maxDelta = Math.max(maxDelta, Math.max(
-                    Math.abs(c.getCurrentX() - ex), Math.abs(c.getCurrentY() - ey)));
-            maxVelocity = Math.max(maxVelocity, Math.max(
-                    Math.abs(springVelocity(c, "springX")),
-                    Math.abs(springVelocity(c, "springY"))));
-        }
-        check("F-11 归位后四角逐位在目标位置", maxDelta < 1e-9,
-                "maxDelta=" + maxDelta);
-        check("F-12 归位后弹簧速度清零", maxVelocity < 1e-9,
-                "maxVelocity=" + maxVelocity);
-        check("F-13 归位后不再有动画（update 返回 false）", !update(trail, 0.008),
-                "update=true 表示还在动");
-
-        // ---- F-14：没有焦点事件时，大跳仍播动画 ----
+        // 【2026-11-10 契约变更】F-11~F-13（吸附四角到位/速度清零/不再动画）已删 ——
+        // SpringTrail.snapToTarget(double,double,double,double) 四参重载随吸附分支
+        // 一起删除，不再存在。F-14 改名为 F-33，断言升级为「唯一路径」而不是「仍走」。
         Object normal = newTrail();
         setTarget(normal, 100.0, 100.0);
         update(normal, 0.008);
@@ -187,7 +100,7 @@ public final class VFocusSnap {
         boolean animating = update(normal, 0.008);
         TrailCorner firstCorner = corners(normal)[0];
         double ex = (double) invoke(firstCorner, "destX", 900.0, W);
-        check("F-14 正常大跳仍播动画（update=true 且未到目标）",
+        check("F-33（契约变更）：目标变化恒播动画（吸附分支已删，不存在跳过动画的路径）",
                 animating && Math.abs(firstCorner.getCurrentX() - ex) > 1e-6,
                 "animating=" + animating + " dx=" + Math.abs(firstCorner.getCurrentX() - ex));
     }
@@ -198,32 +111,24 @@ public final class VFocusSnap {
         String anim = stripComments(src("ui/CaretAnimator.java"));
         check("F-15 content 已挂 FocusListener",
                 anim.contains("addFocusListener(focusListener)"), "未找到注册调用");
-        check("F-16 目标下发点接上状态机（shouldSnap + targetDiffers）",
-                anim.contains("focusSnap.shouldSnap(targetDiffers)")
-                        && anim.contains("trail.targetDiffers(cx, cy, w, h)"),
-                "未找到 shouldSnap/targetDiffers 接线");
-        check("F-17 归位调用存在（trail.snapToTarget(cx, cy, w, h)）",
-                anim.contains("trail.snapToTarget(cx, cy, w, h)"),
-                "未找到归位调用 —— 删掉它本轮修复就失效");
-        check("F-18 归位机会在每帧结束无条件清除（tick 里 focusSnap.endFrame()）",
+        check("F-18 强制活跃档每帧结束无条件 endFrame()（tick 里）",
                 anim.contains("\n        focusSnap.endFrame();"),
                 "未找到无条件的 endFrame 调用");
-        check("F-19 生产不再按条件消费（consume / snappedAny 已删除）",
-                !anim.contains("focusSnap.consume(") && !anim.contains("snappedAny"),
-                "仍存在条件消费 —— 0.9.146 的「第一次按键无拖尾」会回来");
+        check("F-19（契约变更）生产不再有任何吸附消费点"
+                        + "（shouldSnap / snapThisTrail / targetDiffers(cx 均已删除）",
+                !anim.contains("focusSnap.shouldSnap(")
+                        && !anim.contains("snapThisTrail")
+                        && !anim.contains("trail.targetDiffers(cx"),
+                "仍存在吸附消费点 —— 0.9.147 的「跳过动画」会回来");
+        check("F-22 状态机提供无条件 endFrame()",
+                anim.contains("public void endFrame()"), "未找到 endFrame() 实现");
 
         String springTrail = stripComments(src("ui/SpringTrail.java"));
-        check("F-20 SpringTrail 提供 targetDiffers 与归位重载",
-                springTrail.contains("boolean targetDiffers(")
-                        && springTrail.contains("void snapToTarget(double cx"),
-                "未找到 targetDiffers / snapToTarget(double…)");
-        check("F-21 归位重载会更新目标并置 initialized",
-                springTrail.contains("void snapToTarget(double cx")
-                        && springTrail.contains("initialized = true;"),
-                "归位重载实现缺失");
-        check("F-22 状态机提供无条件 endFrame()",
-                anim.contains("public void endFrame()") && anim.contains("pending = false;"),
-                "未找到 endFrame() 实现");
+        check("F-20（契约变更）SpringTrail 不再提供 targetDiffers / 四参 snapToTarget"
+                        + "（随吸附分支一起删干净，不留死代码）",
+                !springTrail.contains("boolean targetDiffers(")
+                        && !springTrail.contains("void snapToTarget(double cx"),
+                "仍残留 targetDiffers / snapToTarget(double cx —— 应已删干净");
 
         String focusGainedBody = slice(anim,
                 "public void focusGained(java.awt.event.FocusEvent e) {", "}");
@@ -237,7 +142,7 @@ public final class VFocusSnap {
                 "未找到 wantsActiveTier 接线");
     }
 
-    // ==================== D. 设置页预览的窗口焦点归位 ====================
+    // ==================== D. 设置页预览的窗口焦点归位（与吸附分支无关，不受影响）====================
 
     private static void previewResync() throws Exception {
         AnimationPreview p = AnimationPreview.inline(new NeovideConfig());
@@ -320,13 +225,6 @@ public final class VFocusSnap {
         m.invoke(trail, cx, cy, W, H);
     }
 
-    private static void snapTo(Object trail, double cx, double cy) throws Exception {
-        Method m = trail.getClass().getDeclaredMethod("snapToTarget",
-                double.class, double.class, double.class, double.class);
-        m.setAccessible(true);
-        m.invoke(trail, cx, cy, W, H);
-    }
-
     private static boolean update(Object trail, double dt) throws Exception {
         Method m = trail.getClass().getDeclaredMethod("update", double.class);
         m.setAccessible(true);
@@ -348,7 +246,8 @@ public final class VFocusSnap {
     private static double springVelocity(TrailCorner corner, String field) throws Exception {
         Field f = TrailCorner.class.getDeclaredField(field);
         f.setAccessible(true);
-        DampedSpring spring = (DampedSpring) f.get(corner);
+        com.github.yyyolo7a79.neovidecursor.core.DampedSpring spring =
+                (com.github.yyyolo7a79.neovidecursor.core.DampedSpring) f.get(corner);
         return spring.getVelocityForProbe();
     }
 

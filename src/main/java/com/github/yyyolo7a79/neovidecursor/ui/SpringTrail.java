@@ -248,34 +248,12 @@ final class SpringTrail {
         maxOffset = 0;
     }
 
-    /**
-     * 目标是否与当前记录不同（只读，不改变任何状态）。
-     *
-     * <p>判据与 {@link #setTarget} 的早退条件逐字一致；供 {@code CaretAnimator}
-     * 的焦点归位判定用 —— 只有「真的有目标变化」才消费一次归位机会。
-     */
-    boolean targetDiffers(double cx, double cy, double w, double h) {
-        return !(initialized && cx == centerX && cy == centerY && w == width && h == height);
-    }
-
-    /**
-     * 【2026-11-08 焦点归位】把四角直接吸附到新目标：更新目标并立即就位，不产生动画。
-     *
-     * <p><b>为什么需要它</b>：切到别的窗口 &gt;1s 再切回时，平台会把光标恢复到新位置
-     * （实机日志：vp 4:3 → 6:56，x 48 → 896）。四角仍停在旧位置，若走
-     * {@link #setTarget} 的动画路径，拖尾会在屏幕上横扫约 130ms（用户报的
-     * 「回来第一次回收变慢」）。这里把这次变化当作「重新定位」而不是「移动」。
-     *
-     * <p>弹簧位移与速度由 {@link TrailCorner#snapTo} 一并归零。
-     */
-    void snapToTarget(double cx, double cy, double w, double h) {
-        centerX = cx;
-        centerY = cy;
-        width = w;
-        height = h;
-        initialized = true;
-        snapToTarget();
-    }
+    // 【2026-11-10 已删】targetDiffers(double,double,double,double) /
+    // snapToTarget(double cx, double cy, double w, double h) 四参重载 ——
+    // 两者只服务于 CaretAnimator 的焦点归位「吸附」分支（0.9.147）。
+    // 该分支已按用户拍板删除（只删吸附，保留 FocusSnapState 的强制活跃档，
+    // 见 docs/sessions/2026-11-10-shape-golden/MERGE-PLAN-0.9.160.md §3），
+    // 这两个方法失去唯一调用方，按纪律四-J②删干净，不留死代码。
 
     /**
      * 推进一帧物理。

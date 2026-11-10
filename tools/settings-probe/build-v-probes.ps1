@@ -305,7 +305,11 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         # DL-1 关闭时零输出 / DL-2 快速路径帧 fast=1 /
         # DL-3 快速路径帧零昂贵调用 / DL-4 文档戳变化后下一帧 recheck=1。
         # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
-        'VDeleteLag')
+        'VDeleteLag',
+        # 【2026-11-10】0.9.160 形状金表：五组典型动作（单行右移/左移删除/
+        # 跨行向上/跨行向下/斜跳）× rank[4] + duration[4]。补「123 个探针
+        # 零覆盖形状数字」的窟窿。是硬门禁，不进 $informational 名单。
+        'VShapeGolden')
         # ↑ 数组到此闭合（这个右括号 0.9.83 之后一直缺失，
         #   整份脚本从那时起就 ParseError，从未真正执行过 —— 详见审计报告）。
 # VSlopeMigration 锁 0.9.81 斜度默认值变更的迁移：

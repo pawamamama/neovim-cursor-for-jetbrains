@@ -10,21 +10,28 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * V-CADENCE —— 守门断言：单帧物理步长 = {@code min(rawDt, MAX_DT)}，上限 50ms。
+ * V-CADENCE —— 守门断言：单帧物理步长 = {@code min(rawDt, MAX_DT)}，上限 1/30≈33.3ms。
  *
- * <p><b>契约变更（2026-11-09），非缺陷</b>：用户授权把 {@code MAX_DT} 从
- * {@code 1/20 = 50ms} 恢复到 {@code 1/60 ≈ 16.67ms}。本探针随之把「50ms 上限下
- * 20ms 前缘一帧归零」的旧断言反向 —— 那条断言曾把断带登记成「已知取舍」，
- * 但用户实测 0.9.140（16.67ms）也没改善，该登记是错的。
- *
- * <p>本探针锁住：
+ * <p><b>契约变更（2026-11-10），非缺陷</b>：{@code MAX_DT} 从 {@code 1/60 ≈ 16.67ms}
+ * 改为真上游值 {@code 1/30 ≈ 33.3ms}（{@code docs/design/UPSTREAM-TRUTH-VS-1.0.1.md} §二.2.3；
+ * {@code docs/sessions/2026-11-10-shape-golden/MERGE-PLAN-0.9.160.md} §2）。
+ * 本探针随之改动三处契约，每条都写清为什么：
  * <ol>
- *   <li>边界映射：1 / 8 / 30 / 200ms（及 2s 极端值）→ 1 / 8 / 16.67 / 16.67 / 16.67ms；</li>
- *   <li>上限常量就是 1/60 ≈ 16.67ms，且投递方（{@code maxDtSeconds()}）转发它；</li>
- *   <li>1/60 上限下，20ms 的 A-like 前缘<b>不得</b>一帧归零（E-8 已反向）；</li>
- *   <li>recovery 分支语义未变；{@code tick()} 仍调 helper、无内联钳制；</li>
- *   <li>8ms 正常帧的步长与设置页预览 {@code FRAME_MS} 一致。</li>
+ *   <li><b>E-1 / 边界映射</b>：上限常量本身变了，所有「会被钳制」的用例都要用新值重算 ——
+ *       30ms 这个用例在 1/60 档下会被钳（30&gt;16.67），在 1/30 档下<b>不再被钳</b>
+ *       （30&lt;33.3），必须换成真正超过 33.3ms 的用例（见 {@link #BOUNDARIES}）。</li>
+ *   <li><b>E-8 / E-8b</b>：旧断言「16.67ms 上限下 20ms 前缘不得一帧归零」在 1/30 档下
+ *       <b>反过来成立</b>——{@code DampedSpring.update()} 的短路判据是
+ *       {@code animationLength <= dt}，{@code animationLength=0.02}（A-like 前缘）、
+ *       {@code dt} 现在可达 {@code 0.0333 ≥ 0.02}，短路条件满足，前缘<b>会</b>一帧归零。
+ *       这不是回归，是 {@code UPSTREAM-TRUTH-VS-1.0.1.md} §五.5.3 / 本任务书 §9
+ *       明确指出的设计目标：{@code leadingSnap} 在 1/30 下才真正变成「瞬移」，
+ *       在 1/60 下只是「缩短但仍走弹簧」（观感黏稠）。</li>
  * </ol>
+ *
+ * <p>本探针继续锁住：recovery 分支语义未变、{@code tick()} 仍调 helper 无内联钳制、
+ * 8ms 正常帧步长与设置页预览 {@code FRAME_MS} 一致——这些与 {@code MAX_DT} 的具体取值无关，
+ * 不受本轮契约变更影响。
  *
  * <p>所有步长都调 {@link CaretAnimatorProbe} 的<b>生产实现</b>，探针不复刻
  * {@code Math.min(rawDt, MAX_DT)}（CLAUDE.md 陷阱 3 / 纪律四-G）。
@@ -33,20 +40,29 @@ public final class VCadence {
     private static int pass = 0;
     private static int fail = 0;
 
-    /** 契约值：单帧上限 = 1/60 s ≈ 16.67ms（2026-11-09 用户授权恢复）。 */
-    static final double MAX_DT_S = 1.0 / 60.0;
+    /** 契约值：单帧上限 = 1/30 s ≈ 33.3ms（2026-11-10 改为真上游值）。 */
+    static final double MAX_DT_S = 1.0 / 30.0;
 
-    /** 边界用例：rawDt（秒）与期望步长（秒）一一对应。 */
+    /**
+     * 边界用例：rawDt（秒）与期望步长（秒）一一对应。
+     *
+     * <p>【2026-11-10 契约变更】30ms 这个历史用例在 1/30 档下不再被钳（30&lt;33.3），
+     * 换成 40ms（真正超过上限）；新增 31.2ms —— 这正是
+     * {@code UPSTREAM-TRUTH-VS-1.0.1.md} §五「本机 Windows 定时器粒度
+     * 15.625ms 的两倍」那个「掉一帧」的真实数值，1/30 下<b>不被钳</b>，
+     * 这正是改用 1/30 要解决的「物理持续落后墙钟」问题的直接证据。
+     */
     static final double[][] BOUNDARIES = {
-            {0.001, 0.001},   // 1ms  → 1ms
-            {0.008, 0.008},   // 8ms  → 8ms
-            {0.030, 1.0 / 60.0},   // 30ms  → 16.67ms（钳制）
-            {0.200, 1.0 / 60.0},   // 200ms → 16.67ms（钳制）
-            {2.000, 1.0 / 60.0},   // 2s    → 16.67ms（钳制）
+            {0.001, 0.001},            // 1ms   → 1ms
+            {0.008, 0.008},             // 8ms   → 8ms
+            {0.0312, 0.0312},           // 31.2ms（掉一帧）→ 不被钳（核心收益）
+            {0.040, 1.0 / 30.0},        // 40ms  → 33.3ms（钳制）
+            {0.200, 1.0 / 30.0},        // 200ms → 33.3ms（钳制）
+            {2.000, 1.0 / 30.0},        // 2s    → 33.3ms（钳制）
     };
 
     public static void main(String[] args) throws Exception {
-        System.out.println("=== V-CADENCE：步长 = min(rawDt, MAX_DT=16.67ms) ===");
+        System.out.println("=== V-CADENCE：步长 = min(rawDt, MAX_DT=33.3ms) ===");
 
         double maxDt = CaretAnimatorProbe.maxDtSeconds();
         double leading = readStaticDouble(
@@ -64,7 +80,7 @@ public final class VCadence {
                         + " ｜ recovery 上限 = %.1f s%n",
                 maxDt * 1000, leading * 1000, recoveryGap * 1000, recoveryCap);
 
-        check("E-1 单帧上限 = 1/60 ≈ 16.67ms（2026-11-09 用户授权恢复）",
+        check("E-1 单帧上限 = 1/30 ≈ 33.3ms（2026-11-10 改为真上游值，契约变更）",
                 Math.abs(maxDt - MAX_DT_S) < 1e-12,
                 String.format(Locale.ROOT, "%.3f ms", maxDt * 1000));
 
@@ -89,24 +105,29 @@ public final class VCadence {
         check("E-7 上限内的常规帧原样通过（6.9 / 8 / 15.57ms）", passthrough,
                 "任一帧被截断即为 false");
 
-        // ---- E-8：1/60 上限下，20ms 前缘不得一帧归零（契约变更，非缺陷） ----
+        // ---- E-8：1/30 上限下，20ms（A-like）前缘必须一帧归零（契约变更，非缺陷） ----
         //
-        // 2026-11-09 用户授权把 MAX_DT 从 50ms 恢复到 1/60 ≈ 16.67ms。
-        // 旧版 E-8 断言「50ms 上限下 dt≥20ms 前缘一帧归零」——那是把断带登记成
-        // 已知取舍；用户已明确「40也没改善」，该登记是错的，故反向：
-        // 现在上限 16.67ms < 20ms，前缘必须仍在动。
+        // 2026-11-10 MAX_DT 从 1/60≈16.67ms 改为 1/30≈33.3ms。
+        // DampedSpring.update() 的短路判据是 animationLength <= dt：
+        // leading=0.02（A-like 前缘）、dt 现在可达 maxDt=0.0333 ≥ 0.02，短路成立。
+        // 旧版 E-8 断言「16.67ms 上限下 20ms 前缘不得一帧归零」——那时 0.02 > 0.01667，
+        // 短路从不成立，与本轮无矛盾，只是上限换了档所以数值结论反过来了。
+        // 这正是 leadingSnap 在 1/30 下才真正「瞬移」的机制（UPSTREAM-TRUTH-VS-1.0.1.md
+        // §五.5.3；MERGE-PLAN-0.9.160.md §9），不是缺陷。
         DampedSpring leadAtCap = new DampedSpring(leading);
         leadAtCap.setPosition(-8.0);
         boolean movedAtCap = leadAtCap.update(maxDt);
-        check("E-8 契约变更：dt=16.67ms 时 20ms 前缘不得一帧归零（用户 2026-11-09 授权恢复 1/60）",
-                movedAtCap, "moved=" + movedAtCap);
-        // 直接按「20ms 的迟到帧」走生产步长函数，验证有效步长是 16.67ms 而非 20ms。
+        check("E-8 契约变更：dt=33.3ms（MAX_DT）时 20ms 前缘一帧归零（1/30 下 leadingSnap 真正瞬移）",
+                !movedAtCap, "moved=" + movedAtCap);
+        // 直接按「20ms 的迟到帧」走生产步长函数：1/30 下 20ms < 33.3ms，不被钳，
+        // 有效步长就是原始的 20ms；而 20ms 恰好等于前缘自身的 animationLength，
+        // animationLength <= dt（0.02<=0.02）仍短路为真 → 同样一帧归零。
         double step20 = CaretAnimatorProbe.physicsStepSeconds(0.020);
         DampedSpring leadRaw20 = new DampedSpring(leading);
         leadRaw20.setPosition(-8.0);
         boolean movedRaw20 = leadRaw20.update(step20);
-        check("E-8b 原始间隔 20ms 时有效步长被截到 16.67ms，前缘仍不归零",
-                Math.abs(step20 - maxDt) < 1e-12 && movedRaw20,
+        check("E-8b 原始间隔 20ms 时有效步长不被钳（1/30 > 20ms），前缘仍一帧归零",
+                Math.abs(step20 - 0.020) < 1e-12 && !movedRaw20,
                 String.format(Locale.ROOT, "step=%.3fms moved=%b", step20 * 1000, movedRaw20));
 
         DampedSpring leadNormal = new DampedSpring(leading);

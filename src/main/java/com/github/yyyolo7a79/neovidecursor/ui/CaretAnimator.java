@@ -160,22 +160,36 @@ public class CaretAnimator implements Disposable, CaretListener {
     /**
      * 单帧最大物理步长（秒）：本帧真实间隔与它取小。
      *
-     * <p><b>2026-11-09 恢复 {@code 1/60 ≈ 16.67ms}</b>（用户授权「我同意改回去」）。
-     * 历史：v0.9.127 用 50ms；0.9.140 降到 16.67ms；0.9.147 撤回固定步长后回到 50ms。
-     * 本轮恢复 16.67ms 的理由：用户实测 0.9.140（16.67ms）与 50ms
-     * <b>都没有改善断带</b>（「40也没改善啊」），所以这<b>不是断带修复</b>，
-     * 只是一次已授权的口径回退；断带主因不在单帧塌缩
-     * （见 {@code docs/PROJECT-DECISIONS.md} §十 P12）。
+     * <p><b>@verified 2026-11-10 改为真上游值 {@code 1/30 ≈ 33.3ms}</b>
+     * （{@code docs/design/UPSTREAM-TRUTH-VS-1.0.1.md} §二.2.3：
+     * 真上游 {@code neovide-cursor.js:401} 就是
+     * {@code Math.min((now - lastT) / 1000, 1 / 30)}）。
+     * 历史：v0.9.127 用 50ms（{@code 1/20}）；0.9.140 降到 16.67ms（{@code 1/60}）；
+     * 0.9.147 撤回固定步长后回到 50ms；0.9.154 用户授权恢复 16.67ms。
+     * 本轮（0.9.160）在用户默认配置下用四个数值约束逐一核对，
+     * {@code 1/30} 是唯一同时满足全部四条的值
+     * （{@code UPSTREAM-TRUTH-VS-1.0.1.md} §五；
+     * {@code docs/sessions/2026-11-10-shape-golden/MERGE-PLAN-0.9.160.md} §2.2）：
+     * <pre>
+     *   约束                                    1/20=50ms   1/30=33.3ms   1/60=16.67ms
+     *   正常帧 15.6ms 不被钳（物理与墙钟同步）        ✅          ✅            ✅（勉强）
+     *   掉一帧 31.2ms 不被钳（不黏）                 ✅          ✅            ❌ 钳掉 14.5ms/帧
+     *   跨行 rank1=50ms 不被单帧吞（缎带活、形状稳）   ❌ 恰好相等   ✅            ✅
+     *   开 leadingSnap 的 20ms 能真瞬移              ✅          ✅            ❌
+     * </pre>
+     * {@code 1/20} 与跨行 rank1 时长（{@code (0+animationLength)/2=0.05}）数值相撞，
+     * {@code 0.05<=0.05} 为真 → 中间档被一帧归零；{@code 1/60} 把常见的 31.2ms
+     * 掉帧钳到 16.67ms → 物理持续落后墙钟 → 手感黏。{@code 1/30} 两条都不中。
      *
-     * <p>语义：{@code min(rawDt, MAX_DT)}。16.67ms 仍高于 144fps 的 6.94ms 与
-     * 125fps 的 8ms，正常帧不被截断；20/30/47ms 的迟到帧会被截到 16.67ms，
-     * 从而 A-like 的 20ms 前缘角不会因 {@code animationLength <= dt} 一帧归零。
+     * <p>语义：{@code min(rawDt, MAX_DT)}。33.3ms 仍高于 144fps 的 6.94ms 与
+     * 125fps 的 8ms，正常帧不被截断；比 16.67ms 档宽，掉一帧（31.2ms）也不被截断。
      *
      * <p>固定步长版与撤回的证据见
      * {@code docs/sessions/2026-11-08-fixed-dt/REPORT.md} 与
-     * {@code docs/sessions/2026-11-08-revert-fixed-step/REPORT.md}。
+     * {@code docs/sessions/2026-11-08-revert-fixed-step/REPORT.md}；
+     * 本轮验证过程见 {@code docs/sessions/2026-11-10-shape-golden/REPORT-0.9.160.md}。
      */
-    private static final double MAX_DT = 1.0 / 60;
+    private static final double MAX_DT = 1.0 / 30;
 
     /**
      * 本帧物理步长（秒）：真实间隔与 {@link #MAX_DT} 取小。
@@ -208,7 +222,7 @@ public class CaretAnimator implements Disposable, CaretListener {
      * <p>触发场景：切到别的窗口再切回、系统休眠唤醒、EDT 被长时间阻塞。
      * 这些情况下 AWT 会延迟派发 {@code invokeLater} 任务，{@code tick()} 整段不执行，
      * 于是下一帧的 rawDt 等于离开的整个时长：≤100ms 的停顿仍按常规帧
-     * （{@code min(rawDt, MAX_DT)}，上限 16.67ms）推进一部分；>100ms 的停顿走
+     * （{@code min(rawDt, MAX_DT)}，上限 33.3ms）推进一部分；>100ms 的停顿走
      * {@link #tick()} 的 recovery 分支（≤0.5s 按 8ms 分步、>0.5s 一次性归位）。
      *
      * <p>阈值取 100ms：正常帧约 8ms，偶发卡顿 20~50ms，都远小于它；
@@ -580,23 +594,21 @@ public class CaretAnimator implements Disposable, CaretListener {
     }
 
     /**
-     * 【2026-11-08 焦点归位】切窗口回来后的**第一帧**：若该帧目标已变，直接吸附。
+     * 【2026-11-10 只保留强制活跃档，吸附已删】切窗口回来后短暂强制走活跃调度档。
      *
-     * <p><b>它解决什么</b>：切到别的窗口 &gt;1s 再切回时，平台会把光标恢复到新位置
-     * （实机日志：vp 4:3 → 6:56，x 48 → 896）。四角仍停在旧位置，若按动画路径播放，
-     * 拖尾会横扫约 130ms —— 用户报的「回来第一次回收变慢」。
+     * <p><b>删了什么、为什么删</b>：0.9.147 曾在「焦点回来后第一帧」直接把四角吸附到
+     * 新目标（跳过动画）。注释自认 0.9.146 吃掉了用户第一次按键、0.9.147 只是把窗口
+     * 缩成一帧——用户实机报「鼠标点击第一次没有动画」，根因就是它：
+     * **吸附的定义就是跳过动画**。2026-11-10 用户拍板「只删吸附」
+     * （{@code docs/sessions/2026-11-10-shape-golden/MERGE-PLAN-0.9.160.md} §3），
+     * 删除 {@code lostSinceSnap} / {@code pending} / {@code shouldSnap()} 及其
+     * 在 {@code tick()} 里的消费点（曾经的 {@code targetDiffers} + {@code snapThisTrail}
+     * 分支），现在目标变化恒走 {@code SpringTrail.setTarget(...)} 的正常动画路径。
      *
-     * <p><b>0.9.147 修正消费时机</b>：机会只在「焦点获得后的第一帧」有效，
-     * 由 {@link #endFrame()} 无条件清除。0.9.146 是「下一次目标变化时消费」，
-     * 而那次变化常常就是用户的第一次按键 —— 按键被吸附、没有拖尾。
-     *
-     * <p><b>为什么用焦点而不是 {@code wasHidden} / {@code forceResync}</b>：
-     * 实机日志里该编辑器全程 {@code showing=true}、tick 正常；跳变发生在焦点回来
-     * 的那一刻，由平台恢复光标引起。复用那两个标志会把语义搅混（它们的时序坑见
-     * 各自字段的注释），而且隐藏标签页的路径不该被这里改变。
-     *
-     * <p><b>纯逻辑、无平台依赖</b>：守门探针 {@code VFocusSnap} 直接驱动本类，
-     * 断言「丢焦点后首次目标变化 → 归位一次」「没丢过焦点 / 连续移动 → 不归位」。
+     * <p><b>留了什么、为什么留</b>：{@link #FOCUS_ACTIVE_FRAMES} 这条强制活跃档与
+     * 「要不要吸附」是两件不相关的事——它解决的是「animator 还停在空闲档
+     * （delayMs=120）时物理步长却固定在活跃档节奏，墙钟慢 2.6~11 倍」，
+     * 与是否跳过动画无关，继续保留。
      */
     public static final class FocusSnapState {
         /**
@@ -609,22 +621,15 @@ public class CaretAnimator implements Disposable, CaretListener {
          */
         public static final int FOCUS_ACTIVE_FRAMES = 120;
 
-        private boolean lostSinceSnap;
-        private boolean pending;
         private int activeFramesLeft;
 
-        /** 焦点丢失：只记事实，不立即触发归位（这时还没有目标变化）。 */
+        /** 焦点丢失：取消强制活跃档（吸附逻辑已删，这里不再记录「丢过焦点」的事实）。 */
         public void onFocusLost() {
-            lostSinceSnap = true;
             activeFramesLeft = 0;
         }
 
-        /** 焦点获得：只有「先丢过后获得」才布置一次归位；重复获得不会叠加。 */
+        /** 焦点获得：进入强制活跃档。 */
         public void onFocusGained() {
-            if (lostSinceSnap) {
-                pending = true;
-                lostSinceSnap = false;
-            }
             activeFramesLeft = FOCUS_ACTIVE_FRAMES;
         }
 
@@ -638,43 +643,11 @@ public class CaretAnimator implements Disposable, CaretListener {
             return activeFramesLeft;
         }
 
-        /** 是否还有一次待消费的归位机会（探针用它观察内部状态）。 */
-        public boolean snapPending() {
-            return pending;
-        }
-
-        /**
-         * 本帧是否应当归位：必须「有待消费机会」且「目标确实变了」。
-         *
-         * <p>只负责「本帧要不要吸附」；<b>机会的清理由 {@link #endFrame()} 无条件完成</b>。
-         */
-        public boolean shouldSnap(boolean targetDiffers) {
-            return targetDiffers && pending;
-        }
-
-        /**
-         * 一帧结束：<b>无论本帧是否归位、目标是否变化，都清掉待归位机会</b>。
-         *
-         * <p><b>为什么必须无条件清（0.9.147）</b>：0.9.146 只在「目标变化时」消费，
-         * 而焦点回来后的第一次目标变化往往就是用户的第一次按键 —— 那一下被吸附、
-         * 没有拖尾（用户实测：第一次按键像原生光标，第二下才正常）。
-         * 现在机会只对「焦点获得后的第一帧」有效：那一帧若有目标变化就吸附，
-         * 没有就作废；此后所有按键都正常播动画。
-         *
-         * <p>必须在 {@code tick()} 里、{@code refreshTarget()} 之后无条件调用 ——
-         * 不能放进「目标变化」分支，也不能只放在慢路径循环里（快路径早退时同样要清）。
-         */
+        /** 一帧结束：强制活跃档的帧数按帧递减（{@code tick()} 每帧都会调）。 */
         public void endFrame() {
-            pending = false;
-            // 【2026-11-08】强制活跃档的帧数按帧递减（tick 每帧都会调 endFrame）。
             if (activeFramesLeft > 0) {
                 activeFramesLeft--;
             }
-        }
-
-        /** 供探针观察「当前是否处于丢过焦点、等待获得」阶段。 */
-        public boolean lostSinceSnapForProbe() {
-            return lostSinceSnap;
         }
     }
 
@@ -1459,9 +1432,9 @@ public class CaretAnimator implements Disposable, CaretListener {
             // 大 dt，把弹簧一步推到位 —— 观感就是「停几秒后第一次删除到上一行、
             // 下方文本并入原行时卡一下」。重置 lastNanos 是为了挡住这个。
             //
-            // 2026-11-08 撤回固定步长后：dt = min(rawDt, MAX_DT(16.67ms))，rawDt 又会
+            // 2026-11-08 撤回固定步长后：dt = min(rawDt, MAX_DT)，rawDt 又会
             // 影响 dt —— 空闲期结束后的第一帧若 lastNanos 未重置，会拿到一个大 dt
-            // （最多被 16.67ms 截断），弹簧一帧走掉大半。重置同时挡住这个。
+            // （最多被 MAX_DT 截断，2026-11-10 起为 33.3ms），弹簧一帧走掉大半。重置同时挡住这个。
             //
             // 它还驱动 tick() 开头的 `recovery` 判据
             // （rawDt > RECOVERY_GAP_SECONDS）—— 若不重置，整个空闲期会被当成一次
@@ -2533,8 +2506,8 @@ public class CaretAnimator implements Disposable, CaretListener {
             }
 
             activeTrails.clear();
-            // 【2026-11-08 焦点归位】本帧要不要吸附由 focusSnap.shouldSnap(...) 决定；
-            // 机会的清理由 tick() 在 refreshTarget() 之后无条件完成（见 endFrame）。
+            // 【2026-11-10】吸附分支已删；focusSnap 现在只管强制活跃档
+            // （wantsActiveTier），由 tick() 在 refreshTarget() 之后无条件 endFrame()。
             for (int i = 0; i < count; i++) {
                 // 【历史：2026-10-24 用 offset 当 key 会随中文输入抖动】
                 //
@@ -2803,17 +2776,9 @@ public class CaretAnimator implements Disposable, CaretListener {
                         CursorDiag.geometryTrace(traceId, cvp.line, cvp.column, cp.x, cp.y,
                                 (float) lineHeight, offsetX, cx, cy, w, h);
                     }
-                    // 【2026-11-08 焦点归位】焦点回来后第一次目标变化：直接吸附，
-                    // 不播动画（详见 FocusSnapState）。其余所有帧走原路径。
-                    boolean targetDiffers = trail.targetDiffers(cx, cy, w, h);
-                    boolean snapThisTrail = focusSnap.shouldSnap(targetDiffers);
-                    boolean targetChanged;
-                    if (snapThisTrail) {
-                        trail.snapToTarget(cx, cy, w, h);
-                        targetChanged = true;
-                    } else {
-                        targetChanged = trail.setTarget(cx, cy, w, h);
-                    }
+                    // 【2026-11-10】焦点归位的吸附分支已删（只删吸附，见 FocusSnapState
+                    // 类注释）；目标变化恒走正常动画路径。
+                    boolean targetChanged = trail.setTarget(cx, cy, w, h);
                     if (targetChanged) {
                         // 【0.9.126】逐 trail 记录最后一次移动：辉光保持期从这里起算，
                         // 而不是从「拖尾收拢」起算（那是 0.9.125「停下才暗」的根因）。

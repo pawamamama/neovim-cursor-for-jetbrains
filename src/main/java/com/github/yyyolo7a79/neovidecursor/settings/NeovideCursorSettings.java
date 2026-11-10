@@ -78,8 +78,8 @@ public final class NeovideCursorSettings implements PersistentStateComponent<Neo
      * 跨行动画时长下限（秒）。
      *
      * <p><b>2026-11-07 更正</b>：旧注释「= {@code MAX_DT}，等于它会被一帧短路成瞬移」已不成立。
-     * {@code MAX_DT} 已从 50ms 降到 {@code 1/60 ≈ 16.67ms}（{@code CaretAnimator.MAX_DT}），
-     * 0.05s 的动画可跨 3 帧推进，不再是一帧瞬移。保留 0.05 是既定量程（契约 §7.1），
+     * {@code MAX_DT}（{@code CaretAnimator.MAX_DT}）2026-11-10 起为 {@code 1/30 ≈ 33.3ms}，
+     * 0.05s 的动画可跨约 1.5 帧推进，不再是一帧瞬移。保留 0.05 是既定量程（契约 §7.1），
      * 不是物理硬边界。
      */
     public static final float ANIM_LENGTH_MIN = 0.05f;
@@ -1068,8 +1068,8 @@ public final class NeovideCursorSettings implements PersistentStateComponent<Neo
          * 0.50 → 164 帧 / 1312ms，切屏回来会看到「上一个位置还在拖」。
          * 下限 0.05s 曾是硬边界：当时 {@code MAX_DT = 0.05s}，animationLength = 0.05
          * 在最长一帧 dt 下会命中 {@code DampedSpring.update()} 首句
-         * {@code animationLength <= dt} 而直接归零。2026-11-07 起
-         * {@code MAX_DT = 1/60 ≈ 16.67ms}，0.05s 可跨 3 帧推进，此下限不再是物理边界。
+         * {@code animationLength <= dt} 而直接归零。2026-11-10 起
+         * {@code MAX_DT = 1/30 ≈ 33.3ms}，0.05s 可跨约 1.5 帧推进，此下限不再是物理边界。
          */
         public float animationLength = 0.1f;
 

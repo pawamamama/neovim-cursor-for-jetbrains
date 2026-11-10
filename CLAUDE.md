@@ -134,7 +134,7 @@ do not hold back on token usage.
 
 ```
 生产代码   src/main/java/.../neovidecursor/    37 文件 / 22,137 行
-探针       tools/settings-probe/*.java        138 文件 / 38,207 行（123 个 V*.java）
+探针       tools/settings-probe/*.java        139 文件 / 38,433 行（124 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
 
@@ -184,9 +184,9 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
 工作区       @verified 2026-11-10：主仓库在 main，D2c 已并回（rebase + 快进）；worktree 8 个，
              清单与建议见 `docs/sessions/2026-11-10-cleanup/REPORT.md` §4 —— **不要 reset / checkout / clean**
 D0 门禁      @verified 2026-11-10：core/NeovideConfig.java 零 diff（D0_EXIT=0）
-探针         123 个 V*.java / 138 个 *.java / 38 个源码 / **122 个注册探针**（2026-11-10 main 实测 @verified；
-             新增 `VDeleteLag`，契约变更非缺陷）；
-             最近一次门禁：VDocCheck 4/4 绿，其余探针 0 失败；`VRegr2` R-5/R-6 为 informational；
+探针         124 个 V*.java / 139 个 *.java / 38 个源码 / **123 个注册探针**（2026-11-10 本 worktree 实测 @verified；
+             新增 `VShapeGolden`（0.9.160 形状金表），契约变更非缺陷）；
+             最近一次门禁：VDocCheck 本次为同步探针数而改，其余探针 0 失败；`VRegr2` R-5/R-6 为 informational；
              **改动代码后必须重跑**，不要引用旧结果
 现状摘要     就是本块。`docs/CURRENT-STATE-2026-11-04.md` 已 @stale，只是 0.9.131~0.9.138 的历史快照
 ```
