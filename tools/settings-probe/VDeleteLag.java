@@ -93,11 +93,18 @@ public final class VDeleteLag {
         resetSinkAndEnable();
 
         // ---------------- DL-2：快速路径帧也出一行 fast=1 ----------------
-        // 先跑一帧让 trail 就位（慢路径），再跑同 vp/stamp 的快速路径帧。
+        //
+        // 【2026-11-10 契约变更，非缺陷】[dlag] 新增了状态判重门控（见 DL-5/DL-6）：
+        // 完全相同状态的连续帧不再逐帧写。旧写法「连跑两帧同状态、断言第二帧」会
+        // 落到被去重的那一帧上，于是必然取不到输出 —— 那是新契约的正确表现。
+        // 这里改成断言**真正会写的那一帧**：先换 vp 走慢路径（写出 fast=0），
+        // 再同状态跑一帧走快速路径 —— 这一帧的 fast 标志与上一条不同，必定写出。
+        // 断言方向不变：快速路径帧必须留一行、且带 fast=1。
+        vp = new VisualPosition(11, 0);     // 换位置 → 本帧必走慢路径
         refreshTarget.invoke(animator);
         long markFast = sinkAfterCurrent();
         vpToXYCalls = offsetToXYCalls = caretOffsetCalls = modelOffsetCalls = 0;
-        refreshTarget.invoke(animator);
+        refreshTarget.invoke(animator);     // 同 vp/stamp → 快速路径，fast 标志翻转 → 必写
         String fast = sinkAfter(markFast);
         check("DL-2 快速路径帧产出一行且 fast=1",
                 fast.contains("[dlag]") && fast.contains("fast=1"),
@@ -139,7 +146,39 @@ public final class VDeleteLag {
                 next.contains("[dlag]") && next.contains("recheck=1"),
                 "输出=" + oneLine(next));
 
+        // ---------------- DL-5 / DL-6：2026-11-10 新增的状态判重门控 ----------------
+        //
+        // 背景：这条日志原先每 tick 一行，实测 40 分钟吃掉 95.5% 的诊断预算，
+        // 把同一份文件里 [xshape] / [branch] 的证据全部挤掉（用户 2026-11-10 取证
+        // 就是这么丢的）。改成「状态变化才写 + 定时心跳」后必须证明两件事：
+        //   DL-5 完全相同的状态不会每帧写一行（否则等于没改）；
+        //   DL-6 但也不会彻底静音 —— 心跳保证能区分「没变化」与「日志停了」。
+        int heartbeat = Integer.getInteger("neovide.cursor.diag.dlag.heartbeat", 60);
+        long markBurst = sinkAfterCurrent();
+        int burst = heartbeat * 2 + 5;
+        for (int i = 0; i < burst; i++) {
+            refreshTarget.invoke(animator);      // vp / stamp 都不变
+        }
+        int burstLines = countLines(sinkAfter(markBurst), "[dlag]");
+        check("DL-5 " + burst + " 个完全相同状态的帧不会逐帧写（判重生效）",
+                burstLines < burst,
+                "写了 " + burstLines + " 行 / 共 " + burst + " 帧");
+
+        check("DL-6 心跳保证不静音（" + burst + " 帧里至少写 2 行）",
+                burstLines >= 2,
+                "写了 " + burstLines + " 行；heartbeat=" + heartbeat);
+
         finish();
+    }
+
+    private static int countLines(String text, String needle) {
+        int n = 0;
+        for (String line : text.split("\\R")) {
+            if (line.contains(needle)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     // ---------------------------------------------------------------- 断言

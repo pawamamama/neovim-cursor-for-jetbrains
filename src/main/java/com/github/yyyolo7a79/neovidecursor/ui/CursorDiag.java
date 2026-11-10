@@ -532,6 +532,7 @@ eovide-cursor-diag.log}
             linesSinceCheck = 0;
             BRANCH_BUDGETS.clear();
             PENDING_BRANCH.clear();
+            DLAG_STATES.clear();
         }
     }
 
@@ -1323,11 +1324,77 @@ eovide-cursor-diag.log}
     //   ② diagLogging=false 时方法第一句就返回 —— 调用方不拼字符串。
     //   ③ 只写独立诊断文件、不刷 idea.log（U-L-8：125fps 逐帧行会淹没主日志）。
 
+    // 【2026-11-10 · 诊断预算】[dlag] 的状态判重门控。
+    //
+    // 为什么必须加：这条日志原先每 tick 一行、无采样，实测 178,089 行里
+    // 169,993 行（95.5%）是它，40 分钟就撞上 TOTAL_MAX_LINES / MAX_FILE_BYTES，
+    // 之后**所有**诊断（[xshape] / [branch] / [tick] / [trail]）一起停 ——
+    // 用户 2026-11-10 的取证就是因为这个丢了整段。
+    //
+    // 判重而不是隔 N 帧采样：这条日志的用途是「数按键后第几帧 px 才更新」，
+    // 隔帧采样会漏掉中间帧，直接破坏取证语义。而**状态没变**的帧重复写
+    // 一百遍也没有新信息。所以只在 (stamp, vp, px, recheck, 路径) 变化时写，
+    // 并且：
+    //   · 状态一变立刻写 —— 保证「第几帧变了」的时间轴精确；
+    //   · 定时心跳 —— 证明「这段真的没变化」，而不是「日志停了」。
+    private static final int HEARTBEAT_FRAMES =
+            parseInt(System.getProperty("neovide.cursor.diag.dlag.heartbeat"), 60);
+
+    /** 上一个已写出的状态（每个 animator 一份；用 animatorId 区分）。 */
+    private static final java.util.Map<Long, DlagState> DLAG_STATES =
+            new java.util.HashMap<>();
+
+    private static final class DlagState {
+        long stamp = Long.MIN_VALUE;
+        int vpLine = Integer.MIN_VALUE;
+        int vpColumn = Integer.MIN_VALUE;
+        int px = Integer.MIN_VALUE;
+        int py = Integer.MIN_VALUE;
+        boolean fast;
+        boolean recheck;
+        long lastWrittenFrame = Long.MIN_VALUE;
+    }
+
+    /** 状态变了，或心跳到点，才值得写一行。 */
+    private static boolean dlagWantedLocked(long animatorId, long frame, boolean changed) {
+        DlagState s = DLAG_STATES.computeIfAbsent(animatorId, k -> new DlagState());
+        if (changed) {
+            return true;
+        }
+        return s.lastWrittenFrame == Long.MIN_VALUE
+                || frame - s.lastWrittenFrame >= HEARTBEAT_FRAMES;
+    }
+
+    private static void dlagRememberLocked(long animatorId, long frame, long stamp,
+                                           int vpLine, int vpColumn,
+                                           int px, int py, boolean fast, boolean recheck) {
+        DlagState s = DLAG_STATES.computeIfAbsent(animatorId, k -> new DlagState());
+        s.stamp = stamp;
+        s.vpLine = vpLine;
+        s.vpColumn = vpColumn;
+        s.px = px;
+        s.py = py;
+        s.fast = fast;
+        s.recheck = recheck;
+        s.lastWrittenFrame = frame;
+    }
+
     /** 快速路径帧：没有坐标换算结果，px / dest 都是未知。 */
     static void deleteLagFast(int animatorId, long frame, long stamp,
                               int vpLine, int vpColumn) {
         if (!enabled()) {
             return;
+        }
+        synchronized (FILE_LOCK) {
+            DlagState s = DLAG_STATES.get((long) animatorId);
+            boolean changed = s == null
+                    || s.stamp != stamp || s.vpLine != vpLine
+                    || s.vpColumn != vpColumn || !s.fast;
+            if (!dlagWantedLocked(animatorId, frame, changed)) {
+                return;
+            }
+            dlagRememberLocked(animatorId, frame, stamp, vpLine, vpColumn,
+                    Integer.MIN_VALUE, Integer.MIN_VALUE, true, false);
         }
         writeFileAndReport("[dlag] " + traceStamp()
                 + " f=" + frame
@@ -1347,6 +1414,18 @@ eovide-cursor-diag.log}
                               boolean recheck, double destX, double destY) {
         if (!enabled()) {
             return;
+        }
+        synchronized (FILE_LOCK) {
+            DlagState s = DLAG_STATES.get((long) animatorId);
+            boolean changed = s == null
+                    || s.stamp != stamp || s.vpLine != vpLine
+                    || s.vpColumn != vpColumn || s.px != px || s.py != py
+                    || s.fast || s.recheck != recheck;
+            if (!dlagWantedLocked(animatorId, frame, changed)) {
+                return;
+            }
+            dlagRememberLocked(animatorId, frame, stamp, vpLine, vpColumn,
+                    px, py, false, recheck);
         }
         writeFileAndReport("[dlag] " + traceStamp()
                 + " f=" + frame
