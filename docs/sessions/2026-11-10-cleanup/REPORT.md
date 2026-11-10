@@ -739,6 +739,122 @@ D0_EXIT=0
 2. `[xshape]` / `[branch]` 是否还能活到取证结束；
 3. 心跳行的间隔是否与 `heartbeat=60` 相符。
 
+---
+
+## 9. 第三轮：安装 jar 供用户取证（**偏离 PROMPT §3.5 / §8.10**）
+
+### 9.1 偏离声明（**必须最先看这一节**）
+
+**PROMPT §3 非目标第 5 条**写明：「**不打包、不装 jar**：已装的 `0.9.153-xshape` 与合并后的 main
+源码一致，没有新产物要交付。」**§8 禁止事项第 10 条**同样写着「不打包、不装 jar」。
+
+**本轮执行了打包 + 安装，属于明确越界。** 用户 2026-11-10 在原会话中逐字授权：
+
+> 「现在日志能力主要是帮我安装吧我关闭了，这轮我测试30字号鼠标拖动和enter改真实编辑器你这边准备读日志，
+> 等会汇报的时候说越界但是这边属实是不想再开一个了」
+
+**越界的理由（用户给出）**：不想为「装一次 jar」再开一个会话。执行会话据此破例，
+并按用户要求**在汇报中如实标注**。
+
+**为什么这次越界在技术上是被需要的**：§8.5 的 `[dlag]` 门控改动只在源码里，
+已装 jar 仍是旧逻辑。不装的话用户下次取证拿到的还是「10:32 就停」的日志。
+
+### 9.2 安装结果
+
+```
+pwsh -NoProfile -ExecutionPolicy Bypass -File build/install.ps1 -Version 0.9.154-dlag-sample -NoStart
+
+========== 1/6 编译打包 ==========
+[1/4] javac：38 个 .java，classpath 381 个 jar
+[3/4] 已打包：dist/neovide-cursor-0.9.154-dlag-sample.jar (262880 字节)
+      <version>0.9.154-dlag-sample</version>
+      since-build = 242  OK / until-build = 261.*  OK
+
+========== 3/6 干净安装：清空旧状态 ==========
+  移走旧 jar: jetbrains-neovide-cursor-0.9.8.jar
+  已删除设置 XML（下次启动使用出厂默认）
+
+========== 5/6 自检 + 还原个人配置 ==========
+  jar 内版本 = 0.9.154-dlag-sample  OK
+  兼容区间 = since-build 242 ~ until-build 261.*  OK
+  已写入 NeovideCursorSettings.xml（10 个字段；丢弃 0 个）
+  还原自检通过：10/10 个字段已回写
+
+========== 6/6 跳过启动（-NoStart）==========
+安装完成：v0.9.154-dlag-sample
+```
+
+**版本号选择**：`0.9.154-dlag-sample` —— 在已装 `0.9.153-xshape` 之上递增，
+后缀说明它是「[dlag] 采样」的取证包。**不写进三份状态文档**（那会让 D-1 红，
+且这份 jar 是临时取证包、不是交付基线）。
+
+**还原的个人配置（10/10，丢弃 0）**：
+
+```
+stateVersion=1 · diagLogging=true · crossShapeExperiment=true
+cursorHeightRatio=0.9 · cursorDisappearDelay=75 · cursorFadeOutDuration=0.1
+glowLayers=12 · shadowBlurFactor=0.14444445
+customAnimPresets=（3029 字符）· animCustomName=基础测试2
+```
+
+**结构指纹 29**，与 `SettingsField.build()` 的 `out.add(<工厂>(` 条数一致。
+
+### 9.3 安装脚本的一处过期（本轮未改，记录在案）
+
+`build/install.ps1:74` 清理诊断日志用的是**旧路径**：
+
+```powershell
+$diagLog = Join-Path $ideaCfg "neovide-cursor-diag.log"
+# = %APPDATA%\JetBrains\IntelliJIdea2026.1\neovide-cursor-diag.log
+```
+
+但 `CursorDiag.diagFile()` 从 2026-10-30 起写的是 **`PathManager.getLogPath()`**，
+即 `%LOCALAPPDATA%\JetBrains\IntelliJIdea2026.1\log\neovide-cursor-diag-<pid>.log`。
+
+**实测确认**：`%APPDATA%\...\neovide-cursor-diag.log` 不存在 → **脚本这段清理一直是空转**。
+
+影响：不影响本次取证（新进程启动时 `everOpened=false` → 首次打开用 `TRUNCATE`，
+同 PID 的文件会被覆盖；PID 不同则写新文件）。但「装完自动清日志」这个承诺
+**实际没生效**，属于 `install.ps1` 与生产代码脱节。**本轮未改**（改脚本不在授权范围，
+且需要单独验证）。
+
+### 9.4 给用户的取证指引（本轮结束后照此做）
+
+**前提已就绪**：
+
+| 项 | 状态 |
+|---|---|
+| IDEA 进程 | 已退出（安装前确认过，`Get-Process idea64` 为空） |
+| 已装 jar | `0.9.154-dlag-sample`（读 jar 内 `plugin.xml` 确认，不是文件名） |
+| 诊断日志开关 | `diagLogging=true`（已还原） |
+| 实验开关 | `crossShapeExperiment=true`（已还原） |
+| 日志上限 | 新进程 = 新 JVM → 计数归零，16 MiB 预算重新可用 |
+
+**取证步骤**：
+
+1. **启动 IDEA**（安装用了 `-NoStart`，需手动打开）。
+2. **做两段测试，分开做、中间不要混**：
+   - 第一段：**字号 30**，鼠标拖动（约 1 分钟）；
+   - 第二段：**字号 30**，Enter 换行（约 1 分钟）。
+   - 用户原话是「这轮我测试 30 字号鼠标拖动和 enter 改真实编辑器」，两段都要 30 字号。
+3. **做完立刻关掉诊断日志开关**（设置页），或直接退出 IDEA —— 避免继续累积。
+4. 告诉我「做完了」，我直接读 `%LOCALAPPDATA%\JetBrains\IntelliJIdea2026.1\log\` 下
+   **按修改时间最新的那个 `neovide-cursor-diag-<pid>.log`**。
+
+**这次日志应该是什么样（可用来判断门控是否生效）**：
+
+- `[dlag]` 不再每帧一行。**状态不变时每 60 帧才一行** —— 所以你会看到大段「行号跳 60」的 `f=`；
+- 状态一变（`stamp` / `vp` / `px` / `fast` / `recheck` 任一变化）**立刻有一行**；
+- `[xshape]` / `[branch]` / `[tick]` 应该能活到最后，不再被挤掉；
+- 若日志在 1–2 分钟内又撞上 16 MiB 上限，说明门控没生效或有别的标签在刷屏 —— 那就是真 bug。
+
+### 9.5 本轮仍未验证
+
+- **新门控没有实机跑过**。压缩比 97.9% 是用旧日志**回放**算出来的，
+  真实会话下的行数分布、心跳间隔是否如预期，都要等你这次取证才知道。
+- **`[xshape]` 仍然没有独立预算**（§8.4.1 已记）。它不在这次改动的范围内，
+  但长时间拖动仍可能把它撑大。如果这次取证又丢证据，下一步就该给它加预算。
+
 `main...fix/cross-shape-diag` 现在是 `3 0`（合并时是 `0 0`；右边 `0` 表示分支没有任何 main 缺的提交，
 左边 `3` 是本轮 3 个文档提交 —— 这是正常方向，D2c 仍全部在 main 上）。
 
