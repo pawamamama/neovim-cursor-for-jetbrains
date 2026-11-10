@@ -1,12 +1,25 @@
 # 文档索引
 
-> 本项目有 **191 个** git 跟踪的 md 文件，其中 **126 份在 `docs/archive/`**，**其余 65 份**在活跃目录。
+> 本项目有 **220 个** git 跟踪的 md 文件，其中 **126 份在 `docs/archive/`**，**其余 94 份**在活跃目录。
 >
-> 分布（2026-11-05 实测）：根 6 + `docs/` 31（顶层 23 + `docs/design/` 8）+ `docs/sessions/` 1 + `plans/` 18 + `build/` 9 = 65。
+> 分布（2026-11-10 实测）：根 6 + `docs/` 顶层 23 + `docs/design/` 8 + `docs/sessions/` 29
+> + `plans/` 18 + `build/` 9 + `tools/mask-analyzer/` 1 = 94。
 >
 > **只读下面标为「必读」的，其他按需查。** 归档目录里的东西**不是现状**。
 >
-> 最后更新：2026-11-05
+> 最后更新：2026-11-10
+
+> **计数口径（写之前先跑，不要手抄上一版）**：
+> ```
+> git ls-files '*.md' | wc -l                    # 总数
+> git ls-files 'docs/archive/*.md' | wc -l       # 归档
+> git ls-files 'docs/sessions/*.md' | wc -l      # 会话
+> ls *.md | wc -l                                # 根目录（不能用 git ls-files '*.md' 代替）
+> ```
+> 三个坑：① git 的 pathspec glob **跨目录分隔符也匹配**，`git ls-files 'docs/*.md'`
+> 会把 `docs/**` 全算上（183 条，不是顶层的 23 条）；② `git ls-files` 只数**已跟踪**文件，
+> 未提交的新 PROMPT / REPORT 不计入，所以数字要在提交之后再核；③ 数总数时别漏
+> `tools/mask-analyzer/README.md` 这类不在 `docs/` 下的 md。
 
 ---
 
@@ -14,14 +27,50 @@
 
 | 文档 | 行数 | 内容 |
 |---|---|---|
-| [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md) | 146 | **当前真相页（先读这一页）**。页首 2026-11-06 更新：A1 已验收 / 已装 0.9.138-a1 / `trailSize=1.0` / 实验开关不建议用；A 暂缓 / B 撤回 / C 保留 / D、E 不做 |
+| [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md) | 154 | ⚠️ **@stale 历史快照，不是现状**（2026-11-04 的 A–E 状态与 `trailSize` 讨论）。现状看 `CLAUDE.md` §二 |
 | [WORKFLOW.md](WORKFLOW.md) | 129 | **每次干活的五步顺序**（bug 第一步 = 复现 + 证据） |
 | [SESSION-PROTOCOL.md](SESSION-PROTOCOL.md) | 170 | **决策会话 ↔ 执行会话**：PROMPT / REPORT 模板、代理与技能分工 |
 | [sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md](sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md) | 100 | **给决策会话的交接**：本轮改了什么、门禁出错的真相、下一轮该生成什么 |
-| [START-HERE.md](../START-HERE.md) | 228 | 开发档案入口。现状 / 门禁 / 地形 / 能做什么不能做什么 |
+| [START-HERE.md](../START-HERE.md) | 230 | **导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么 |
 | [WORK-DISCIPLINE.md](WORK-DISCIPLINE.md) | 747 | **动手前必读**。13 条编号纪律 + 13 个专题（四-B~四-M） |
 | [PARAMETER-MAP.md](PARAMETER-MAP.md) | 205 | 每个参数是否跟随预设，含字段归属表 |
-| [NEXT-STEPS.md](NEXT-STEPS.md) | 357 | 当前状态 / 已完成 / 已放弃 / 待办 |
+| [NEXT-STEPS.md](NEXT-STEPS.md) | 355 | 待办 / 已完成 / 已放弃方向（状态真值看 `CLAUDE.md` §二） |
+
+---
+
+## 会话记录（`docs/sessions/`，按日期倒序）
+
+> **规则：新会话建目录时必须同时在此登记**，否则索引又会漂。
+> 一句话结论摘自该轮 `REPORT.md` §1（没有 REPORT 的摘 PROMPT 开头并注明），**不补写、不推测**。
+>
+> 完整性标记：`P+R` = PROMPT + REPORT 齐全 / `仅 R` = 只有 REPORT / `仅 P` = 只有 PROMPT /
+> `其他` = 只有交接文档 / `空` = 目录里没有文件。
+>
+> 计数口径：`ls -d docs/sessions/*/ | wc -l`（当前 **19 个目录**）·
+> `git ls-files 'docs/sessions/*.md' | wc -l`（当前 **29 份 md**）。
+
+| 日期 | 目录 | 完整 | 一句话结论 |
+|---|---|---|---|
+| 2026-11-10 | [2026-11-10-cleanup](sessions/2026-11-10-cleanup/) | `P+R` | 收编 D2c 到 main（rebase + 快进，无 merge）、状态源统一到 `CLAUDE.md` §二、补 INDEX、出四份清理清单 |
+| 2026-11-09 | [2026-11-09-delete-lag](sessions/2026-11-09-delete-lag/) | `P+R` | D1 快进收主干；D2a 证明 `vp`/`px` 在按键后第 1 帧就都变了，「平台连续返回旧像素」假设被推翻 |
+| 2026-11-09 | [2026-11-09-cross-shape-arch](sessions/2026-11-09-cross-shape-arch/) | `P+R` | D2c 取证：`0.10` 下 68/68 jump 都是标准 A-like `100/72/20/20`，形状本身即主诉来源；给出三个候选方案待用户选 |
+| 2026-11-09 | [2026-11-09-breakband-maxdt](sessions/2026-11-09-breakband-maxdt/) | `仅 P` | D2b **已作废**（测试设计有误：两字符 Enter 位移太小），只留 PROMPT 作历史 |
+| 2026-11-08 | [2026-11-08-revert-fixed-step](sessions/2026-11-08-revert-fixed-step/) | `仅 R` | 0.9.149 相对 0.9.147 只撤固定步长，恢复 `min(rawDt, MAX_DT=50ms)` |
+| 2026-11-08 | [2026-11-08-focus-snap-consume](sessions/2026-11-08-focus-snap-consume/) | `仅 R` | 0.9.147 三处修正：归位机会只对焦点回来首帧有效 / 活跃档唤醒 / 预览 resync |
+| 2026-11-08 | [2026-11-08-focus-snap](sessions/2026-11-08-focus-snap/) | `仅 R` | 0.9.146 焦点回来后的第一次目标变化直接吸附；触发点是平台恢复光标，不是 `wasHidden` |
+| 2026-11-08 | [2026-11-08-c2-leading-snap](sessions/2026-11-08-c2-leading-snap/) | `仅 R` | 0.9.145 短跳前缘锁定改由 `leadingSnap` 控制、删除 80ms 门控；取证结论「recovery 不是主因」 |
+| 2026-11-08 | [2026-11-08-fixed-dt](sessions/2026-11-08-fixed-dt/) | `仅 R` | 0.9.144 固定物理步长 1/120s（后于 0.9.149 撤回）；报告含一处墙钟方向更正 |
+| 2026-11-08 | [2026-11-08-leading-snap](sessions/2026-11-08-leading-snap/) | `仅 R` | `leadingSnap` 接线：非短跳且实验关时，对齐度 > 0.5 的前缘角固定 0ms |
+| 2026-11-07 | [2026-11-07-cadence-ca](sessions/2026-11-07-cadence-ca/) | `仅 R` | A0+A1 诊断字段与精确等待产出 0.9.141；C2 按用户决定暂停，不作为交付 |
+| 2026-11-07 | [2026-11-07-cadence](sessions/2026-11-07-cadence/) | `仅 R` | 方向 B：`MAX_DT` 50ms → 1/60，跨行前缘 20ms 不再被一帧归零 |
+| 2026-11-07 | [2026-11-07-a-like-vs-parity](sessions/2026-11-07-a-like-vs-parity/) | `仅 R` | 实验开启后与 VS Code 1.0.1 的两处语义差异已对齐；实验关与短跳逐位不变 |
+| 2026-11-06 | [2026-11-06-release-0.9.138](sessions/2026-11-06-release-0.9.138/) | `P+R` | 0.9.138-a1 发布完成：README 重写、门禁全绿、tag 与 GitHub Release 已推 |
+| 2026-11-06 | [2026-11-06-multicursor-branch-diag](sessions/2026-11-06-multicursor-branch-diag/) | `P+R` | 320 条实机 `[branch]` 日志：多光标 100 条 CROSS 里 93 条是同一视觉行的像素误判；未改生产代码 |
+| 2026-11-06 | [2026-11-06-a1-visual-line](sessions/2026-11-06-a1-visual-line/) | `仅 R` | A1 视觉行分支统一：同一视觉行 → SHORT，视觉行变化 → CROSS；手感待用户验收 |
+| 2026-11-06 | [2026-11-06-a-like-hard-snap](sessions/2026-11-06-a-like-hard-snap/) | `P+R` | `crossShapeExperiment` 开启后改走 A-like（前缘正 20ms 走弹簧，不瞬移）；短跳逐位不变 |
+| 2026-11-05 | [2026-11-05-cross-shape-experiment](sessions/2026-11-05-cross-shape-experiment/) | `P+R` | 交付默认关的设备级「跨行形状实验」开关：独立四档公式接管跨行，不读 `trailSize` |
+| 2026-11-05 | [2026-11-05-doc-handoff](sessions/2026-11-05-doc-handoff/) | `其他` | 只有 `HANDOFF-TO-DECISION.md`：记录双会话流程落地与当时 6 个文档提交（**无 PROMPT/REPORT**） |
+| 2026-11-05 | ~~2026-11-05-cross-line-density~~ | `空` | **空目录**（0 个文件、0 条 git 跟踪），2026-11-10 已删除（无链接，勿恢复） |
 
 ---
 

@@ -1,0 +1,449 @@
+# REPORT · 2026-11-10 · 收编 D2c + 文档状态源统一 + 工作区清单
+
+> 执行会话产出。依据：`docs/sessions/2026-11-10-cleanup/PROMPT.md`（下称 PROMPT）。
+> 角色边界：本轮**零行为改动**，不选形状方案、不修 recovery/focus、不打包、不装 jar、不 push、不删 worktree、不移动文档。
+> 模板：`docs/SESSION-PROTOCOL.md` §四。
+
+---
+
+## 1. 结论
+
+| # | 目标 | 结果 |
+|---|---|---|
+| **T1** | D2c 的 7 个提交收进 `main`，不产生 merge 提交 | ✅ 达成。分支 rebase 到 main 后 `--ff-only`，`main...fix/cross-shape-diag = 0 0`，`git log --merges` 无本轮提交 |
+| **T2** | 三处被守状态块写实测真值、互相一致，`VDocCheck` D-1 回绿；两处没人守的改为指向 §二 | ✅ 达成。D-1 从 `CLAUDE.md=null` 变 `0.9.153 / 0.9.153 / 0.9.153`；`VDocCheck` 4/4 PASS |
+| **T3** | `docs/INDEX.md` 补全会话索引、修正计数、写明量法 | ✅ 达成。20 个会话目录逐行登记（含完整性标记与结论），页首计数改为实测值并附量法命令 |
+| **T4** | 四份清单（空目录 / 会话完整性 / 归档候选 / worktree），除一个空目录外只列不删 | ✅ 达成。空目录已删（证据见 §4.8）；其余三份清单见 §4，**一个都没动** |
+
+**一句话**：main 现在同时含 D1 / D2a / D2c 全部证据与 REPORT，三份被守文档的版本号与探针数互相对齐且等于磁盘实测，`VDocCheck` 四条全绿；四份清单已出，等用户逐条裁决。
+
+---
+
+## 2. 根因：状态文档为什么会漂到这个程度
+
+**① `11410ca` 重写 `CLAUDE.md` §二时丢掉了版本行的 `v` 前缀。**
+
+`VDocCheck` D-1 的正则是 `^版本\s+v(\d+\.\d+\.\d+)`（`tools/settings-probe/VDocCheck.java:77`），
+**要求字面量 `v`**。提交 `11410ca` 把 `版本  v0.9.138` 改成了 `版本  0.9.151-dlag2`，
+于是 `vClaude = null`，D-1 从那一刻起就是红的 —— 而 `11410ca` 之后**没人在 main 上跑过门禁**
+（`build/d1-d2a-gate.log` 的时间戳停在 2026-11-09 11:57，早于该提交）。
+
+本轮基线门禁坐实了这条预测（§4.1）：
+
+```
+FAIL  D-1 三处状态块的版本号必须一致  [CLAUDE.md=null / START-HERE.md=0.9.138 / NEXT-STEPS.md=0.9.138]
+```
+
+**为什么同一个契约破了两次**：`9f6caed` 的提交标题就叫「清理过期注释并修复 VDocCheck 契约」，
+2026-11-04 与 2026-11-09 两次都是「重写状态块时顺手改了行格式」，两次都没被当场发现。
+根因不是「有人写错了」，而是**契约只存在于探针源码里，写文档的人看不到**。
+所以本轮在 `CLAUDE.md` §二 那三行上方钉了一段注释（指向 `VDocCheck.java:76-110`），
+把格式要求写在被改的地方，而不是只留在探针里。
+
+**② `CURRENT-STATE` 与 `INDEX` 两份没人守，所以漂了 3 个大版本。**
+
+| 文档 | 当时写的 | 实际 | 谁守 |
+|---|---|---|---|
+| `docs/CURRENT-STATE-2026-11-04.md` | `0.9.138-a1`，且 `CLAUDE.md` 还让人「先读它」 | 已装 `0.9.153-xshape` | 没人守 |
+| `docs/INDEX.md` | 「191 个 md」「`docs/sessions/` 1」 | 220 个 md / 29 份会话 md | 没人守 |
+
+这两份的共同点是：**它们是「总结别处」的文档，而没有任何断言检查它们是否还成立**。
+`CLAUDE.md` §二 / `START-HERE.md` / `NEXT-STEPS.md` 的重复是**被机器守着的重复**（D-1/D-2 一漂就红），
+所以本轮的处理原则是：**保留被守的三处，消灭没人守的重复**（改成指向 §二）。
+这也解释了为什么「删掉重复」在这里不能一刀切 —— 删掉被守的那三行会直接把门禁弄红（PROMPT §0.2）。
+
+---
+
+## 3. 改动清单
+
+| 文件 | 改了什么 | 为什么 |
+|---|---|---|
+| `CLAUDE.md` | ① §二 版本行 `0.9.151-dlag2` → `v0.9.153`（补回 `v`，满足 D-1）；② 三行上方加契约注释（D-1/D-2/D-3 + 对应行号 + 「已破两次」）；③ 「本轮 D2c 将装」→ 完成态；④ 工作区行改为 2026-11-10 实测；⑤ D0 / 探针行加 `@verified`；⑥ 「现状摘要 → CURRENT-STATE」改为「就是本块」；⑦ 文档入口表「现状 → CURRENT-STATE」改为「本文件 §二」 | D-1 回绿；消灭指向过期文档的入口 |
+| `START-HERE.md` | ① 版本行 → `v0.9.153`；② 自我定位从「本项目唯一的状态入口」→「导航页，状态真值看 `CLAUDE.md` §二」；③ 门禁基线段删掉 2026-10-28 的旧数字，改为「以最近一次门禁为准」 | D-1 回绿；消除与 `CLAUDE.md` §二「用这组数字判断一切」的矛盾 |
+| `docs/NEXT-STEPS.md` | ① 页首状态行 → 已装 0.9.153-xshape + 指向 §二；② §一 表格从 10 行压到 3 行：保留 D-1/D-2 契约行，**删掉** `dist jar` / `生产代码行数` / `探针代码行数` 等没人守的行，改为一句「其余项见 `CLAUDE.md` §二」；③ 过期行「探针基线 121 个」**删行并指向** | 见 §3.1 |
+| `docs/CURRENT-STATE-2026-11-04.md` | 页首加 `@stale 2026-11-10` 横幅（3 行），**正文一字未动** | 保留历史快照，明确它不是现状；不删不移（PROMPT §5.3.4） |
+| `docs/INDEX.md` | ① 页首计数 191/65 → 220/94 并写进量法命令与三个坑；② 必读表 `CURRENT-STATE` 行改标 `@stale`；③ `START-HERE` / `NEXT-STEPS` 行数更新并改定位描述；④ 新增「会话记录」一节（20 个目录、倒序、完整性标记、一句话结论、登记规则、计数口径） | T3 |
+| `docs/sessions/2026-11-10-cleanup/REPORT.md` | 新建（本文件） | 本轮报告 |
+| （删除）`docs/sessions/2026-11-05-cross-line-density/` | `rmdir` 空目录 | 唯一授权删除项，证据见 §4.8 |
+
+### 3.1 `NEXT-STEPS.md` 过期行：选了「删行并指向」
+
+PROMPT §5.3.3 给了两个选项。本轮选**删行并指向 `CLAUDE.md` §二**，理由：
+
+1. 那一行写的是「**121 个**注册探针 ALL PASS」，实测是 **122** —— 它已经错过一次，且**没有任何探针检查它**。
+2. 本轮根因（§2 第 ② 条）就是「没人守的重复必然漂」。把它改成「122」只是把下一次漂移的起点往后挪，
+   下一个会话照样会手抄。
+3. `CLAUDE.md` §二 的探针行**被 D-2 守着**（数量必须等于磁盘实测），指向它等于把这条数字接进门禁。
+
+同理，`dist 最新 jar`（停在 0.9.138-a1）、`生产代码 21,412 行 / 37 文件`（实测 38 文件）、
+`探针代码 34,669 行 / 133 文件`（实测 138 文件）三行一并删除 —— 它们全部过期，且全部没人守。
+
+---
+
+## 4. 证据
+
+### 4.1 基线门禁（合并前，`build/cleanup-gate-before.log`）
+
+```
+VDocCheck  exit=1  PASS=3  FAIL=1
+    FAIL  D-1 三处状态块的版本号必须一致  [CLAUDE.md=null / START-HERE.md=0.9.138 / NEXT-STEPS.md=0.9.138]
+V-PROBES RESULT: FAILED（1 个探针未通过）
+GATE_EXIT=1
+D0_EXIT=0
+```
+
+> 「1 个探针未通过」指的就是 `VDocCheck`；`VRegr2` 的 R-5/R-6 两条红是 informational，不计入失败门。
+> 预测（PROMPT §0.3）**成立**。
+
+### 4.2 rebase 前后 hash
+
+rebase 前（旧，`fix/cross-shape-diag`）：
+
+```
+1cbc5e3 docs: 记录用户补充观察——飞出去斜拉=标准形状，切窗口卡顿=recovery
+431ca86 docs: 修正 0.10 复测数字为 68 jump / 272 行
+fcca625 docs: 补录 09:53 的 0.10 复测数据（21 jump 全标准形状）
+1769337 docs: 记录用户反馈——0.35s 测试未复现断带，明天用 0.10 再测
+0234342 docs: D2c 跨行形状取证 REPORT（X-1~X-6 + 三个方案）
+12f1360 feat(diag): 增加 [xshape] 跨行四角时长取证（不改判据）
+1cf4ba3 fix(cadence): MAX_DT 恢复 1/60（用户 2026-11-09 授权）+ VCadence E-8 反向
+```
+
+rebase 后（新）：
+
+```
+bcad090 docs: 记录用户补充观察——飞出去斜拉=标准形状，切窗口卡顿=recovery
+0319da6 docs: 修正 0.10 复测数字为 68 jump / 272 行
+45d612b docs: 补录 09:53 的 0.10 复测数据（21 jump 全标准形状）
+88ea8f0 docs: 记录用户反馈——0.35s 测试未复现断带，明天用 0.10 再测
+c8e6e44 docs: D2c 跨行形状取证 REPORT（X-1~X-6 + 三个方案）
+4855ce3 feat(diag): 增加 [xshape] 跨行四角时长取证（不改判据）
+59a3d61 fix(cadence): MAX_DT 恢复 1/60（用户 2026-11-09 授权）+ VCadence E-8 反向
+```
+
+rebase 输出：`Successfully rebased and updated refs/heads/fix/cross-shape-diag.`（`REBASE_EXIT=0`，零冲突）。
+**注意：hash 全部改写，所以三份被守文档里一个 hash 都没写（D-3 要求）。**
+
+### 4.3 收编结果
+
+```
+$ git rev-list --left-right --count main...fix/cross-shape-diag
+0	0
+
+$ git merge --ff-only fix/cross-shape-diag
+Updating 6fdd7a7..bcad090
+Fast-forward
+ CLAUDE.md | 2 +-  START-HERE.md | 2 +-  docs/NEXT-STEPS.md | 2 +-
+ docs/sessions/2026-11-09-cross-shape-arch/REPORT.md | 353 +++++
+ src/.../core/TrailCorner.java | 34 ++
+ src/.../ui/CaretAnimator.java | 33 +-
+ src/.../ui/CursorDiag.java | 24 ++
+ tools/settings-probe/VCadence.java | 53 ++--
+ 8 files changed, 461 insertions(+), 42 deletions(-)
+MERGE_EXIT=0
+
+$ git ls-files docs/sessions/2026-11-09-cross-shape-arch/
+docs/sessions/2026-11-09-cross-shape-arch/PROMPT.md
+docs/sessions/2026-11-09-cross-shape-arch/REPORT.md
+```
+
+**无 merge 提交**（`git log --merges --oneline -3` 只输出历史上的 `4bbbcfc merge: runtimeSwitch 重构`，
+本轮无新增）：
+
+```
+4bbbcfc merge: runtimeSwitch 重构（字符串数组 -> 字段标志）
+```
+
+`<M>`（ff 完成时的 main）= `bcad090`。
+
+### 4.4 文档改完的门禁（`build/cleanup-gate-docs.log`）
+
+```
+VDocCheck                0    4    0 === V-DOC 结果：PASS 4，FAIL 0 === | V-DOC RESULT: ALL PASS
+V-PROBES RESULT: ALL PASS
+GATE_EXIT=0
+D0_EXIT=0
+```
+
+`VDocCheck` 四条原文（门禁保存的 `build/v2-probe/VDocCheck.txt`）：
+
+```
+  PASS  D-0 三份状态文档必须都存在  [D:\deepseekwork\neovim-cursor-pr]
+  PASS  D-1 三处状态块的版本号必须一致  [CLAUDE.md=0.9.153 / START-HERE.md=0.9.153 / NEXT-STEPS.md=0.9.153]
+  PASS  D-2 三处声明的 V*.java 数量必须一致，且等于磁盘实测  [实测=123 / CLAUDE.md=123 / START-HERE.md=123 / NEXT-STEPS.md=123]
+  PASS  D-3 三份状态文档不得写死 7~40 位十六进制串（历史证据白名单除外）  [无]
+```
+
+### 4.5 探针计数两种口径
+
+```
+V*.java  = 123
+*.java   = 138
+src java = 38
+注册探针（$mains 去重）= 122
+门禁日志里实际跑过的探针行数（grep -cE '^  V[A-Za-z0-9_]+ +exit='）= 122
+```
+
+两种口径**一致（122 = 122）**，没有「登记了但没跑」的探针。
+
+### 4.6 §7.6 六条契约行自查
+
+```
+--- D-1 ---
+版本         v0.9.153
+版本：v0.9.153
+| 版本 | **v0.9.153
+--- D-2 ---
+探针         123 个 V*
+（123 个 V*.java）
+| 探针文件 | **123 个
+```
+
+六条全部有输出，D-1 三处同为 `0.9.153`，D-2 三处同为 `123`，与 §4.5 实测一致。
+
+### 4.7 已装版本
+
+```
+$ unzip -p "$APPDATA/.../jetbrains-neovide-cursor-0.9.8.jar" META-INF/plugin.xml | grep -o "<version>[^<]*"
+<version>0.9.153-xshape
+```
+
+### 4.8 空目录证据（删除前）
+
+```
+$ git ls-files docs/sessions/2026-11-05-cross-line-density | wc -l
+0
+$ ls -a docs/sessions/2026-11-05-cross-line-density
+.
+..
+```
+
+删除后：`ls -d docs/sessions/*/ | wc -l` 从 20 变 19，目录已不存在。`git status` 无任何删除记录（它本来就没被跟踪）。
+
+### 4.9 AC-17：本轮零行为改动
+
+```
+$ git diff bcad090..HEAD --stat -- src tools
+（空）
+DIFF_EXIT=0
+```
+
+`bcad090` 是 ff 完成时的 main。`src` / `tools` 在这之后**一行都没动** —— 本轮所有改动都在 §4 白名单的文档里。
+
+### 4.10 会话完整性清单（合并后实测）
+
+| 目录 | PROMPT | REPORT | 文件数 | 判断 |
+|---|---|---|---|---|
+| `2026-11-05-cross-shape-experiment` | ✅ | ✅ | 2 | 齐全 |
+| `2026-11-05-doc-handoff` | — | — | 1 | 只有 `HANDOFF-TO-DECISION.md`，**无 PROMPT/REPORT**（正常：它是交接件不是一轮施工） |
+| `2026-11-06-a-like-hard-snap` | ✅ | ✅ | 2 | 齐全 |
+| `2026-11-06-a1-visual-line` | — | ✅ | 7 | 仅 REPORT（含 `evidence/`） |
+| `2026-11-06-multicursor-branch-diag` | ✅ | ✅ | 13 | 齐全（另有 `A1-BASIC-PLAN.md` + `evidence/`） |
+| `2026-11-06-release-0.9.138` | ✅ | ✅ | 4 | 齐全（另有 `RELEASE-NOTES.md` + `evidence/`） |
+| `2026-11-07-a-like-vs-parity` | — | ✅ | 1 | 仅 REPORT |
+| `2026-11-07-cadence-ca` | — | ✅ | 1 | 仅 REPORT |
+| `2026-11-07-cadence` | — | ✅ | 1 | 仅 REPORT |
+| `2026-11-08-c2-leading-snap` | — | ✅ | 1 | 仅 REPORT |
+| `2026-11-08-fixed-dt` | — | ✅ | 1 | 仅 REPORT |
+| `2026-11-08-focus-snap-consume` | — | ✅ | 1 | 仅 REPORT |
+| `2026-11-08-focus-snap` | — | ✅ | 1 | 仅 REPORT |
+| `2026-11-08-leading-snap` | — | ✅ | 1 | 仅 REPORT |
+| `2026-11-08-revert-fixed-step` | — | ✅ | 1 | 仅 REPORT |
+| `2026-11-09-breakband-maxdt` | ✅ | — | 1 | 仅 PROMPT，**正常**（顶部已标「已作废：测试设计有误」） |
+| `2026-11-09-cross-shape-arch` | ✅ | ✅ | 2 | 齐全（本轮合并后首次进 main） |
+| `2026-11-09-delete-lag` | ✅ | ✅ | 2 | 齐全 |
+| `2026-11-10-cleanup` | ✅ | ✅ | 2 | 齐全（本轮） |
+| ~~`2026-11-05-cross-line-density`~~ | — | — | 0 | **空目录，已删**（§4.8） |
+
+**没有为「补齐」补写任何 PROMPT 或 REPORT**（PROMPT §5.5.2 明令禁止）。
+
+### 4.11 旧会话归档候选清单（**只列，一个都没动**）
+
+引用数 = `grep -rn "<目录名>" CLAUDE.md START-HERE.md docs/*.md plans/*.md`，**已排除 `docs/INDEX.md`
+与本轮新建的会话索引行**（否则每个目录都会因索引而「被引用」，数字失去意义）。
+
+| 目录 | 日期 | 一句话结论 | 是否被引用 | 建议 |
+|---|---|---|---|---|
+| `2026-11-05-cross-shape-experiment` | 11-05 | 交付默认关的设备级跨行形状实验开关（独立四档公式，不读 `trailSize`） | 0 | **可归档**（结论已被 11-06 A-like / 11-09 D2c 取代） |
+| `2026-11-05-doc-handoff` | 11-05 | 双会话流程落地记录 + 当时 6 个文档提交；无 PROMPT/REPORT | 0 | **可归档**（历史交接件，`SESSION-PROTOCOL.md` 已承接流程） |
+| `2026-11-06-a-like-hard-snap` | 11-06 | 实验开启后改走 A-like（前缘正 20ms 走弹簧） | 0 | **保留**（A-like 仍是现行实验路径，`PROJECT-DECISIONS.md` P16 仍指向该方向） |
+| `2026-11-06-a1-visual-line` | 11-06 | A1 视觉行分支统一（同视觉行 SHORT / 换行 CROSS） | 0 | **保留**（A1 是现行行为，0.9.138 起一直生效） |
+| `2026-11-06-multicursor-branch-diag` | 11-06 | 320 条实机日志证明多光标 93/100 条 CROSS 是像素误判 | 0 | **保留**（A1 的取证来源，A1 仍生效） |
+| `2026-11-06-release-0.9.138` | 11-06 | 0.9.138-a1 发布完成（README 重写 + tag + Release） | 0 | **保留**（发版记录，`RELEASE-SAFETY.md` 的实例） |
+| `2026-11-07-a-like-vs-parity` | 11-07 | 实验路径与 VS Code 1.0.1 两处语义差异已对齐 | 0 | **保留**（A-like 现行） |
+| `2026-11-07-cadence` | 11-07 | 方向 B：`MAX_DT` 50ms → 1/60 | 0 | **保留**（`MAX_DT=1/60` 现行，D2c 刚恢复的就是它） |
+| `2026-11-07-cadence-ca` | 11-07 | A0+A1 诊断字段与精确等待；C2 暂停 | 0 | **保留**（A1 精确等待仍在用，P13 明确保留） |
+| `2026-11-08-leading-snap` | 11-08 | `leadingSnap` 接线（前缘 0ms） | 0 | **保留**（`leadingSnap` 现行，2026-11-08 已重新接线） |
+| `2026-11-08-c2-leading-snap` | 11-08 | 短跳前缘锁定改由 `leadingSnap` 控制 | 0 | **保留**（同上，是现行接线的直接依据） |
+| `2026-11-08-fixed-dt` | 11-08 | 固定步长 1/120s | 0 | **可归档**（结论已被 11-08-revert 推翻） |
+| `2026-11-08-focus-snap` | 11-08 | 焦点回来首次目标变化直接吸附（0.9.146） | 0 | **保留**（现行行为，现象 B 正指向它） |
+| `2026-11-08-focus-snap-consume` | 11-08 | 归位机会消费时机 / 活跃档唤醒 / 预览 resync（0.9.147） | 0 | **保留**（同上） |
+| `2026-11-08-revert-fixed-step` | 11-08 | 撤回固定步长，恢复 `min(rawDt, MAX_DT=50ms)` | 0 | **保留**（现行步长口径，D2c 改为 1/60 是在此基础上） |
+| `2026-11-09-breakband-maxdt` | 11-09 | D2b **已作废**（测试设计有误） | 0 | **可归档**（作废，`cross-shape-arch` §0 已说明为何作废） |
+| `2026-11-09-delete-lag` | 11-09 | D2a：`vp`/`px` 当帧更新，「平台旧像素」假设被推翻 | **3**（`PROJECT-DECISIONS.md` P14/P16 等） | **保留**（活跃文档直接引用） |
+| `2026-11-09-cross-shape-arch` | 11-09 | D2c：`0.10` 下 68/68 标准 A-like，给出三个方案 | **2**（`PROJECT-DECISIONS.md` P16） | **保留**（下一轮形状决策的直接依据） |
+| `2026-11-10-cleanup` | 11-10 | 本轮 | 1（`CLAUDE.md` §二 工作区行） | **保留**（本轮，且被 §二 引用） |
+
+**候选小结**：可归档 4 个（`cross-shape-experiment`、`doc-handoff`、`fixed-dt`、`breakband-maxdt`），
+其余 15 个建议保留。**本轮一个都没移动**，等用户逐条确认后另开一轮。
+
+### 4.12 worktree 清单（**8 个，一个都没删**）
+
+| 路径 | 分支 / HEAD | `main...<HEAD>` | 领先 main 的提交 | 建议 |
+|---|---|---|---|---|
+| `D:/deepseekwork/neovim-cursor-pr` | `main` @ `bcad090` | — | — | 主工作区 |
+| `D:/deepseekwork/_wt_base` | detached `e3f61e6` | `309 0` | 无 | **可删（0 独有提交）** |
+| `D:/deepseekwork/nc-upstream-pr` | `fix/wakeup-reset-lastnanos` @ `b92d6e7` | `372 2` | `fix(scheduling): reset lastNanos on wake-up to avoid a full-MAX_DT first frame`、`feat: 弹簧拖尾对齐 VS Code 原版 + 多光标拖尾（v0.5.0）` | **保留（有 2 个未并回提交）** |
+| `.claude/worktrees/a-like-parity-1eb6f8` | detached `ec83390` | `28 0` | 无 | **可删（0 独有提交）** |
+| `.claude/worktrees/a-like-visible-7dae07` | detached `ec83390` | `28 0` | 无 | **可删（0 独有提交）** |
+| `.claude/worktrees/cross-shape-diag` | `fix/cross-shape-diag` @ `bcad090` | `0 0` | 无 | **保留**（本轮 rebase 现场，便于复核；也是该分支唯一 checkout） |
+| `.claude/worktrees/delete-lag-diag` | `fix/delete-lag-diag` @ `cf29be5` | `9 0` | 无 | **可删（0 独有提交）** |
+| `.claude/worktrees/framepace-p0p1-e83172` | detached `3ea2e90` | `14 1` | `feat(settings): targetFps 新增 120 档（240Hz 2:1）` | **保留（P15 暂挂：120fps 线不装不测不删）** |
+
+> 与 PROMPT §5.5.4 的预扫数字不同（如 `_wt_base` 预扫记 301/0、实测 309/0），
+> 因为 main 在这期间前进了 8 个提交 —— 左边那个数是「main 有而 HEAD 没有的提交数」，会随 main 增长。
+> **右边那个数（独有提交）才是判据。**
+
+### 4.13 `fork/main` 的 2 个远程提交（只记录，未处理）
+
+```
+$ git rev-list --left-right --count fork/main...main
+2	29
+
+$ git log --oneline main..fork/main
+56d39a5 docs: 记录 README 上游关系返工
+84dffaf docs: README 补充与上游的关系
+```
+
+远程有 2 个本地没有的提交（都是 README 文档），本地有 29 个未 push。
+**处理方式需用户决定**：并回需要 merge 或 rebase，会改写本地 main 历史，超出「文档整理」授权，且本轮禁止 push。
+
+---
+
+## 5. 未验证 / 遗留
+
+1. **`fork/main` 的 2 个 README 提交未并回 —— 需要用户决定**（§4.13）。选项：① 保持现状，本地继续领先；
+   ② `git merge fork/main`（会产生一个 merge 提交，与 P19「并回不产生 merge」的偏好冲突）；
+   ③ `git rebase` 到远程（会改写 29 个本地提交的 hash）。
+   **本轮不动，等用户拍板。**
+2. **旧会话归档清单待用户逐条确认后才能移动**（§4.11）。可归档候选 4 个，其余 15 个建议保留。
+3. **worktree 删除清单待用户逐条确认**（§4.12）。可删 4 个（0 独有提交），保留 4 个（有未并回提交 / P15 暂挂 / rebase 现场）。
+4. **现象 A（断带 /「飞出去斜拉」）与现象 B（切窗口后 Enter 卡顿）本轮均未修。**
+   下一轮要带给用户的问题：**形状方案需要用户给参考形状** ——
+   D2c REPORT §4.5 的「方案二 / 方案三」都要参考形状才能定，方案一与「前置 D」只治罕见异常
+   （`0.10` 下 68/68 全是标准形状，不是异常触发的）。**这是产品决策，执行会话不替用户选。**
+5. **本轮没有做实机验收**（零行为改动，无需装 jar；已装 `0.9.153-xshape` 与合并后 main 源码一致）。
+6. **`docs/WORKFLOW.md:4` 与 `:15`、`README.md:277`、`README.zh-CN.md:239`、`docs/BUG-LOG.md:1605`
+   仍把 `docs/CURRENT-STATE-2026-11-04.md` 当现状入口** —— 它们在 PROMPT §4 的禁区
+   （`其余 docs/**` / `README*`）里，本轮无权改。**建议下一轮把它们一起改成指向 `CLAUDE.md` §二**，
+   否则「唯一状态源」在读者路径上仍有一条岔路。
+7. **教训（PROMPT §0.3 要求写进 §5）**：同一个 `VDocCheck` 契约在 2026-11-04（`9f6caed`）
+   与 2026-11-09（`11410ca`）破了两次，**两次都是重写状态块时顺手改了行格式**。
+   本轮的对策是「把契约写在被改的那三行上方」，但这是**注释，不是探针** ——
+   真正的防线仍是门禁。**任何提交改 `CLAUDE.md` §二 / `START-HERE.md` 页首 / `NEXT-STEPS.md` §一，
+   提交前必须跑一次全量门禁**，不能只跑 `git diff`。
+8. **`git tag` 仍停在 `v0.9.127`**（`0.9.128` 起未打，已装到 `0.9.153`）。补 tag 需要逐个确认
+   版本对应 commit，是独立工作，本轮未做。
+
+---
+
+## 6. 阻塞与偏离
+
+1. **`docs/sessions/2026-11-10-cleanup/PROMPT.md` 是未跟踪文件**。PROMPT §5.1 第 1 条要求「工作区干净，
+   不干净就停下报告」。判断：它是**本轮的输入文件**（决策会话产出、尚未提交），不是遗留脏改动，
+   也不在 D2c 任何路径上，不会与 rebase/ff 冲突。**没有 reset / checkout / clean**，本轮两个提交
+   把它连同 REPORT 一起入库。
+2. **`docs/NEXT-STEPS.md` 页首第 3 行也写着 `0.9.138-a1`**（PROMPT §5.3.3 只点了 §一 表格）。
+   它不属于 D-1/D-2 契约行，但同属「过期且没人守」，一并改为指向 §二。
+3. **`START-HERE.md` 门禁基线段（原 39-42 行）** 也有一份 2026-10-28 的旧结论。PROMPT §5.3.3 说
+   「其他重复声明的状态要改成一句指向」，本轮照做。
+4. **`docs/INDEX.md` 的「必读表」行数**（`START-HERE` 228→230、`NEXT-STEPS` 357→355、
+   `CURRENT-STATE` 146→154）是本轮实测后更新的；PROMPT 只要求改计数与会话索引，
+   但行数属于同表同一行，顺手改对不扩大范围。
+5. 其余无偏离。
+
+---
+
+## 7. 验收记录（AC-1 ~ AC-17，留空给用户填）
+
+| 编号 | 标准 | 结果 | 用户裁决 |
+|---|---|---|---|
+| AC-1 | `main` 含 D2c 全部 7 个提交（`0 0`） | ✅ §4.3 | |
+| AC-2 | 本轮没有产生 merge 提交 | ✅ §4.3 | |
+| AC-3 | D2c REPORT 在 main 上（PROMPT + REPORT 两行） | ✅ §4.3 | |
+| AC-4 | `VDocCheck` 四条全绿（含 D-1） | ✅ §4.4 | |
+| AC-5 | 三处版本号一致且等于 `v0.9.153` | ✅ §4.6 | |
+| AC-6 | 三处探针数一致且等于磁盘实测（123） | ✅ §4.5 / §4.6 | |
+| AC-7 | `CURRENT-STATE` 已加 `@stale`；`CLAUDE.md` 不再把它当现状入口 | ✅ §3 | |
+| AC-8 | `INDEX.md` 列出全部会话目录（含完整性标记），页首计数等于实测且写了量法 | ✅ §3 / §4.10 | |
+| AC-9 | 空目录已删，REPORT 贴了「它是空的」的原始输出 | ✅ §4.8 | |
+| AC-10 | 会话完整性清单齐全（每个目录一行） | ✅ §4.10 | |
+| AC-11 | 归档候选清单齐全（每行有引用数与建议），未移动任何文件 | ✅ §4.11 | |
+| AC-12 | worktree 清单齐全（8 行），一个都没删 | ✅ §4.12 | |
+| AC-13 | 三次门禁：`ALL PASS` + `GATE_EXIT=0` + `D0_EXIT=0` | ✅ §4.1 / §4.4 / §4.14（合并前那次按预期为红：D-1） | |
+| AC-14 | 未改 §4 禁区任何文件 | ✅ §4.9 + 下方清单 | |
+| AC-15 | 三份被守文档没有写死 commit hash | ✅ §4.4（D-3 绿） | |
+| AC-16 | REPORT §5 记录了 `fork/main` 的 2 个远程提交 | ✅ §4.13 / §5.1 | |
+| AC-17 | 零行为改动（`git diff bcad090..HEAD -- src tools` 为空） | ✅ §4.9 | |
+
+### AC-14 补充：本轮改动文件全清单
+
+```
+$ git diff 6fdd7a7..HEAD --name-only
+CLAUDE.md
+START-HERE.md
+docs/CURRENT-STATE-2026-11-04.md
+docs/INDEX.md
+docs/NEXT-STEPS.md
+docs/sessions/2026-11-09-cross-shape-arch/REPORT.md        ← D2c 带入
+docs/sessions/2026-11-10-cleanup/PROMPT.md                 ← 本轮输入入库
+docs/sessions/2026-11-10-cleanup/REPORT.md                 ← 本轮报告
+src/.../core/TrailCorner.java                              ← D2c 带入（[xshape] 诊断）
+src/.../ui/CaretAnimator.java                              ← D2c 带入
+src/.../ui/CursorDiag.java                                 ← D2c 带入
+tools/settings-probe/VCadence.java                         ← D2c 带入（E-8 反向）
+```
+
+`src/` 与 `tools/` 下的 4 个文件**全部来自 D2c 的 7 个提交**（§4.9 的 `bcad090..HEAD` 为空即证）。
+`core/NeovideConfig.java` 不在列表里（D0 零 diff）。
+
+### 4.14 收尾门禁（`build/cleanup-gate-after.log`）
+
+第三次全量门禁（在 `INDEX.md` 断链修复与 REPORT 落盘之后、提交之前跑）：
+
+```
+VDocCheck                0    4    0 === V-DOC 结果：PASS 4，FAIL 0 === | V-DOC RESULT: ALL PASS
+V-PROBES RESULT: ALL PASS
+GATE_EXIT=0
+D0_EXIT=0
+门禁日志里实际跑过的探针行数 = 122
+```
+
+`VDocCheck` 四条明细（同 §4.4）：
+
+```
+  PASS  D-0 三份状态文档必须都存在  [D:\deepseekwork\neovim-cursor-pr]
+  PASS  D-1 三处状态块的版本号必须一致  [CLAUDE.md=0.9.153 / START-HERE.md=0.9.153 / NEXT-STEPS.md=0.9.153]
+  PASS  D-2 三处声明的 V*.java 数量必须一致，且等于磁盘实测  [实测=123 / CLAUDE.md=123 / START-HERE.md=123 / NEXT-STEPS.md=123]
+  PASS  D-3 三份状态文档不得写死 7~40 位十六进制串（历史证据白名单除外）  [无]
+```
+
+三次门禁汇总：
+
+| 次序 | 日志 | 结果 |
+|---|---|---|
+| 合并前基线 | `build/cleanup-gate-before.log` | `FAILED（1 个探针未通过）` / `GATE_EXIT=1` / `D0_EXIT=0`（唯一红 = D-1） |
+| 文档改完 | `build/cleanup-gate-docs.log` | `ALL PASS` / `GATE_EXIT=0` / `D0_EXIT=0` |
+| 收尾 | `build/cleanup-gate-after.log` | `ALL PASS` / `GATE_EXIT=0` / `D0_EXIT=0` |
+
+### 4.15 附加修复：INDEX 断链
+
+删掉空目录后，`docs/INDEX.md` 里指向它的那一行成了断链。按 `INDEX.md` 自己的维护规则
+（「移动后跑一次断链检查」）改成纯文本记录、去掉链接。复验：
+
+```
+$ grep -oE '\(sessions/[^)]+\)' docs/INDEX.md | tr -d '()' | while read p; do [ -e "docs/$p" ] || echo "BROKEN: docs/$p"; done
+（无输出）
+```
+
+同时把该节计数从「20 个目录」改为实测「19 个目录」。
