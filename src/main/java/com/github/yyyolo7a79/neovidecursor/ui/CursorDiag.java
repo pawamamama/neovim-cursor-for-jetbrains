@@ -1166,9 +1166,18 @@ eovide-cursor-diag.log}
         Trace tr = traceOf(id);
         tr.ticks++;
         double rawDtMs = rawDtNs / 1e6;
+        // 【2026-11-10 · 诊断预算】慢帧判据只在「编辑器可见」时生效。
+        //
+        // 为什么：不可见编辑器按 hiddenTierDelayNs（120ms）投递，**每一帧的 rawDt
+        // 都超过 TRACE_SLOW_DT_MS（20ms）**，于是「慢帧才记」退化成「每帧都记」。
+        // 实测一份 3.1 分钟的日志：15,401 行 [tick] 里 12,427 行（80.7%）来自
+        // 8 个没在显示的编辑器；用户正在用的那个（8ms/帧）只写了 17.9%。
+        // 诊断预算被「没在看的编辑器」吃掉，真正要看的那台反而缺证据。
+        //
+        // 保留的三类写入不变：启动后 40 帧、编辑后 60 帧、每种 note 首次出现一次。
         boolean want = tr.ticks <= TRACE_FRAMES_AFTER_BOOT
                 || tr.afterEditLeft > 0
-                || rawDtMs > TRACE_SLOW_DT_MS
+                || (showing && rawDtMs > TRACE_SLOW_DT_MS)
                 || onceForNote(tr, note);
         if (tr.afterEditLeft > 0) {
             tr.afterEditLeft--;

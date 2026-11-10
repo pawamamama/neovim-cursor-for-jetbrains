@@ -134,6 +134,37 @@ public final class VTrailCap {
                 other.length == LIMIT + 2 && expected.equals(otherTail),
                 "行数=" + other.length + " 末行=" + otherTail);
 
+        // ==================== T-1~T-3：[tick] 不记「没在用的编辑器」 ====================
+        //
+        // 背景（2026-11-10 实测）：不可见编辑器按 120ms 投递，每帧 rawDt 都 > 20ms，
+        // 于是「慢帧才记」退化成「每帧都记」—— 15,401 行 [tick] 里 12,427 行
+        // （80.7%）来自没在显示的编辑器，正在用的那个反而只写 17.9%。
+        // 修法：慢帧判据只在 showing=true 时生效。
+        //
+        // 三个断言用同一组固定入参，只改 showing / rawDt：
+        //   T-1 不可见 + 慢帧（120ms）× 100 次 → 只应写 40 行启动帧 + 1 行首次 note
+        //   T-2 可见   + 慢帧（120ms）× 100 次 → 40 + 60 = 100 行（可见时照记慢帧）
+        //   T-3 可见   + 快帧（8ms）  × 100 次 → 只应写 40 行启动帧
+        Method tick = diag.getDeclaredMethod("tickTrace",
+                int.class, long.class, double.class, boolean.class,
+                boolean.class, int.class, int.class,
+                int.class, int.class, int.class, int.class,
+                int.class, long.class, long.class, long.class, long.class,
+                String.class);
+        tick.setAccessible(true);
+
+        int t1 = countTicks(sink, tick, 7001, 120_000_000L, false, "not-showing", 100);
+        check("T-1 不可见编辑器 + 慢帧 ×100 → 只写启动帧（不再逐帧刷）",
+                t1 == 41, "写了 " + t1 + " 行（期望 41 = 40 启动帧 + 1 首次 not-showing）");
+
+        int t2 = countTicks(sink, tick, 7002, 120_000_000L, true, "ok", 100);
+        check("T-2 可见编辑器 + 慢帧 ×100 → 仍然满写（不误伤正片）",
+                t2 == 100, "写了 " + t2 + " 行（期望 100）");
+
+        int t3 = countTicks(sink, tick, 7003, 8_000_000L, true, "ok", 100);
+        check("T-3 可见编辑器 + 快帧 ×100 → 只写启动帧",
+                t3 == 40, "写了 " + t3 + " 行（期望 40）");
+
         System.out.println();
         System.out.printf("=== V-TRAIL-CAP 结果：PASS %d，FAIL %d ===%n", pass, fail);
         if (fail > 0) {
@@ -147,6 +178,20 @@ public final class VTrailCap {
     private static void call(Method snap, int animatorId) throws Exception {
         snap.invoke(null, animatorId, 0, 1, "spring", 3,
                 100.0, 200.0, 1.0, 2.0, 5.0, 2.0, 10.0, true, 8.0);
+    }
+
+    /** 用固定入参调 N 次 tickTrace，返回其中写出的 [tick] 行数。 */
+    private static int countTicks(StringWriter sink, Method tick, int id, long rawDtNs,
+                                  boolean showing, String note, int times) throws Exception {
+        int before = lines(sink).length;
+        for (int i = 0; i < times; i++) {
+            tick.invoke(null, id, rawDtNs, 0.008, false,
+                    showing, 1, 1, 100, 100, 100, 100, 8, -1L, -1L, -1L, 50_000L, note);
+        }
+        int after = lines(sink).length;
+        int n = after - before;
+        // 只数本次新增的 [tick] 行（tickTrace 只写 [tick]）
+        return n;
     }
 
     /** PrintWriter.println 用的是平台行分隔符（Windows 为 \r\n）。 */

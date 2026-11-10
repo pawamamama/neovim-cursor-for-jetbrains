@@ -320,6 +320,49 @@ $ git log --oneline main..fork/main
 
 ---
 
+### 4.14 收尾门禁（`build/cleanup-gate-after.log`）
+
+第三次全量门禁（在 `INDEX.md` 断链修复与 REPORT 落盘之后、提交之前跑）：
+
+```
+VDocCheck                0    4    0 === V-DOC 结果：PASS 4，FAIL 0 === | V-DOC RESULT: ALL PASS
+V-PROBES RESULT: ALL PASS
+GATE_EXIT=0
+D0_EXIT=0
+门禁日志里实际跑过的探针行数 = 122
+```
+
+`VDocCheck` 四条明细（同 §4.4）：
+
+```
+  PASS  D-0 三份状态文档必须都存在  [D:\deepseekwork\neovim-cursor-pr]
+  PASS  D-1 三处状态块的版本号必须一致  [CLAUDE.md=0.9.153 / START-HERE.md=0.9.153 / NEXT-STEPS.md=0.9.153]
+  PASS  D-2 三处声明的 V*.java 数量必须一致，且等于磁盘实测  [实测=123 / CLAUDE.md=123 / START-HERE.md=123 / NEXT-STEPS.md=123]
+  PASS  D-3 三份状态文档不得写死 7~40 位十六进制串（历史证据白名单除外）  [无]
+```
+
+三次门禁汇总：
+
+| 次序 | 日志 | 结果 |
+|---|---|---|
+| 合并前基线 | `build/cleanup-gate-before.log` | `FAILED（1 个探针未通过）` / `GATE_EXIT=1` / `D0_EXIT=0`（唯一红 = D-1） |
+| 文档改完 | `build/cleanup-gate-docs.log` | `ALL PASS` / `GATE_EXIT=0` / `D0_EXIT=0` |
+| 收尾 | `build/cleanup-gate-after.log` | `ALL PASS` / `GATE_EXIT=0` / `D0_EXIT=0` |
+
+### 4.15 附加修复：INDEX 断链
+
+删掉空目录后，`docs/INDEX.md` 里指向它的那一行成了断链。按 `INDEX.md` 自己的维护规则
+（「移动后跑一次断链检查」）改成纯文本记录、去掉链接。复验：
+
+```
+$ grep -oE '\(sessions/[^)]+\)' docs/INDEX.md | tr -d '()' | while read p; do [ -e "docs/$p" ] || echo "BROKEN: docs/$p"; done
+（无输出）
+```
+
+同时把该节计数从「20 个目录」改为实测「19 个目录」。
+
+---
+
 ## 5. 未验证 / 遗留
 
 1. **`fork/main` 的 2 个 README 提交未并回 —— 需要用户决定**（§4.13）。选项：① 保持现状，本地继续领先；
@@ -1106,43 +1149,73 @@ boolean want = tr.ticks <= TRACE_FRAMES_AFTER_BOOT
 `main...fix/cross-shape-diag` 现在是 `3 0`（合并时是 `0 0`；右边 `0` 表示分支没有任何 main 缺的提交，
 左边 `3` 是本轮 3 个文档提交 —— 这是正常方向，D2c 仍全部在 main 上）。
 
-### 4.14 收尾门禁（`build/cleanup-gate-after.log`）
+---
 
-第三次全量门禁（在 `INDEX.md` 断链修复与 REPORT 落盘之后、提交之前跑）：
+## 11. 第五轮：`[tick]` 只记正在用的编辑器
+
+> 用户批准：「要修 [tick] 只记正在用的编辑器吗？ 好的」
+
+### 11.1 改了什么
+
+`CursorDiag.tickTrace()` 的「慢帧」判据加了一个前置条件：
+
+```java
+// 旧：不可见编辑器 120ms 一帧，每帧 rawDt 都 > 20ms → 每帧都写
+|| rawDtMs > TRACE_SLOW_DT_MS
+
+// 新：只有编辑器可见时，慢帧才值得记
+|| (showing && rawDtMs > TRACE_SLOW_DT_MS)
+```
+
+**保留不变的三类写入**：启动后 40 帧、编辑后 60 帧、每种 `note` 首次出现一次。
+所以「不可见编辑器从没显示过」仍会留一行 `note=not-showing`，不会彻底静音。
+
+`VTrailCap` 新增三条断言（同文件扩展，**不新增探针文件**，所以
+`123 个 V*.java / 122 注册`不变，D-2 无需改动）：
+
+| 断言 | 内容 |
+|---|---|
+| **T-1** | 不可见 + 慢帧（120ms）×100 → 只写 41 行（40 启动帧 + 1 首次 not-showing） |
+| **T-2** | 可见 + 慢帧（120ms）×100 → 仍写满 100 行（**不误伤正片**） |
+| **T-3** | 可见 + 快帧（8ms）×100 → 只写 40 行启动帧 |
+
+### 11.2 用真实日志估算效果
+
+用 §10 那份 3.14 分钟的日志回放：
 
 ```
+[tick] 总 15,401 行 / 3,573,372 B
+其中 not-showing 12,427 行 / 2,894,211 B
+修复后 not-showing 只剩 8 animator × 41 行 ≈ 328 行 ≈ 76,103 B
+预计节省 ≈ 2.69 MiB
+同一次会话：5.66 MiB → 2.97 MiB
+速率：1.80 → 0.95 MiB/分钟
+撞 16 MiB 时间：9.3 → 17.8 分钟
+```
+
+### 11.3 变异测试（三组全部按预期变红）
+
+| 变异 | 改法 | 结果 |
+|---|---|---|
+| **M1** | 去掉 `showing &&`（还原旧判据） | `FAIL T-1` → 写了 **100 行**（期望 41）✅ |
+| **M2** | `showing &&` → `false`（慢帧永不写） | `FAIL T-2` → 写了 **40 行**（期望 100）✅ |
+| **M3** | 阈值 `20ms` → `0`（快帧也当慢帧） | `FAIL T-3` → 写了 **100 行**（期望 40）✅ |
+
+### 11.4 门禁
+
+```
+VTrailCap                0    9    0 === V-TRAIL-CAP 结果：PASS 9，FAIL 0 === | V-TRAIL-CAP RESULT: ALL PASS
 VDocCheck                0    4    0 === V-DOC 结果：PASS 4，FAIL 0 === | V-DOC RESULT: ALL PASS
 V-PROBES RESULT: ALL PASS
 GATE_EXIT=0
 D0_EXIT=0
-门禁日志里实际跑过的探针行数 = 122
 ```
 
-`VDocCheck` 四条明细（同 §4.4）：
+### 11.5 未验证 / 遗留
 
-```
-  PASS  D-0 三份状态文档必须都存在  [D:\deepseekwork\neovim-cursor-pr]
-  PASS  D-1 三处状态块的版本号必须一致  [CLAUDE.md=0.9.153 / START-HERE.md=0.9.153 / NEXT-STEPS.md=0.9.153]
-  PASS  D-2 三处声明的 V*.java 数量必须一致，且等于磁盘实测  [实测=123 / CLAUDE.md=123 / START-HERE.md=123 / NEXT-STEPS.md=123]
-  PASS  D-3 三份状态文档不得写死 7~40 位十六进制串（历史证据白名单除外）  [无]
-```
-
-三次门禁汇总：
-
-| 次序 | 日志 | 结果 |
-|---|---|---|
-| 合并前基线 | `build/cleanup-gate-before.log` | `FAILED（1 个探针未通过）` / `GATE_EXIT=1` / `D0_EXIT=0`（唯一红 = D-1） |
-| 文档改完 | `build/cleanup-gate-docs.log` | `ALL PASS` / `GATE_EXIT=0` / `D0_EXIT=0` |
-| 收尾 | `build/cleanup-gate-after.log` | `ALL PASS` / `GATE_EXIT=0` / `D0_EXIT=0` |
-
-### 4.15 附加修复：INDEX 断链
-
-删掉空目录后，`docs/INDEX.md` 里指向它的那一行成了断链。按 `INDEX.md` 自己的维护规则
-（「移动后跑一次断链检查」）改成纯文本记录、去掉链接。复验：
-
-```
-$ grep -oE '\(sessions/[^)]+\)' docs/INDEX.md | tr -d '()' | while read p; do [ -e "docs/$p" ] || echo "BROKEN: docs/$p"; done
-（无输出）
-```
-
-同时把该节计数从「20 个目录」改为实测「19 个目录」。
+- **没有实机验证**：已装 jar 仍是 `0.9.154-dlag-sample`，**不含本轮的 `[tick]` 改动**。
+  要实机看效果，得再打一版并安装。
+- **`[xshape]` 仍无独立预算**：§10.2 记录它在主编辑器撞 5000 后仍写了 156 行。
+  长时间拖动仍可能把它撑大。
+- **主编辑器 5000 行上限仍在**：`[evt]` 撞上限后会停，Enter 后半段缺配对证据。
+- **形状本身未动**：仍是产品决策，需要用户给参考形状或选择改后缘时长。
