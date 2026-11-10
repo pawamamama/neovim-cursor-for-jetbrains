@@ -12,7 +12,7 @@
 |---|---|---|
 | **T1** | D2c 的 7 个提交收进 `main`，不产生 merge 提交 | ✅ 达成。分支 rebase 到 main 后 `--ff-only`，`main...fix/cross-shape-diag = 0 0`，`git log --merges` 无本轮提交 |
 | **T2** | 三处被守状态块写实测真值、互相一致，`VDocCheck` D-1 回绿；两处没人守的改为指向 §二 | ✅ 达成。D-1 从 `CLAUDE.md=null` 变 `0.9.153 / 0.9.153 / 0.9.153`；`VDocCheck` 4/4 PASS |
-| **T3** | `docs/INDEX.md` 补全会话索引、修正计数、写明量法 | ✅ 达成。20 个会话目录逐行登记（含完整性标记与结论），页首计数改为实测值并附量法命令 |
+| **T3** | `docs/INDEX.md` 补全会话索引、修正计数、写明量法 | ✅ 达成。19 个会话目录逐行登记（含完整性标记与结论；另 1 行留作已删空目录的墓碑），页首计数改为实测值并附量法命令 |
 | **T4** | 四份清单（空目录 / 会话完整性 / 归档候选 / worktree），除一个空目录外只列不删 | ✅ 达成。空目录已删（证据见 §4.8）；其余三份清单见 §4，**一个都没动** |
 
 **一句话**：main 现在同时含 D1 / D2a / D2c 全部证据与 REPORT，三份被守文档的版本号与探针数互相对齐且等于磁盘实测，`VDocCheck` 四条全绿；四份清单已出，等用户逐条裁决。
@@ -406,6 +406,43 @@ tools/settings-probe/VCadence.java                         ← D2c 带入（E-8 
 
 `src/` 与 `tools/` 下的 4 个文件**全部来自 D2c 的 7 个提交**（§4.9 的 `bcad090..HEAD` 为空即证）。
 `core/NeovideConfig.java` 不在列表里（D0 零 diff）。
+
+### 4.16 提交后复核（两个提交落地之后）
+
+```
+$ git log --oneline -3
+b1b438c docs: INDEX 补全会话索引 + 四份清理清单（只列不删）
+70bcc09 docs: 统一状态源到 CLAUDE.md §二 并修复 VDocCheck D-1 契约
+bcad090 docs: 记录用户补充观察——飞出去斜拉=标准形状，切窗口卡顿=recovery
+
+$ git diff bcad090..HEAD --stat -- src tools
+（空）                      ← AC-17 在提交后仍然成立
+
+$ git diff --exit-code -- .../core/NeovideConfig.java ; echo $?
+0                           ← D0 零 diff
+
+$ git log --merges --oneline -3
+4bbbcfc merge: runtimeSwitch 重构（字符串数组 -> 字段标志）   ← 本轮无新增 merge
+
+$ git status --porcelain
+（空）
+```
+
+提交后重新核对 `docs/INDEX.md` 页首计数（此时新文件已被 git 跟踪）：
+
+```
+total md tracked = 220     sessions md = 29     session dirs = 19
+root 6 + docs 顶层 23 + design 8 + sessions 29 + plans 18 + build 9 + tools/mask-analyzer 1 = 94
+94 + archive 126 = 220
+```
+
+与页首写下的 `220 / 126 / 94` 完全一致。
+
+**未 push**（本轮禁止）。`fork/main...main` 现在是 `2 31`（`2` = 远程 2 个 README 提交本地没有；
+`31` = 本地未 push，含 D2c 的 7 个 + 本轮 2 个 + 之前积压的 22 个）。
+
+`main...fix/cross-shape-diag` 现在是 `3 0`（合并时是 `0 0`；右边 `0` 表示分支没有任何 main 缺的提交，
+左边 `3` 是本轮 3 个文档提交 —— 这是正常方向，D2c 仍全部在 main 上）。
 
 ### 4.14 收尾门禁（`build/cleanup-gate-after.log`）
 
