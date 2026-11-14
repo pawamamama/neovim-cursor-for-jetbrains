@@ -1,6 +1,6 @@
 # 开发档案 —— 从这里开始
 
-> **版本：v0.9.153**（0.9.153-xshape · 最后更新：2026-11-10）
+> **版本：v0.9.160**（0.9.160 开发基线 · 最后更新：2026-11-14）
 >
 > **这一页是导航页，不是状态真值。** 版本 / 探针数 / 工作区 / main 状态一律看 `CLAUDE.md` §二
 > （唯一状态源）。本页只保留 `VDocCheck` D-1/D-2 要求的版本号与探针数两行，其余数字不在此维护（防漂移）。
@@ -18,9 +18,9 @@
 **技术栈**：Java 21。日常用 `javac` 直接编译 + 手写 `plugin.xml`（快）；
 Gradle 也完整入库（`build.gradle.kts` / `gradlew` / `gradle/wrapper/`），需要平台构件时用它。**两条路径并存。**
 
-**规模**（2026-11-07 实测，`wc -l` 口径）：
+**规模**（2026-11-14 实测，`wc -l` 口径）：
 ```
-生产代码   src/main/java/.../neovidecursor/   37 文件 / 22,137 行
+生产代码   src/main/java/.../neovidecursor/   38 文件 / 22,804 行
 探针       tools/settings-probe/*.java        139 文件 / 38,433 行（124 个 V*.java）
 基准程序   tools/bench/Bench*.java            16 个
 ```
@@ -80,7 +80,10 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\\settings-probe\\build-v-pro
 | 文档 | 什么时候读 |
 |---|---|
 | **本页** | 任何时候，先读 |
-| [docs/WORK-DISCIPLINE.md](docs/WORK-DISCIPLINE.md) | **动手前必读**，741 行 / 13 条编号纪律 + 13 个专题 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | **接手 / 改代码前**：真实调用链、模块边界、MAX_DT |
+| [docs/CHANGE-CONTRACT.md](docs/CHANGE-CONTRACT.md) | **每个非平凡任务开工前**：允许改什么、什么算停 |
+| [docs/WORK-DISCIPLINE.md](docs/WORK-DISCIPLINE.md) | **动手前必读**，747 行 / 13 条编号纪律 + 13 个专题 |
+| [docs/SCENARIOS.md](docs/SCENARIOS.md) | 想知道"真实用户动作怎么验收" |
 | [docs/PARAMETER-MAP.md](docs/PARAMETER-MAP.md) | 改任何参数归属前 |
 | [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md) | 想知道下一步做什么 |
 
@@ -89,7 +92,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\\settings-probe\\build-v-pro
 | 任务 | 读这个 |
 |---|---|
 | 改物理 / rank / 斜度 | [docs/design/RANK-COLLAPSE-FIX.md](docs/design/RANK-COLLAPSE-FIX.md) |
-| 对齐上游手感 | [docs/design/UPSTREAM-VSCODE-RESEARCH.md](docs/design/UPSTREAM-VSCODE-RESEARCH.md) |
+| 对齐真上游手感 | [docs/upstream/SOURCE.md](docs/upstream/SOURCE.md) / [BEHAVIOR.md](docs/upstream/BEHAVIOR.md) / [DEVIATIONS.md](docs/upstream/DEVIATIONS.md) |
+| 调查绘制 / 帧率瓶颈 | [docs/design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md](docs/design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md) |
 | 改颜色 / 渐变 / 彩虹 | [docs/COLOR-STATE-DECISIONS.md](docs/COLOR-STATE-DECISIONS.md) |
 | 优化性能 | [docs/PERFORMANCE-FPS.md](docs/PERFORMANCE-FPS.md) |
 | 发版 | [docs/RELEASE-SAFETY.md](docs/RELEASE-SAFETY.md) |

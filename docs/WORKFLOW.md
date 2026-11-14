@@ -1,7 +1,9 @@
 # 工作流（本项目版）
 
 > 这是「按什么顺序做」，不是「为什么」。判据与血泪教训在 `docs/WORK-DISCIPLINE.md`；
-> 命令细节在 `CLAUDE.md` §三；现状只看 `docs/CURRENT-STATE-2026-11-04.md`。
+> 命令细节在 `CLAUDE.md` §三；**现状只看 `CLAUDE.md` §二**，真实调用链看
+> `docs/ARCHITECTURE.md`，任务权限与停止条件看 `docs/CHANGE-CONTRACT.md`。
+> `docs/CURRENT-STATE-2026-11-04.md` 已 @stale，**不再作为开工入口**。
 >
 > 2026-11-04 建立。**改本文件时同步 `CLAUDE.md` 顶部的「五步工作流」一节**，
 > 否则两处说法会分家（这个项目已经因为「同一件事写在两处」翻过车）。
@@ -12,8 +14,9 @@
 
 1. `git status --porcelain` —— 工作区若有别人的改动，先问，别顺手提交。
 2. `git log -1 --oneline`，再跑 `git rev-list --left-right --count fork/main...HEAD` 看有没有没推的提交。
-3. 读 `docs/CURRENT-STATE-2026-11-04.md`（版本 / trailSize / A-E 状态 / 下一步）。
-4. 判断任务类型，按文末「按任务类型裁剪」决定走几步。
+3. 读 `CLAUDE.md` §二（版本 / 探针数 / 工作区 / D0）与 `docs/ARCHITECTURE.md`（真实调用链）。
+4. 判断任务类型：非平凡任务先按 `docs/CHANGE-CONTRACT.md` 写清 base / allowed_paths /
+   behavior_change / 必跑检查 / 停止条件；再按文末「按任务类型裁剪」决定走几步。
 
 ---
 

@@ -1,9 +1,14 @@
 # 下一步做什么
 
-> 状态：**已装 0.9.153-xshape**；`crossShapeExperiment` 仍是实验开关，默认关，不建议日常使用。
+> 状态：**已装 0.9.160，作为新 main 的开发基线**（用户 2026-11-14 验收："比之前好但整体不是最终目标"）。
+> `crossShapeExperiment` 仍是实验开关，默认关，不建议日常使用。
 > 版本 / 探针数 / 工作区等状态真值一律看 `CLAUDE.md` §二 · 当前分支是否同步用
 > `git rev-list --left-right --count fork/main...HEAD` 核实（**不写死 hash**）· tag 停在 v0.9.127（0.9.128 起未打）
-> 本文最后更新：2026-11-10
+> 本文最后更新：2026-11-14
+>
+> **下一阶段不是继续调动画参数，而是先做 IntelliJ / Swing 绘制瓶颈调查。**
+> 研究设计见 [design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md](design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md)；
+> 场景见 [SCENARIOS.md](SCENARIOS.md)；任务权限见 [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md)。
 
 > ⚠️ **本文的数字曾长期失真，请勿直接采信或转抄。**
 >
@@ -21,7 +26,7 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | **v0.9.153**（0.9.153-xshape 已装；D2c 已收进 main。PyCharm 2025.2 装的是上游 0.6.0，用于对比。读 jar 内 `META-INF/plugin.xml` 确认，不是文件名） |
+| 版本 | **v0.9.160**（0.9.160 是当前开发基线；main 已 ff-only 收编，安装 jar 与分支 dist jar 逐字节一致。PyCharm 2025.2 装的是上游 0.6.0，用于对比。读 jar 内 `META-INF/plugin.xml` 确认，不是文件名） |
 | 探针文件 | **124 个 `V*.java`**（全部 .java 139 个、38 个源码文件、123 个注册进门禁；2026-11-10 本 worktree 实测。新增 `VShapeGolden`（0.9.160 形状金表），契约变更非缺陷） |
 | 其余项 | 见 `CLAUDE.md` §二（版本 / 探针数 / 工作区 / D0 / 门禁结果） |
 
@@ -351,6 +356,6 @@ TR（前缘单角）   2.11     7.43    11.58
 
 | 项 | 现状 |
 |---|---|
-| `git tag` | 停在 `v0.9.83`；实际已装到 **0.9.120**，中间三十七个版本无 tag |
+| `git tag` | 停在 `v0.9.127`；实际已装 **0.9.160**，中间版本无 tag。**不要用 tag 判断已装版本**；补 tag 需逐个确认版本对应提交，是独立工作 |
 | 探针总数 | **123 个** `V*.java`（2026-11-09 新增 `VDeleteLag`；此前新增 `VInputCommit` / `VFadeTick` / `VFadePreview` / `VMultiCursorFix` / `VTypingSpan` / `VCadence` / `VScheduler` / `VShortSnap` / `VFocusSnap`），文档数字已由 `VDocCheck` 纳入门禁 |
 | `CLAUDE.md` 状态数字 | 已同步为 0.9.127 / 121 个探针；**提交号一律写「见 `git log -1`」**，不写死 hash |

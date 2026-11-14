@@ -130,10 +130,10 @@ do not hold back on token usage.
 分支         main（2026-10-27 起；此前长期在 fix/f7-override-read）
 ```
 
-## 规模（实测 · 2026-11-07，命令见本节末尾）
+## 规模（实测 · 2026-11-14，命令见本节末尾）
 
 ```
-生产代码   src/main/java/.../neovidecursor/    37 文件 / 22,137 行
+生产代码   src/main/java/.../neovidecursor/    38 文件 / 22,804 行
 探针       tools/settings-probe/*.java        139 文件 / 38,433 行（124 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
@@ -152,10 +152,10 @@ do not hold back on token usage.
 ## 包结构
 
 ```
-core/        5 文件  物理引擎 —— DampedSpring / TrailCorner / NeovideConfig / AfterimageTrail / NeovideColors
+core/        6 文件  物理引擎 —— DampedSpring / TrailCorner / NeovideConfig / AfterimageTrail / NeovideColors / GlowIntensity
 settings/    4 文件  State / 预设 / 字段表
-ui/         25 文件  绘制 + 帧调度 + Tools 菜单
-  ui/settings/       设置面板（NeovideCursorConfigurable 4,294 行，全项目最大）
+ui/         19 文件  绘制 + 帧调度 + Tools 菜单
+  ui/settings/       9 文件，设置面板（NeovideCursorConfigurable 4,613 行，全项目最大）
 ```
 
 ---
@@ -168,27 +168,31 @@ ui/         25 文件  绘制 + 帧调度 + Tools 菜单
    2026-11-04 与 2026-11-09 已两次因「重写状态块时顺手改了行格式」破契约，不要有第三次。
 
 ```
-版本         v0.9.153（0.9.153-xshape，已装；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
-             @verified 2026-11-10：D2c 已收进 main（rebase + 快进，无 merge 提交），main 源码 == 已装 jar 的源码。
-             D1/D2a/D2c 全部已并回 main；D2a 与 D2c 的 REPORT 均已入库。
-             [xshape] 跨行四角时长取证已入库（只加诊断，不改形状行为）；MAX_DT 已回 1/60。
+版本         v0.9.160（0.9.160 是当前开发基线；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
+             @verified 2026-11-14：main 已 ff-only 收编 claude/maxdt-upstream-1over30-8c768b（无 merge 提交），
+             安装 jar 与分支 dist/neovide-cursor-0.9.160.jar 逐字节一致（SHA256 相同）。
+             内容：MAX_DT 1/30（真上游值）、删焦点吸附（保留 FOCUS_ACTIVE_FRAMES）、新增 VShapeGolden 形状金表。
+             用户 2026-11-14 验收："比之前好但整体不是最终目标" —— 0.9.160 是开发基线，不是终点。
              PyCharm 2025.2 装的是**上游 0.6.0**，用于对比，不是本地版 —— 见 docs/UPSTREAM-COMPARE-2026-11-02.md。
              git tag 停在 v0.9.127（0.9.128 起未打 tag）—— **不要用 tag 判断已装版本**。
-HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过期一次；2026-11-04 是 Step B 撤回提交）
+HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过期一次）
 远程         fork/main 与本机 HEAD 是否同步，**用命令核实，不在此写快照数字**：
              git rev-list --left-right --count fork/main...HEAD  → 输出 0 0 表示已同步；
              左边的 0 = 远程没有本地缺的提交，右边 = 本地未 push 的提交数
              ⚠️ 推送必须走 SSH：https 经本机代理 127.0.0.1:7897 会 TLS 中途断开
              （`error:0A000126 SSL unexpected eof`），绕过代理直连 443 也会超时。
              fork 的 remote 已改成 git@github.com:...，`git push fork main` 即可。
-工作区       @verified 2026-11-10：主仓库在 main，D2c 已并回（rebase + 快进）；worktree 8 个，
-             清单与建议见 `docs/sessions/2026-11-10-cleanup/REPORT.md` §4 —— **不要 reset / checkout / clean**
-D0 门禁      @verified 2026-11-10：core/NeovideConfig.java 零 diff（D0_EXIT=0）
-探针         124 个 V*.java / 139 个 *.java / 38 个源码 / **123 个注册探针**（2026-11-10 本 worktree 实测 @verified；
+工作区       @verified 2026-11-14：主仓库在 main；worktree **7 个**（实测），清单与建议见
+             `docs/sessions/2026-11-14-engineering-baseline/WORKSPACE-INVENTORY.md` —— **不要 reset / checkout / clean**
+D0 门禁      @verified 2026-11-14：core/NeovideConfig.java 零 diff（D0_EXIT=0）
+探针         124 个 V*.java / 139 个 *.java / 38 个源码 / **123 个注册探针**（2026-11-14 main 实测 @verified；
              新增 `VShapeGolden`（0.9.160 形状金表），契约变更非缺陷）；
-             最近一次门禁：VDocCheck 本次为同步探针数而改，其余探针 0 失败；`VRegr2` R-5/R-6 为 informational；
-             **改动代码后必须重跑**，不要引用旧结果
-现状摘要     就是本块。`docs/CURRENT-STATE-2026-11-04.md` 已 @stale，只是 0.9.131~0.9.138 的历史快照
+             最近一次门禁（2026-11-14 文档轮）：VDocCheck 4/4 绿；**118/120 硬门禁通过**
+             （123 个注册探针，3 个 informational），`VSleep`/`VSleep2` 因本机计时器本次运行出现
+             15.6ms 档（间歇/分段）而失败（环境敏感，非本轮引入，详见本轮 REPORT）；
+             `VRegr2` R-5/R-6 为 informational；**改动代码后必须重跑**，不要引用旧结果
+现状摘要     就是本块。`docs/CURRENT-STATE-2026-11-04.md` 已 @stale，只是 0.9.131~0.9.138 的历史快照；
+             真实调用链见 `docs/ARCHITECTURE.md`，任务权限见 `docs/CHANGE-CONTRACT.md`
 ```
 
 ## 那 6 个探针：2026-10-28 已修绿（**改方向不删断言**）
@@ -272,9 +276,10 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version <本次
 - 先看清单不动手：`-DryRun`
 - 备份落在 `D:\deepseekwork\_config-backup\`（`personal-state-<时间戳>.json` + 原始 XML 副本）
 - **加了新的 State 字段 / 改了字段语义后，必须回来复核这个脚本**（见其文件头「维护须知」）；
-  脚本会用「结构指纹」（`SettingsField.java` 的 `out.add(<工厂>(` 条数，当前 28 —— 不是裸的
-  `out.add(`，那样会把 `buildPresetFields()` 里的 `out.add(f)` 多算一条）在每次安装时对比上次，
+  脚本会用「结构指纹」（`SettingsField.java` 的 `out.add(<工厂>(` 条数，2026-11-14 实测当前 **29** ——
+  不是裸的 `out.add(`，那样会把 `buildPresetFields()` 里的 `out.add(f)` 多算一条）在每次安装时对比上次，
   对不上就打 ⚠ 警告。**这个数必须等于 §7.0 里说的字段数**，不等就是脚本正则漏计了工厂。
+  （`install.ps1` 的静态说明仍写 28；下次安装若告警，先按本节的数法实测，再判断是脚本漏计还是字段真变了。）
 
 ---
 
@@ -560,7 +565,7 @@ TR（前缘单角）   2.11     7.43    11.58
 
 | # | 位置 | 改什么 | 漏了的症状 |
 |---|---|---|---|
-| 1 | `SettingsField.java` `build()`（现 28 项 → 29） | `out.add(...)` | `apply()` 不拷贝 → 一应用就回滚 |
+| 1 | `SettingsField.java` `build()`（现 29 项 → 30） | `out.add(...)` | `apply()` 不拷贝 → 一应用就回滚 |
 | 2 | `NeovideCursorSettings.java` State 字段区 | 字段 + 默认值 | 编译不过（最好发现） |
 | 3 | 同文件 `copyFrom()`（1031 起） | 一行赋值 | 面板回显不出 |
 | 4 | 同文件 `loadState()`（108 起） | 一行 + 必要 clamp/迁移 | 重启即失效 |
@@ -570,14 +575,17 @@ TR（前缘单角）   2.11     7.43    11.58
 | 8 | `CursorPresets.java` `AnimPreset` | 字段+ctor+赋值+访问器 | 仅预设域需要 |
 | 9 | 同文件 `ANIM_PRESETS` 三档 | 各补 1 个值 | 内置预设与自定义快照语义分裂 |
 | 10 | `applyAnimPresetFields()` | 一行赋值 | 切预设不生效 |
-| 11 | `CursorPresetApplier.matchAnimPreset()`（现 9 个条件） | 加 1 个比较 | 下拉/菜单显示「已选中」但观感不是它 |
+| 11 | `CursorPresetApplier.matchAnimPreset()`（现 13 个条件） | 加 1 个比较 | 下拉/菜单显示「已选中」但观感不是它 |
 
-> **「现 28 项」这个数怎么来的（2026-10-30 补，2026-10-31 更新，防止再被误判成过期）**
+> **「当前 29 项」这个数怎么来的（2026-10-30 补，2026-10-31 / 2026-11-14 更新，防止再被误判成过期）**
 >
-> 数法唯一：`SettingsField.java` 的 `build()` 里，`out.add(<工厂>(` 的条数。
-> 第 608 行 `buildPresetFields()` 里的 `out.add(f)` **不算** —— 那是循环搬自定义预设，不是字段声明。
-> 当前 28 = `bools 8 + boolsGlobal 1 + enums 1 + floats 9 + floatsGlobal 1 + hexColors 2 + ints 5 + presetPointer 1`
-> （2026-10-31 新增 `leadingSnap`，落在 `bools` 那一组）。
+> 数法唯一：`SettingsField.java` 的 `build()` 里，`out.add(<工厂>(` 的字段声明条数。
+> `buildPresetFields()` 里的 `out.add(f)` **不算** —— 那是循环搬自定义预设，不是字段声明；
+> 工厂 javadoc 里的示例行也不算。
+> 当前 **29** = `bools 9 + boolsGlobal 1 + enums 1 + floats 9 + floatsGlobal 1 + hexColors 2 + ints 5 + presetPointer 1`
+> （2026-10-31 新增 `leadingSnap`，2026-11-05 新增 `crossShapeExperiment`，都落在 `bools` 那一组）。
+> `runtimeSwitch=true` 的字段 11 个；`PRESET_FIELDS` 仍为 **13**（与 `applyAnimPresetFields`
+> 写入集合、`matchAnimPreset` 比较集合一致）。
 >
 > **同一口径下，`build/install.ps1` 打印的「结构指纹」也必须等于这个数。**
 > 两个数对不上，就是安装脚本的正则漏计了某种工厂，**不是字段数变了** ——
@@ -658,8 +666,8 @@ TR（前缘单角）   2.11     7.43    11.58
 `docs/archive/decisions/LEADING-SNAP-DECISION-2026-11-01.md`。
 
 **回退保留的壳子（能勾、能记住，但不影响行为）**：
-1. State 字段 `leadingSnap = false` / `SettingsField.build()`（第 28 项，
-   runtimeSwitch=true）/ `copyFrom()` / `loadState()` —— 持久化链路完整。
+1. State 字段 `leadingSnap = false` / `SettingsField.build()`（`bools` 组，runtimeSwitch=true）/
+   `copyFrom()` / `loadState()` —— 持久化链路完整。
 2. 面板复选框（位置不动），文案「待实现：此功能尚未实现，勾选不会改变观感」。
 3. `PRESET_FIELDS` / `AnimPreset` / `matchAnimPreset` 均不含它（设备级不变）。
 4. 行为层（TrailCorner / SpringTrail / CaretTrailPanel / CaretAnimator /
@@ -781,12 +789,15 @@ RGB 换成色相循环  -> 140 行死代码 + 功能与名字对不上
 | 文档 | 内容 | 行数 |
 |---|---|---|
 | **本文件** | 接手入口（顶部是执行摘要） | — |
+| `docs/ARCHITECTURE.md` | **当前真实调用链 / 模块边界 / MAX_DT 职责** | 330 |
+| `docs/CHANGE-CONTRACT.md` | **每轮任务的权限、必跑检查与停止条件** | 176 |
 | `docs/WORKFLOW.md` | **五步工作流**（每次按顺序做什么） | 129 |
 | `docs/SESSION-PROTOCOL.md` | **决策 / 执行会话**的交接协议与模板 | 170 |
 | `docs/WORK-DISCIPLINE.md` | **14 条纪律**，动手前必读 | 747 |
 | `docs/PARAMETER-MAP.md` | 每个参数是否跟随预设 | 205 |
-| `docs/NEXT-STEPS.md` | 待办与已放弃方向 | 357 |
-| `START-HERE.md` | 项目状态入口 | 228 |
+| `docs/SCENARIOS.md` | S01–S08 真实场景目录（手工，未自动化） | 164 |
+| `docs/NEXT-STEPS.md` | 待办与已放弃方向 | 360 |
+| `START-HERE.md` | 项目状态入口 | 234 |
 
 ## 按任务查
 
@@ -797,9 +808,9 @@ RGB 换成色相循环  -> 140 行死代码 + 功能与名字对不上
 | 设置系统重构的实测结论（8→6 而非 8→2） | `plans/settings-refactor.md`（830 行，含 `VUi.SPEC` 不许派生自生产等结论） |
 | 清理清单与回收量 | `plans/cleanup-inventory.md` |
 | 改物理 / rank / 斜度 | `docs/design/RANK-COLLAPSE-FIX.md` |
-| 对齐上游手感 | `docs/design/UPSTREAM-VSCODE-RESEARCH.md` |
+| **对齐真上游手感** | **`docs/upstream/SOURCE.md` / `BEHAVIOR.md` / `DEVIATIONS.md`**（先读这里，再读 `design/UPSTREAM-VSCODE-RESEARCH.md`） |
 | 改颜色 / 渐变 / 彩虹 | `docs/COLOR-STATE-DECISIONS.md` |
-| 优化性能 | `docs/PERFORMANCE-FPS.md` |
+| 优化性能 / 调查绘制瓶颈 | `docs/design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md`（下一轮研究设计） |
 | 发版 | `docs/RELEASE-SAFETY.md` |
 | 代码审计记录 | `docs/archive/reports/CODE-AUDIT-0.9.87.md`（722 行） |
 | 全部文档索引 | `docs/INDEX.md` |
