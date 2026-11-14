@@ -60,10 +60,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <h3>性能设计（四项，缺一不可）</h3>
  *
  * <p><b>1. 高精度调度</b>：不用 {@code javax.swing.Timer}。
- * 在 Windows 上实测，Timer 设 8ms 的实际触发间隔是 15.61ms（仅 64fps）——
- * 根源在于它内部走 {@code Object.wait}，拿不到系统的高精度时钟；
- * 而 {@code Thread.sleep} 实测精度可达 1.56ms（JDK 在 Windows 上使用了高精度定时器）。
- * 因此改为「后台线程 sleep 调度 + {@code invokeLater} 切回 EDT 绘制」。
+ * 项目内对计时器精度的历史记录<b>互相矛盾</b>，本轮未复核，也不构成跨环境保证：
+ * <ul>
+ *   <li>{@code docs/archive/reports/VERSION-0.9.126.md} 记录 Timer(8ms) 被钉在
+ *       15.61ms（约 64fps），并把它归因到 {@code Object.wait}；</li>
+ *   <li>但 {@code docs/archive/design/MEASURED-FACTS.md} §1 记录 sleep(1ms) 平均
+ *       超时 1.71ms、sleep(8ms) 平均超时 0.47ms，{@code docs/COMPATIBILITY.md}
+ *       也记录 sleep 约 1.56ms 精度；{@code docs/archive/ARCHIVE-AUDIT-C.md}
+ *       更把「Thread.sleep 精度 15.6ms」判为错误归因（那是 Timer 的量）；
+ *       {@code VSleep2} 探针说明里也写「两者都没有 15.6ms 台阶」。</li>
+ * </ul>
+ * 当前设计选择仍是「后台线程 sleep 调度 + {@code invokeLater} 切回 EDT 绘制」；
+ * 真实的调度 / 绘制频率待 UI 调查（见
+ * {@code docs/design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md}）。
  *
  * <p><b>2. 局部重绘</b>：只重绘拖尾占据的包围盒（并合并上一帧区域以擦除残影），
  * 而不是重绘覆盖整个编辑器的面板。
@@ -105,16 +114,18 @@ public class CaretAnimator implements Disposable, CaretListener {
      *
      * <p><b>【2026-10-23 实测纠正：改回 8ms，5ms 是错的】</b>
      *
-     * <p>上一版把它改成 5ms，理由是"帧数翻倍更平滑"。但那是<b>纸上推演</b>，漏了两件事实：
+     * <p>上一版把它改成 5ms，理由是"帧数翻倍更平滑"。但那是<b>纸上推演</b>，漏了两件当时的事实：
      * <ol>
-     *   <li>{@link RenderScheduler} 用的是 {@code Thread.sleep(ms)}，<b>Windows 上 sleep
-     *       的分辨率就是 15.6ms</b>（本文件 50 行与 README 都记着这件事）。
-     *       设 5ms 和设 8ms，<b>实际都睡到 15.6ms</b> —— 帧数一个没多。</li>
+     *   <li>{@link RenderScheduler} 用的是 {@code Thread.sleep(ms)}。当时决策依据的
+     *       「sleep 只有 15.6ms 粒度」与项目内其它实测记录<b>互相矛盾</b>
+     *       （见类注释第 1 点；{@code MEASURED-FACTS.md} 与 {@code VSleep2} 的记录
+     *       都不支持 15.6ms 台阶）。本轮未复核该前提，也不把它当作跨环境常量。</li>
      *   <li>设成 5ms 反而有害：调度线程每 5ms 醒一次却干不了活（还没到真实节拍），
      *       空转次数翻倍，还会让 {@code smoothedIntervalMs} 的自适应测量变得更不准。</li>
      * </ol>
      *
-     * <p>用户实测反馈"帧率下降了"正是这个：名义 200fps，实际仍是 ~64fps，但多了无效唤醒。
+     * <p>用户当时实测反馈"帧率下降了"是这次回退的直接原因（当时名义 200fps、
+     * 观测约 64fps，但多了无效唤醒）；该观测属历史记录，本轮未复测。
      *
      * <p>结论：<b>回到 8ms</b>。真正的平滑要靠"前缘时长 ÷ 实际帧间隔"这个比值，
      * 而不是把目标帧间隔设成一个 sleep 精度达不到的数字。
@@ -200,8 +211,10 @@ public class CaretAnimator implements Disposable, CaretListener {
      * {@link #tick()} 与探针走同一行代码。
      *
      * <p><b>注意</b>：{@code tick()} 在 {@code rawDt > RECOVERY_GAP_SECONDS} 时会
-     * <b>覆盖</b>本函数的返回值（短停顿仍按 {@code ACTIVE_DELAY_MS = 8ms} 分步、
-     * 长停顿一次性归位）。那是恢复检测分支，不属于常规动画帧，语义未变 ——
+     * <b>覆盖</b>本函数的返回值：短停顿把本帧 {@code dt} 直接选为
+     * {@code ACTIVE_DELAY_MS / 1000}（8ms），长停顿选为 {@code rawDt} 并触发弹簧
+     * 短路一次性归位。两者都是一次赋值，<b>不在该分支内循环分步</b>。
+     * 那是恢复检测分支，不属于常规动画帧，语义未变 ——
      * 见 {@link #RECOVERY_GAP_SECONDS}。
      *
      * @param rawDtSeconds 本帧真实间隔（秒）
@@ -223,27 +236,30 @@ public class CaretAnimator implements Disposable, CaretListener {
      * 这些情况下 AWT 会延迟派发 {@code invokeLater} 任务，{@code tick()} 整段不执行，
      * 于是下一帧的 rawDt 等于离开的整个时长：≤100ms 的停顿仍按常规帧
      * （{@code min(rawDt, MAX_DT)}，上限 33.3ms）推进一部分；>100ms 的停顿走
-     * {@link #tick()} 的 recovery 分支（≤0.5s 按 8ms 分步、>0.5s 一次性归位）。
+     * {@link #tick()} 的 recovery 分支（≤0.5s 时本帧 dt 取 8ms 单次推进；
+     * >0.5s 时 dt 取 rawDt，一次性归位）。
      *
-     * <p>阈值取 100ms：正常帧约 8ms，偶发卡顿 20~50ms，都远小于它；
-     * 而真正的"离开"通常是几百毫秒到几分钟。取这个量级可以确保
-     * <b>日常打字与连续操作绝不会误触发</b>。
+     * <p>阈值取 100ms 的依据：正常帧约 8ms，偶发卡顿 20~50ms，都远小于它；
+     * 而真正的"离开"通常是几百毫秒到几分钟。是否误触发应以实机日志里的
+     * rawDt 分布为准（本轮未测，不写成「绝不会误触发」的绝对保证）。
      */
     private static final double RECOVERY_GAP_SECONDS = 0.1;
 
     /**
-     * 「分步推进」适用的最大停顿时长（秒）。超过它就一次性归位。
+     * 短停顿走「单帧 8ms 推进」的最大停顿时长（秒）。超过它就一次性归位。
      *
      * <p>见 {@link #tick()} 里 recovery 分支的说明：
      * <ul>
-     *   <li>≤ 本值：切成 ~8ms 小步推进，观感与常驻刷新一致
-     *       —— 这是「不开常驻刷新也别卡」要解决的区间</li>
-     *   <li>&gt; 本值：直接归位，不补放拖尾
+     *   <li>≤ 本值：本帧 dt 取 8ms（一次赋值，不在分支内循环）；后续帧按
+     *       正常活跃档帧间隔推进（默认 targetFps=125 为 8ms，144 为 6.94ms），
+     *       直到动画自然收拢 —— 观感与常驻刷新一致，
+     *       这是「不开常驻刷新也别卡」要解决的区间</li>
+     *   <li>&gt; 本值：dt 取 rawDt，弹簧首句直接短路归位，不补放拖尾
      *       —— 离开几秒后回来，用户期待「光标已在新位置」，
-     *          而不是补放一段几秒的动画；分步只会白白占用 EDT</li>
+     *          而不是补放一段几秒的动画</li>
      * </ul>
      *
-     * <p>取 0.5s：步数上限约 62 步（0.5 / 0.008），单帧循环开销可忽略。
+     * <p>取 0.5s 属历史调参值；常量名沿用旧实现，<b>当前实现没有 62 步循环</b>。
      */
     private static final double RECOVERY_STEP_CAP_SECONDS = 0.5;
 
@@ -651,7 +667,7 @@ public class CaretAnimator implements Disposable, CaretListener {
         }
     }
 
-    /** 焦点归位状态机（只在 EDT 上访问；见 {@link FocusSnapState}）。 */
+    /** 焦点后的强制活跃调度状态；吸附已删（只在 EDT 上访问；见 {@link FocusSnapState}）。 */
     private final FocusSnapState focusSnap = new FocusSnapState();
 
     /**

@@ -58,6 +58,7 @@
 
 | 日期 | 目录 | 完整 | 一句话结论 |
 |---|---|---|---|
+| 2026-11-14 | [2026-11-14-comment-audit](sessions/2026-11-14-comment-audit/) | `P+R` | 修正 C-01…C-09 注释真实性（零行为变更）；6 文件剥注释后 `ALL_CODE_EQUIVALENT`，D0=0，门禁仅既有 `VSleep`/`VSleep2` 红 |
 | 2026-11-14 | [2026-11-14-engineering-baseline](sessions/2026-11-14-engineering-baseline/) | `P+R` | 0.9.160 ff-only 收编 main；冻结 jar/XML 基线；建立架构、变更契约、场景、上游规格与 UI 调查设计；工作区只列清单 |
 | 2026-11-10 | [2026-11-10-shape-golden](sessions/2026-11-10-shape-golden/) | `P+R` | 形状金表轮次；最终以 MAX_DT 1/30 + 删焦点吸附 + `VShapeGolden` 交付 0.9.160；旧 PROMPT 已标作废 |
 | 2026-11-10 | [2026-11-10-rank-tiebreak](sessions/2026-11-10-rank-tiebreak/) | `仅 P` | tiebreak 根因被自家日志证伪、用户实机否定；**已作废**；只保留证据与交接 |

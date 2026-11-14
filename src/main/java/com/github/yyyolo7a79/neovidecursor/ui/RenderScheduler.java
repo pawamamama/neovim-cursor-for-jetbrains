@@ -25,8 +25,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *       任何"某个 animator 未完成就让所有 animator 一起等"的逻辑都不允许。</li>
  * </ul>
  *
- * <p>仍用 {@code Thread.sleep} 而非 {@code javax.swing.Timer}：后者在 Windows 上精度只有
- * 15.6ms（约 64fps），见 README 踩坑记录。
+ * <p>仍用 {@code Thread.sleep} 而非 {@code javax.swing.Timer}：这是当前的设计选择。
+ * 项目内对计时器精度的历史记录互相矛盾（见 {@code CaretAnimator} 类注释第 1 点），
+ * 本轮未复核，不构成跨环境保证；真实调度/绘制频率待 UI 调查。
  */
 final class RenderScheduler {
 

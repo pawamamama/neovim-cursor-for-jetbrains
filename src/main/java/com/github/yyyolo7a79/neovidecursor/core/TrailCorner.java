@@ -12,19 +12,26 @@ import com.github.yyyolo7a79.neovidecursor.ui.CursorDiag;
  *
  * <p>移植自 VS Code 版 {@code neovide-cursor.js} 的 {@code Corner} 类。
  *
- * <p><b>与上游的差异</b>：上游用「对齐度 &gt; 0.5 的 0ms 硬吸附」（{@code useHardSnap}）。
- * 本实现<b>默认没有</b>硬吸附 —— 不是照搬上游的 0ms 阈值方案（那个方案在 4 角点模型下
- * 会同时命中同侧两角、把斜度抹平，见 {@code docs/design/UPSTREAM-VSCODE-RESEARCH.md} §3.1）。
- * 「前缘贴合（半边拖尾）」曾试过三版模型（前缘 0ms 吸附 / 四角同长 + 固定尾巴 /
- * 前缘 0ms + 短后缘），2026-11-01 按用户实机反馈全部回退，实现已删除，
- * 只保留设置页开关（不影响任何行为）。
+ * <p><b>与真上游 1.0.1 的差异（@verified 2026-11-14）</b>：真上游 {@code useHardSnap}
+ * 默认开，对齐度 &gt; 0.5 的前缘角固定 {@code snapAnimationLength = 0.02}（<b>20ms</b>，
+ * 不是 0ms），其余角乘固定四档系数 {@code {1.0, 0.72, 0.42, 0.22}[rank]}。
+ * 本实现默认没有硬吸附 —— 0.9.83 试过「对齐度 &gt; 0.5 的 0ms」阈值方案，
+ * 该方案在 4 角点模型下会同时命中同侧两角、把斜度抹平，已否决
+ * （见 {@code docs/design/UPSTREAM-VSCODE-RESEARCH.md} §3.1）。
+ *
+ * <p><b>「前缘贴合（半边拖尾）」现状（@verified 2026-11-14）</b>：三版旧模型
+ * （前缘 0ms 吸附 / 四角同长 + 固定尾巴 / 前缘 0ms + 短后缘）已于 2026-11-01
+ * 按用户实机反馈全部回退；2026-11-08 重新接线为设备级开关 {@code leadingSnap}
+ * （默认关），行为见 {@link #jump}：「短跳」开启时前缘两角固定 20ms；
+ * 「非短跳且 A-like 实验关」开启时对齐度 &gt; 0.5 的前缘角固定 0ms。
+ * 开关关闭时两条路径都走原公式，四角时长逐位不变。
  *
  * <p><b>2026-11-06 A-like 实验</b>：设备级开关 {@code crossShapeExperiment} 打开时，
  * <b>仅跨行 / 鼠标拖动 / 键盘大跨度分支</b>（即 {@link #jump} 里的非短跳分支）
  * 改用 VS Code 版 1.0.1 的形状：对齐度 &gt; 0.5 的前缘角固定 <b>20ms 正时长</b>，
  * 其余角取 {@code animationLength × {1.0, 0.72, 0.42, 0.22}[rank]}。
- * 20ms 不是 0ms —— 前缘仍走弹簧过渡，不会瞬移；单行短跳分支不读该开关、
- * 不读对齐度、不读这里的任何常量。
+ * 20ms 不是 0ms —— 前缘仍走弹簧过渡，不会瞬移；单行短跳分支不读
+ * {@code crossShapeExperiment}、不读对齐度（但仍读 {@code leadingSnap}）。
  */
 public class TrailCorner {
 
@@ -61,15 +68,19 @@ public class TrailCorner {
     private final NeovideConfig config;
 
     /**
-     * 本次移动跨越的<b>字符个数</b>（由 {@code CaretAnimator} 每帧用
-     * {@code |CaretModel.getOffset() 差值|} 给出）。
+     * 本次移动的语义字符量（由 {@code SpringTrail.applyCharsMoved} 写入）。
      *
-     * <p>负数表示「调用方尚未提供」，此时 {@link #jump} 退回旧的归一化判定。
+     * <p><b>当前主路径（@verified 2026-11-14）</b>：{@code SpringTrail.semanticCharsMoved()}
+     * 只给两个值 —— 同一屏幕视觉行 → {@code 0}，视觉行变化 → {@code Integer.MAX_VALUE}
+     * （A1，2026-11-06）。它<b>不是</b>实时 {@code getOffset()} 差值。
      *
-     * <p><b>为什么用字符偏移而不是像素</b>：偏移量是编辑器的原生坐标，
+     * <p>负数表示「调用方尚未提供」，此时 {@link #jump} 退回像素归一化兜底判定。
+     *
+     * <p><b>为什么历史上用字符偏移而不是像素</b>：偏移量是编辑器的原生坐标，
      * 直接给出「移动了几个字符」，与字体、字号、全角半角、连字全部无关 ——
      * 中/英/日/韩/阿拉伯/emoji 一视同仁。早期的像素反推方案在中文上反复失准，
-     * 详见 {@link #jump} 的说明。
+     * 详见 {@link #jump} 的说明。A1 之后主路径改用视觉行语义；
+     * 实时 {@code getOffset()} 字符差在本类已无调用点。
      */
     private int charsMoved = -1;
 
@@ -144,7 +155,7 @@ public class TrailCorner {
      */
     private static final double A_LIKE_VELOCITY_RESET_THRESHOLD = 0.075;
 
-    /** 零尺寸告警只报一次：四角每帧都会 jump，逐次记会把日志刷爆。 */
+    /** 零尺寸告警只报一次：每次 jump 固定四角各调用一次；连打时可能频繁触发，逐次记会把日志刷爆。 */
     private static final java.util.concurrent.atomic.AtomicBoolean ZERO_SIZE_WARNED =
             new java.util.concurrent.atomic.AtomicBoolean();
 
@@ -272,16 +283,42 @@ public class TrailCorner {
     /**
      * 光标跳动时调用：根据位移大小与运动方向，为该角点选择合适的弹簧时长。
      *
-     * <p>分配规则：
-     * <ul>
-     *   <li>位移小 → 用 shortAnimationLength，动作干脆</li>
-     *   <li>其余按 rank 名次取对应滞后系数，越靠后越慢</li>
-     * </ul>
+     * <p><b>当前的三条策略（@verified 2026-11-14）</b>：
+     * <ol>
+     *   <li><b>短跳</b>（判据见下方的「短跳判定」）：默认
+     *       {@code shortAnimationLength × trailFactors[rank]}；{@code leadingSnap}
+     *       开启且本角为 rank 最高的两个角（前缘）时，固定
+     *       {@link #A_LIKE_LEADING_ANIMATION_LENGTH}（20ms 正时长）。</li>
+     *   <li><b>非短跳且 {@code crossShapeExperiment == true}</b>（A-like）：
+     *       对齐度（{@link #crossShapeLeadingAlignment}，方向基准 = 新目标 − 上一目标）
+     *       &gt; 0.5 的前缘角固定 20ms，其余角
+     *       {@code animationLength × {1.0, 0.72, 0.42, 0.22}[rank]}。</li>
+     *   <li><b>非短跳且实验关</b>：{@code leading = animationLength × (1 - trailSize)}，
+     *       {@code trailing = animationLength}；
+     *       rank ≥ 2 → leading，rank = 1 → (leading + trailing) / 2，
+     *       rank = 0 → trailing；{@code leadingSnap} 开启且对齐度
+     *       （{@link #calculateDirectionAlignment}，方向基准 = 新目标 − 当前位置）
+     *       &gt; 0.5 时前缘角为 0ms。</li>
+     * </ol>
      *
-     * <p>短跳分支不做任何「前缘吸附」——时长只按 rank 取短跳系数。
-     * 「前缘贴合（半边拖尾）」曾通过 {@code SpringTrail.assignRanks()} 在 jump
-     * 之后改写时长实现（2026-11-01 已回退删除），放在 jump 内部会被本方法结尾的
-     * {@code setAnimationLength(animationLength)} 覆盖掉。
+     * <p><b>历史来源（不是真上游 1.0.1 的公式）</b>：上面第 3 条的跨行三档
+     * 是本项目保留的另一套策略（版本 B 的三档公式）。真上游 1.0.1 的
+     * {@code Corner.jump()}（该文件 {@code :225-267}，当前版本刻度）只有一套公式：
+     * 短跳与跨行只切换 {@code baseTime}（{@code 0.11} / {@code 0.1}），之后都乘
+     * 同一组固定系数 {@code {1.0, .72, .42, .22}[rank]}；{@code useHardSnap}
+     * 默认开，对齐度 &gt; 0.5 时取 {@code snapAnimationLength = 0.02}。
+     * 真上游没有「跨行三档」，也没有 {@code trailSize} 概念。
+     * 逐条对照见 {@code docs/upstream/BEHAVIOR.md} §2 与
+     * {@code docs/upstream/DEVIATIONS.md}（D-01 / D-03 / D-09）。
+     *
+     * <p>{@code trailFactors} 也不是本插件凭空自创：真上游有固定的 rank 四档系数
+     * {@code {1.0, .72, .42, .22}}，本项目把它改成由
+     * {@code slopeTicks / stretchRatioK / typingSmoothness} 派生
+     * （{@code NeovideCursorSettings.deriveTrailFactors}）。
+     *
+     * <p>短跳分支的 {@code leadingSnap} 历史：「前缘贴合（半边拖尾）」曾在 2026-10-31
+     * 通过 {@code SpringTrail.assignRanks()} 在 jump 之后改写时长，2026-11-01 全部回退；
+     * 2026-11-08 改为在 jump 内部直接读开关（现状）。
      *
      * <p>0.9.83 试过的「对齐度 &gt; 0.5」0ms 阈值方案已否决：纯轴向移动时同侧两角的
      * 对齐度完全相等，阈值会同时命中两个角、把时长差抹平，反而让斜度变小。
@@ -289,20 +326,7 @@ public class TrailCorner {
      * 注意这与 2026-11-06 的 A-like 实验不矛盾：实验用的是 <b>20ms 正时长</b>，
      * 前缘两角被拉成同速是<b>预期形状</b>（前缘成对咬住），且只作用于跨行/大跨度分支。
      *
-     * <p><b>【忠实还原原版】</b>本方法的时长分配已按 VS Code 原版
-     * {@code neovide-cursor.js} 的 {@code Corner.jump()}（第 149-173 行）对齐：
-     *
-     * <pre>
-     *   isShortJump = |jumpX| ≤ 2.001 AND |jumpY| ≤ 0.001     // 纵向必须在同一行
-     *   leading  = animationLength × (1 - trailSize)           // trailSize=1 时为 0
-     *   trailing = animationLength
-     *   rank ≥ 2 → leading
-     *   rank = 1 → (leading + trailing) / 2
-     *   rank = 0 → trailing
-     * </pre>
-     *
-     * <p>原版<b>没有</b>「至少跨 N 帧」的低帧率补偿，也<b>没有</b>
-     * {@code trailFactors} 四档系数 —— 那是本插件早期自创的。
+     * <p>真上游<b>没有</b>「至少跨 N 帧」的低帧率补偿，本项目也没有 —— 保持不加。
      *
      * @param rank 按对齐度<b>升序</b>的名次：0 = 最靠后（最长动画、最慢），
      *             3 = 最靠前（最短动画、最跟手）。与原版一致
@@ -365,7 +389,7 @@ public class TrailCorner {
         //   · 与字体、字号、全角半角、连字完全无关
         //   · 整数，无测量误差；getOffset() 也比两次 visualPositionToXY 便宜
         //
-        // 【缺陷 2 —— 审计确认，本版修复】
+        // 【缺陷 2 —— 历史问题；「同一方向持续推进」的修法未落地】
         //
         // 问题：这个差值是「自上一帧以来的<b>累计</b>量」。而帧率是会变的：
         //   · 常驻刷新：每 8ms 一帧 → 每次击键都被单独看到，charsMoved = 1
@@ -375,10 +399,14 @@ public class TrailCorner {
         // 这正是「开了常驻刷新可用、不开就卡得更厉害」的机制：
         // 同一个操作，常驻时 charsMoved=1，降频时可能是 4。
         //
-        // 修复：判据不再直接用「累计字符数」，而是看<b>是否沿同一方向持续推进</b>
-        // ——打字/退格本质是逐字符、同方向的事件流。只要纵向在同一行、
-        // 且横向位移没有超出「一次合理跳转」的像素上限，就归为短跳。
-        // 这样无论一帧合并了几次击键，行为都一致。
+        // 【当前实际（@verified 2026-11-14）】生产主路径已不传实时字符差：
+        // {@code SpringTrail.semanticCharsMoved()} 只给两个值 —— 同一屏幕视觉行 → 0，
+        // 视觉行变化 → {@code Integer.MAX_VALUE}（A1，2026-11-06）。
+        // 本方法再用「纵向像素差 <= height × 0.5」与「charsMoved <= typingMaxChars」
+        // 组合出最终判定。TrailCorner 里已没有实时 getOffset 调用；调用方
+        // 未提供 charsMoved（< 0）时走的是像素归一化兜底，不是字符差。
+        // 注释里曾写的「按同一方向持续推进」替代判据<b>并未实现</b>，
+        // 不要把它当成已完成的设计。
         boolean isShortJump;
         boolean decided = true;
         if (charsMoved >= 0) {
@@ -418,14 +446,20 @@ public class TrailCorner {
         if (isShortJump) {
             // ---- 【关键修正】短跳也必须保留 rank 梯度 ----
             //
-            // 原版短跳分支给四角【同一个】时长（min(animationLength, shortAnimationLength)），
-            // 四角等速 → 形状变化只由起点差异决定 → 拉伸几乎看不见。
+            // 【本项目早期实现】短跳四角曾用同一时长（min(animationLength,
+            // shortAnimationLength)），四角等速 → 形状变化只由起点差异决定 →
+            // 拉伸几乎看不见。用户实测反馈：「单行输入光标快到拉伸没有表现，
+            // 看着像卡了一下」—— 当时 40ms（约 5 帧）且四角完全同速。
             //
-            // 实测反馈：「单行输入光标快到拉伸没有表现，看着像卡了一下」。
-            // 原因就在这里 —— 40ms（约 5 帧）且四角完全同速。
+            // 【不是真上游行为（@verified 2026-11-14）】VS Code 1.0.1 的短跳同样乘
+            // factors[rank]（baseTime = shortAnimationLength，系数 {1.0, .72, .42, .22}；
+            // hardSnap 命中时取 20ms）。本项目的差异是：系数改由
+            // slopeTicks / stretchRatioK / typingSmoothness 派生的 trailFactors，
+            // 并可选 leadingSnap。
             //
-            // 改为仍然乘 trailFactors，让后缘慢、前缘快：
-            //   shortAnimationLength=0.08 时四角为 80/72/40/24ms，梯度完整保留。
+            // 于是仍然乘 trailFactors，让后缘慢、前缘快；例：shortAnimationLength=0.11
+            // （当前默认）、slope=100 档（{1.00, 0.72, 0.42, 0.22}）时四角为
+            // 110 / 79.2 / 46.2 / 24.2ms。
             double factor = (rank < config.trailFactors.length ? config.trailFactors[rank] : 1.0f);
             if (leadingSnap && rank >= config.trailFactors.length - 2) {
                 // 【2026-11-08】前缘贴合（原 C2）：前缘两角取 20ms（与跨行 A-like
@@ -597,15 +631,19 @@ public class TrailCorner {
         // 【修复】只要弹簧当前还有残余速度/位移，就归零 ——
         // 不再用「动画时长」这个与速度无关的量来当判据。
         //
-        // 这不是偏离原版：原版 JS 的 Corner.jump() 结尾是【无条件】
-        // `this.animationX.reset(); this.animationY.reset();`
-        // 反而是本插件早期加的 animationResetThreshold 守卫引入了缺陷。
+        // 【@verified 2026-11-14】恒复位是本项目刻意保留的产品/缺陷修正选择，
+        // <b>不是真上游的无条件行为</b>：VS Code 1.0.1 的 Corner.jump() 结尾是
+        //   if (len > animationResetThreshold(0.075)) { ax.reset(); ay.reset(); }
+        // 即只有时长 > 75ms 的角才清旧动能（20ms 吸附角与 72/42/22ms 系数角保留 velocity）。
+        // 本插件早期照抄过阈值守卫（当时是 90ms），但短跳四角 80/72/40/24ms
+        // 没有一个超过它 → velocity 残留 → 「同行删除先停顿」。
+        // 0.9.88 因此改为恒复位；这与真上游的行为不同，不要写成「原版也是无条件」。
         // 【2026-11-07 补充：实验路径按 VS 1.0.1 条件复位】
         //
         // 上面这段「无条件归零」是 0.9.88 修「同行删除先停顿」的结论，继续保持；
-        // 但 VS 1.0.1 的 jump() 并不是无条件 —— 它只在 `len > 0.075` 时清旧动能
-        // （20ms 吸附角与 72/42ms 前缘角保留 velocity）。既然本开关的目的就是
-        // 复刻 VS 1.0.1 的 A-like，实验路径必须同语义，否则连续跳转的形状对不上。
+        // 但 VS 1.0.1 的 jump() 是按 `len > 0.075` 条件复位。
+        // 既然本开关的目的就是复刻 VS 1.0.1 的 A-like，实验路径必须同语义，
+        // 否则连续跳转的形状对不上。
         // 实验关 / 单行短跳的 resetVelocity 恒为 true，与修复前逐位一致。
         if (resetVelocity) {
             springX.reset();

@@ -4,8 +4,14 @@ package com.github.yyyolo7a79.neovidecursor.core;
  * 阻尼弹簧动画 —— 拖尾运动的物理核心。
  *
  * <p>逐行移植自 VS Code 版 {@code neovide-cursor.js} 的 {@code DampedSpringAnimation} 类
- * （原文件第 73-101 行）。这是一个解析解形式的临界阻尼弹簧：
+ * （用户指定的真上游 1.0.1 中，该类位于该文件第 145-177 行；行号是当前版本刻度，
+ * 上游改动后会漂）。这是一个解析解形式的临界阻尼弹簧：
  * 给定"当前位置相对目标的偏移"和"速度"，按时间步长 dt 推进，指数式衰减到 0。
+ * 公式与真上游逐行等价；额外的是本类的 NaN 守卫与若干访问器
+ * （{@code getPosition} / {@code setPosition} / {@code setAnimationLength}
+ * 由生产路径使用，探针访问器另有两个）；上游对照见
+ * {@code docs/upstream/BEHAVIOR.md} §3 与 {@code docs/upstream/DEVIATIONS.md}（D-13）。
+ * （@verified 2026-11-14）
  *
  * <p>与常见弹簧实现的区别：它不是逐帧迭代积分，而是用闭式解直接跳到 dt 之后的状态，
  * 因此<b>完全不受帧率波动影响</b> —— 同样长的时间，无论中间掉多少帧，结果都一致。
