@@ -37,7 +37,8 @@
 1. jv = ((target - pd) / dim)                     // 归一化单帧位移
 2. isShortMove = |jv.x| <= shortMoveThreshold && |jv.y| <= 0.001
 3. baseTime = isShortMove ? shortAnimationLength : animationLength
-4. leadingAlignment = normalize(jv) · normalize(上一帧目标相对方向)
+4. leadingAlignment = normalize(jv) · normalize(this.rp)
+   // this.rp = 本角相对光标中心的固定位置系数（角点方向），不是"上一帧目标"
 5. if (useHardSnap && leadingAlignment > 0.5):
        len = snapAnimationLength (20ms)
    else:
@@ -54,6 +55,8 @@
 3. **`trailSize` 不存在。** 上游没有"前缘 = 基数 × (1 - trailSize)"这个概念。
 4. **`shortMoveThreshold` 的量纲是"光标宽倍数"**，不是像素（源码注释写"像素"是错的）。
 5. **分支判据是纯几何、单帧**；上游没有 `charsMoved` 字符计数。
+6. **`leadingAlignment` 的第二项是 `this.rp`（本角固定相对位置方向）**，
+   不是"上一帧目标相对方向"；不要与 `jv`（`目标 − 上一帧目标`）混为一谈。
 
 ## 3. 弹簧积分（`:136-146`）
 

@@ -60,7 +60,7 @@ git diff --exit-code 907b1bb..main -- src/main/java tools/settings-probe
 |---|---|
 | `git diff --exit-code 907b1bb..main -- src/main/java tools/settings-probe` | **退出码 0**（无输出） |
 | D0 `core/NeovideConfig.java` 零 diff | **退出码 0** |
-| 全量门禁 `build-v-probes.ps1` | `V-PROBES RESULT: FAILED（2 个探针未通过）`；`VDocCheck` 4/4 绿；**118/120 硬门禁通过**（123 个注册探针，3 个 informational）；失败的是 `VSleep`/`VSleep2`（本机计时器本次运行出现 15.6ms 档，间歇/分段；环境敏感，探针文件零 diff）。原始输出见本轮 REPORT §4.5 |
+| 全量门禁 `build-v-probes.ps1` | `V-PROBES RESULT: FAILED（2 个探针未通过）`；`VDocCheck` 4/4 绿；**118/120 硬门禁通过**（123 个注册探针，3 个 informational）；失败的是 `VSleep`/`VSleep2`（本次环境敏感失败，观测到部分档位被抬高；具体机制未查明，留待 UI/计时器调查；探针文件零 diff，与本轮文档改动无关）。**审查后复跑结果相同**（仍 2 个失败，`VDocCheck` 4/4、`VShapeGolden` 5/5）。原始输出见本轮 REPORT §4.5 |
 | 探针数量 | 124 个 `V*.java` / 139 个 `*.java` / 38 个源码文件 / 123 个注册探针 |
 
 ## 5. 本轮**未**证明的事

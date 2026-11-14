@@ -90,8 +90,12 @@ tickStaticCaret() / tickAfterimage() / tickSpring(dt, now)  // :3140
 
 ### 2.4 分支与四角时长（`TrailCorner.jump`，`core/TrailCorner.java:310`）
 
-`charsMoved` 由 `CaretAnimator` 精确给出（`editor.getCaretModel().getOffset()` 与上一帧求差），
-不是像素近似。判据与三条互斥路径：
+`charsMoved` 的**当前主路径**由 `SpringTrail.semanticCharsMoved(initialized, previousVisualLine, currentVisualLine)`
+给出（`SpringTrail.java:151`）：**同一视觉行 → `0`，视觉行变化 → `Integer.MAX_VALUE`**。
+`CaretAnimator` 在 `refreshTargetInReadAction` 里按每个 trail 自己的上一帧视觉行调用它
+（`CaretAnimator.java:2741`），再 `trail.applyCharsMoved(...)`。
+旧版「`getOffset()` 字符差 / 多光标传 -1 走像素兜底」已由 A1（2026-11-06）取代，
+只保留在历史注释与兜底分支里，**不是当前主路径**。判据与三条互斥路径：
 
 | 条件 | 分支 | 四角时长 | 读哪些参数 | `resetVelocity` |
 |---|---|---|---|---|
@@ -99,9 +103,12 @@ tickStaticCaret() / tickAfterimage() / tickSpring(dt, now)  // :3140
 | 非短跳且 `crossShapeExperiment=false` | **跨行三档**（默认） | `rank>=2 → leading`；`rank==1 → (leading+trailing)/2`；`rank==0 → trailing`；其中 `leading=animationLength×(1-trailSize)`、`trailing=animationLength`；`leadingSnap=true` 且对齐度 >0.5 的角 → **0ms** | `animationLength`、`trailSize`、`leadingSnap`；**不读 `slopeTicks`** | 恒 `true` |
 | 非短跳且 `crossShapeExperiment=true` | **A-like 实验**（默认关） | 对齐度（新目标 − 上一目标）>0.5 → **固定 20ms**；否则 `animationLength × A_LIKE_TRAIL_FACTORS[rank]` | `animationLength`；**不读 `trailSize` / `slopeTicks`** | `len > 0.075` 才复位 |
 
-默认值（用户 0.9.160 配置与出厂默认一致）：`slopeTicks=0` → `deriveTrailFactors(4.5,0,0)`
-= `[0.86, 0.86, 0.32, 0.32]`；`trailSize=1.0` → 跨行 `100/50/0/0 ms`；
-`leadingSnap=false`；`crossShapeExperiment=false`。
+当前快照中的相关取值（**不是出厂默认**；用户备份 XML 里有自定义预设和调过的参数，
+完整快照见 [BASELINE-MANIFEST](sessions/2026-11-14-engineering-baseline/BASELINE-MANIFEST.md)）：
+`slopeTicks=0` → `deriveTrailFactors(4.5,0,0)` = `[0.86, 0.86, 0.32, 0.32]`；
+`trailSize=1.0` → 跨行 `100/50/0/0 ms`；`leadingSnap=false`；`crossShapeExperiment=false`。
+`animationLength=0.1` / `shortAnimationLength=0.11` 来自当前自定义预设「基础改长淡入淡出」，
+不是"与出厂默认一致"的证据。
 
 **统一模型 vs 多手感（产品方向，禁止误读）**：
 物理基础始终是"四角独立弹簧 + 由运动方向分配时长"的同一套模型。

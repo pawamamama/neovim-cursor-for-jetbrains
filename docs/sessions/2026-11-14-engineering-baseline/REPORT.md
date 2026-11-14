@@ -27,12 +27,14 @@
 | `VRegr2` | informational，13 通过 / 2 失败（R-5/R-6，既有 `typingSmoothness` 缺口，本轮未动） |
 | 全量门禁最后一行 | `V-PROBES RESULT: FAILED（2 个探针未通过）` |
 
-失败原因：`VSleep` / `VSleep2` 量的是**本机 Thread.sleep / Swing Timer 的计时器分辨率**。
-本次运行出现 **15.6ms 档的计时行为，且是间歇/分段的**：`sleep(5)=5.67ms`、`sleep(8)=8.31ms`
-仍正常，但 `sleep(12)=15.35ms`、`sleep(16)=30.98ms`、`Timer(5)=15.93ms` 被抬高。
+失败现象：`VSleep` / `VSleep2` 量的是**本机 Thread.sleep / Swing Timer 的计时器分辨率**。
+本次运行观测到部分档位被抬高：`sleep(5)=5.67ms`、`sleep(8)=8.31ms` 正常，
+`sleep(12)=15.35ms`、`sleep(16)=30.98ms`、`Timer(5)=15.93ms` 偏高，与 15.6ms 档计时行为一致。
+**但这只是现象，具体机制尚未查明，留待 UI/计时器调查。**
 历史输出（同一 JDK 25.0.2）在 1ms 粒度下这些断言全绿。
 两个探针文件相对 0.9.160 基线 **零 diff**（`git diff --exit-code 907b1bb -- tools/settings-probe/VSleep.java tools/settings-probe/VSleep2.java` 退出码 0）。
-因此这是**环境敏感失败，不是本轮改动引入的回归**；按 PROMPT §7.3，本轮不修改探针或生产代码去强行修绿。
+**本次门禁结果：环境敏感失败；与本轮文档改动无关；具体机制留待 UI/计时器调查。**
+按 PROMPT §7.3，本轮不修改探针或生产代码去强行修绿；**不把 FAILED 写成 ALL PASS**。
 
 ---
 
@@ -65,6 +67,7 @@
 | `docs/sessions/2026-11-10-velocity-rootfix/PROMPT.md` | 状态保持 **暂挂**，补充"未复现前不得据此改生产代码" | PROMPT §5.6 |
 | `docs/sessions/2026-11-14-engineering-baseline/` | 新建 PROMPT（已存在）、本 REPORT、BASELINE-MANIFEST、WORKSPACE-INVENTORY | T0/T4/T5 |
 | 旧决策文档（shape-golden 的 DECISION-STATE / MERGE-PLAN、rank-tiebreak HANDOFF） | **保持未跟踪、未改内容**（只对 §5.6 授权的三份 PROMPT 加顶部状态行） | 不扩大 §5 的允许路径；文件不丢 |
+| 本轮审查修正（kimi3.1 只读审查） | `BEHAVIOR` 的 `this.rp` 释义；`ARCHITECTURE` 的 `charsMoved` 主路径与配置快照表述；`DEVIATIONS` D-08；`SCENARIOS` 的「验收目标（待验证）」；`REPORT` / `BASELINE-MANIFEST` / `CLAUDE.md` 的 VSleep 表述收紧 | 只改文档；不改生产/探针/构建/安装 |
 
 **未改动**：`src/main/java/**`、`tools/settings-probe/**`、`build/**`、`gradle*`、`plugin.xml`、任何安装/构建脚本、用户配置、IDE 安装目录。
 
@@ -108,7 +111,7 @@ git diff --exit-code -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/N
 D0_EXIT=0
 ```
 
-### 4.5 全量门禁（只跑一次）
+### 4.5 全量门禁（首跑 + 审查后复跑，不并发）
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File D:\deepseekwork\neovim-cursor-pr\tools\settings-probe\build-v-probes.ps1 -Repo D:\deepseekwork\neovim-cursor-pr
@@ -129,11 +132,31 @@ V-PROBES RESULT: FAILED（2 个探针未通过）
   VRegr2     exit=1  PASS=13 FAIL=2（informational，R-5/R-6 既有缺口）
 ```
 
+**审查后复跑（2026-11-14，文档修正完成后；仓库外 `gate-review-2026-11-14.log`）**：
+
+```
+V-PROBES RESULT: FAILED（2 个探针未通过）
+  VSleep2    exit=1  PASS=1  FAIL=2
+  VSleep     exit=1  PASS=2  FAIL=2
+    FAIL S-2 sleep(8)=8.51ms、sleep(12)=15.48ms、sleep(16)=30.94ms [偏差 +0.51/+3.48/+14.94]
+    FAIL S-4 Timer(delay=5ms) 实测 15.57ms
+    FAIL W-2 Timer(5)=15.59ms Timer(16)=31.04ms
+    FAIL W-3 sleep 中位 15.58ms，偏差 +10.58ms
+  VDocCheck  0 4 0  PASS 4，FAIL 0
+  VShapeGolden 0 5 0  PASS 5，FAIL 0
+```
+
+两次运行现象一致：同样的 2 个探针失败、同样的档位被抬高；`VDocCheck` 与 `VShapeGolden` 均全绿。
+探针输出里的「本机处于 15.6ms 时钟粒度」是探针自身的解释，不是本轮独立证明的根因；
+**具体机制尚未查明，留待 UI/计时器调查**。
+
 - 探针计数：124 个 `V*.java` 文件 / 139 个 `*.java` / 38 个源码 / **123 个注册探针**
   （其中 3 个 informational：`VOrder`/`VOrtho`/`VRegr2`）。门禁总断言：1490 PASS / 6 FAIL
   （6 = `VRegr2` 2 + `VSleep` 2 + `VSleep2` 2）。
 - **历史对照**：`build/run/VSleep.txt` 显示同一 JDK 25.0.2 在 1ms 粒度下 S-1/S-2/S-3 全绿
-  （sleep(12)=12.49ms、sleep(16)=16.47ms、Timer(5)=5.67ms）；本次运行出现 15.6ms 档（间歇/分段）。
+  （sleep(12)=12.49ms、sleep(16)=16.47ms、Timer(5)=5.67ms）；本次运行观测到部分档位被抬高
+  （现象；具体机制未查明，留待 UI/计时器调查）。探针输出里的「本机处于 15.6ms 时钟粒度」
+  是探针自身的解释，不是本轮独立证明的根因。
 - 本轮未修改 `VSleep.java` / `VSleep2.java`（`git diff --exit-code 907b1bb -- ...` 退出码 0）。
 - 结论：**环境敏感失败**；不修改探针/生产代码去强行修绿。
 
@@ -196,7 +219,11 @@ D:\deepseekwork\_config-backup\engineering-baseline-20261114-114645\
     MEDIUM 2 条（ITERATIVE 旧行号 3819/2143 → 已改 3784/2116；INDEX/CLAUDE 行数标注 → 已按 `wc -l` 更新）；
     LOW 3 条（rank-tiebreak 正文残留“待执行” → 已改；§4.6 时态 → 已改；分支计数 → 已改为本地 28 / 含远程 39）。
     该审查同时确认：21 个暂存文件全部在 §5 允许路径内，AC-0~AC-10、AC-12 证据可复现，链接 0 断链。
-- **需要说明的一点**：全量门禁最后一行是 `FAILED`，不符合 `docs/SESSION-PROTOCOL.md` §七"门禁最后一行是 ALL PASS"的常规自检。原因是两个系统计时器探针在本次运行中处于 15.6ms 粒度；本轮不允许改探针/环境，按 PROMPT §7.3 如实报告。**这不是本轮文档改动造成的回归**：两个探针文件零 diff，`VDocCheck` 与本轮相关探针全绿。
+  - `kimi3.1决策 (fork)`（只读审查）：Git 收编、备份哈希、源码/探针零 diff、D0、21 个允许路径、
+    链接与实验排除均通过；提出 6 项文档修正（`this.rp` 释义、`charsMoved` 主路径、配置快照表述、
+    SCENARIOS 目标/现状混淆、VSleep 表述收紧、同步索引/报告），已逐条处理。
+    未改生产代码/探针，未安装、未 push。
+- **需要说明的一点**：全量门禁最后一行是 `FAILED`，不符合 `docs/SESSION-PROTOCOL.md` §七"门禁最后一行是 ALL PASS"的常规自检。现象是两个系统计时器探针在本次运行中部分档位被抬高；**具体机制未查明，留待 UI/计时器调查**。本轮不允许改探针/环境，按 PROMPT §7.3 如实报告。**这不是本轮文档改动造成的回归**：两个探针文件零 diff，`VDocCheck` 与本轮相关探针全绿。
 - **`CLAUDE.md` §7.0 字段数修正**：旧文档写 28，实测 `SettingsField.build()` 为 29（`bools 9 + boolsGlobal 1 + enums 1 + floats 9 + floatsGlobal 1 + hexColors 2 + ints 5 + presetPointer 1`）。`install.ps1` 的静态说明仍写 28，本轮按禁止事项未改安装脚本；下次安装若告警，先按本数法复核。
 
 ---

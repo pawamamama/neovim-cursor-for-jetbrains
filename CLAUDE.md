@@ -188,8 +188,9 @@ D0 门禁      @verified 2026-11-14：core/NeovideConfig.java 零 diff（D0_EXIT
 探针         124 个 V*.java / 139 个 *.java / 38 个源码 / **123 个注册探针**（2026-11-14 main 实测 @verified；
              新增 `VShapeGolden`（0.9.160 形状金表），契约变更非缺陷）；
              最近一次门禁（2026-11-14 文档轮）：VDocCheck 4/4 绿；**118/120 硬门禁通过**
-             （123 个注册探针，3 个 informational），`VSleep`/`VSleep2` 因本机计时器本次运行出现
-             15.6ms 档（间歇/分段）而失败（环境敏感，非本轮引入，详见本轮 REPORT）；
+             （123 个注册探针，3 个 informational），`VSleep`/`VSleep2` **本次环境敏感失败**
+             （观测到部分档位被抬高；复跑结果相同；具体机制未查明，留待 UI/计时器调查；
+             与本轮文档改动无关，详见 REPORT）；
              `VRegr2` R-5/R-6 为 informational；**改动代码后必须重跑**，不要引用旧结果
 现状摘要     就是本块。`docs/CURRENT-STATE-2026-11-04.md` 已 @stale，只是 0.9.131~0.9.138 的历史快照；
              真实调用链见 `docs/ARCHITECTURE.md`，任务权限见 `docs/CHANGE-CONTRACT.md`
@@ -789,13 +790,13 @@ RGB 换成色相循环  -> 140 行死代码 + 功能与名字对不上
 | 文档 | 内容 | 行数 |
 |---|---|---|
 | **本文件** | 接手入口（顶部是执行摘要） | — |
-| `docs/ARCHITECTURE.md` | **当前真实调用链 / 模块边界 / MAX_DT 职责** | 330 |
+| `docs/ARCHITECTURE.md` | **当前真实调用链 / 模块边界 / MAX_DT 职责** | 337 |
 | `docs/CHANGE-CONTRACT.md` | **每轮任务的权限、必跑检查与停止条件** | 176 |
 | `docs/WORKFLOW.md` | **五步工作流**（每次按顺序做什么） | 129 |
 | `docs/SESSION-PROTOCOL.md` | **决策 / 执行会话**的交接协议与模板 | 170 |
 | `docs/WORK-DISCIPLINE.md` | **14 条纪律**，动手前必读 | 747 |
 | `docs/PARAMETER-MAP.md` | 每个参数是否跟随预设 | 205 |
-| `docs/SCENARIOS.md` | S01–S08 真实场景目录（手工，未自动化） | 164 |
+| `docs/SCENARIOS.md` | S01–S08 真实场景目录（手工，未自动化） | 167 |
 | `docs/NEXT-STEPS.md` | 待办与已放弃方向 | 360 |
 | `START-HERE.md` | 项目状态入口 | 234 |
 

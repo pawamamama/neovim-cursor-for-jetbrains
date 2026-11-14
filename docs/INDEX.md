@@ -27,12 +27,12 @@
 
 | 文档 | 行数 | 内容 |
 |---|---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 330 | **当前真实调用链 / 模块边界 / MAX_DT 职责 / 已验证 vs 待验证** |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 337 | **当前真实调用链 / 模块边界 / MAX_DT 职责 / 已验证 vs 待验证** |
 | [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md) | 176 | **每轮任务的权限、必跑检查与停止条件** |
-| [SCENARIOS.md](SCENARIOS.md) | 164 | **S01–S08 真实场景目录**（手工，未自动化） |
+| [SCENARIOS.md](SCENARIOS.md) | 167 | **S01–S08 真实场景目录**（手工，未自动化） |
 | [upstream/SOURCE.md](upstream/SOURCE.md) | 66 | 真上游来源、版本、文件哈希、复核命令 |
-| [upstream/BEHAVIOR.md](upstream/BEHAVIOR.md) | 114 | 真上游行为规则表（参数 / jump / 弹簧 / rank / dt） |
-| [upstream/DEVIATIONS.md](upstream/DEVIATIONS.md) | 102 | 与真上游的偏差，逐条分类为源码事实 / 产品选择 / 待验证 |
+| [upstream/BEHAVIOR.md](upstream/BEHAVIOR.md) | 117 | 真上游行为规则表（参数 / jump / 弹簧 / rank / dt） |
+| [upstream/DEVIATIONS.md](upstream/DEVIATIONS.md) | 105 | 与真上游的偏差，逐条分类为源码事实 / 产品选择 / 待验证 |
 | [design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md](design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md) | 167 | **下一轮 UI 绘制瓶颈调查设计**（未执行） |
 | [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md) | 154 | ⚠️ **@stale 历史快照，不是现状**（2026-11-04 的 A–E 状态与 `trailSize` 讨论）。现状看 `CLAUDE.md` §二 |
 | [WORKFLOW.md](WORKFLOW.md) | 129 | **每次干活的五步顺序**（bug 第一步 = 复现 + 证据） |
@@ -97,7 +97,7 @@
 | 任务 | 文档 | 行数 | 最后核对 |
 |---|---|---:|---|
 | 改物理 / rank / 斜度 | [design/RANK-COLLAPSE-FIX.md](design/RANK-COLLAPSE-FIX.md) | 197 | 0.9.77，未核对 |
-| **对齐真上游手感** | [upstream/SOURCE.md](upstream/SOURCE.md) / [BEHAVIOR.md](upstream/BEHAVIOR.md) / [DEVIATIONS.md](upstream/DEVIATIONS.md) | 66/114/102 | 2026-11-14，已核 |
+| **对齐真上游手感** | [upstream/SOURCE.md](upstream/SOURCE.md) / [BEHAVIOR.md](upstream/BEHAVIOR.md) / [DEVIATIONS.md](upstream/DEVIATIONS.md) | 66/117/105 | 2026-11-14，已核 |
 | 旧的 VS Code 侧调研（含血缘更正） | [design/UPSTREAM-TRUTH-VS-1.0.1.md](design/UPSTREAM-TRUTH-VS-1.0.1.md) | 389 | 2026-11-14，已核 |
 | 调查绘制 / 帧率瓶颈 | [design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md](design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md) | 167 | 2026-11-14，仅设计未执行 |
 | **上游 vs 我们各自做了什么** | [design/UPSTREAM-PITFALLS.md](design/UPSTREAM-PITFALLS.md) | 703 | 0.9.93（2026-10-28 补分工一节） |
