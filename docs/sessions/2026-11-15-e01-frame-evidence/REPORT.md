@@ -11,8 +11,9 @@
 
 - **工具已完成**：C1.1 detail 六条流（schema=2）、MarkE01 录屏标记、离线重放工具与
   两组守门探针全部实现；schema=1 的 `frames.csv` 14 列不变；默认关闭、只测不改。
-- **离线验证已完成**：合成 E01 的 recorded-dt / fixed-dt-1/120 / fixed-dt-1/60 三组输出
-  可运行，`recorded-dt` 与 reference 对照 168 行、maxDiff 0、超容差 0。
+- **离线自洽性验证已完成**：合成 E01 的 recorded-dt / fixed-dt-1/120 / fixed-dt-1/60
+  三组输出可运行，`recorded-dt` 与 reference 对照 168 行、maxDiff 0、超容差 0。
+  **合成模式下 reference 与 recorded 同源**，这是自洽性检查，不是独立真机对照。
 - **0.9.162 已安装**：jar 内版本读回 `0.9.162`，配置 9/9 字段逐字段一致。
 - **E01 根因未定位**：本轮没有实机录屏/detail 数据，**不宣称修好或定位 E01**；
   固定 dt 只是离线对照，不是生产修复，也不是屏幕呈现证据。
@@ -61,13 +62,14 @@
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `ui/telemetry/FrameDetailTelemetry.java` | 764 | detail 门面：生命周期、零分配钩子、短路/unresolved 判定、MarkE01 |
+| `ui/telemetry/FrameDetailTelemetry.java` | 775 | detail 门面：生命周期、零分配钩子、短路/unresolved 判定、MarkE01 |
 | `ui/telemetry/TelemetryDetailBuffers.java` | 417 | 六条流的定长基本类型数组、容量与 `data_flags` 定义 |
-| `ui/telemetry/TelemetryDetailWriter.java` | 435 | schema=2 CSV、鞋带面积、缺失/NaN 输出 |
+| `ui/telemetry/TelemetryDetailWriter.java` | 439 | schema=2 CSV、鞋带面积、缺失/NaN 输出 |
 | `ui/telemetry/MarkE01Action.java` | 40 | 查找操作标记（无 add-to-group） |
-| `tools/e01-replay/E01Replay.java` | 778 | 反射驱动生产 `SpringTrail` 的离线重放 |
+| `tools/e01-replay/E01Replay.java` | 738 | 反射驱动生产 `SpringTrail` 的离线重放 |
+| `tools/e01-replay/E01ReplayCsv.java` | 85 | 离线工具的 CSV 读取与数字文本（拆出以保持 <800 行） |
 | `tools/e01-replay/run-e01-replay.ps1` | 69 | 编译 + headless 运行，不安装/不启动 IDE |
-| `tools/settings-probe/VFrameDetailTelemetry.java` | 680 | D-1…D-14 |
+| `tools/settings-probe/VFrameDetailTelemetry.java` | ~700 | D-1…D-14 |
 | `tools/settings-probe/VE01Replay.java` | 368 | R-1…R-7 |
 | `docs/E01-FRAME-EVIDENCE.md` | 239 | 字段定义、录屏/标记/重放步骤 |
 
@@ -88,8 +90,8 @@
 ### 4.3 容量、内存与 schema
 
 - tick / paint / event：32,768 行；trail / quad / repaint：65,536 行。
-- detail 估算 **22.3 MiB**（tick 3.1 MB + trail 8.7 MB + quad 5.0 MB + repaint 3.1 MB
-  + paint 2.6 MB + event 0.8 MB），加 C1 约 5.5 MB，合计约 **28 MB**。
+- detail 估算 **24.3 MiB**（tick 3.0 MB + trail 10.3 MB + quad 4.8 MB + repaint 3.0 MB
+  + paint 2.5 MB + event 0.8 MB），加 C1 约 5.5 MB，合计约 **30 MB**。
   **明显超过 C1 的约 8 MB 目标**；原因是「每 trail 每帧一行四角几何」不可压缩。
   本轮不静默取消上限：容量有界、满即 `buffer-full` 停止、报告写实际字节；
   多光标长时间测量会比单光标更早停止。
@@ -109,7 +111,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\settings-probe\build-v-probe
 最后一次（恢复变异后，删 classes 全量重编译）：
 
 ```text
-VFrameDetailTelemetry    0   35    0 === V-FRAME-DETAIL-TELEMETRY 结果：PASS 35，FAIL 0 === | ALL PASS
+VFrameDetailTelemetry    0   36    0 === V-FRAME-DETAIL-TELEMETRY 结果：PASS 36，FAIL 0 === | ALL PASS
 VE01Replay               0   21    0 === V-E01-REPLAY 结果：PASS 21，FAIL 0 === | ALL PASS
 VFrameTelemetry          0    0    0 === V-FRAME-TELEMETRY 结果：PASS 56，FAIL 0 === | ALL PASS
 VShapeGolden             0    5    0 === V-SHAPE-GOLDEN 结果：PASS 5，FAIL 0 === | ALL PASS
@@ -117,6 +119,8 @@ VDocCheck                0    4    0 === V-DOC 结果：PASS 4，FAIL 0 === | AL
 
 V-PROBES RESULT: ALL PASS
 ```
+
+（中途有几次运行出现既有的 `VSleep`/`VSleep2` 环境敏感红；最终恢复运行全绿。）
 
 本轮 `VSleep` / `VSleep2` 也全绿（4/4、3/3）；未把它们的历史环境敏感红当作通过证据。
 
@@ -133,7 +137,7 @@ git diff --check                                                       → CHECK
 
 | 组 | 变异 | 实测结果 |
 |---|---|---|
-| D | `POST_DUR[i]*1e9 <= currentDtNs` 反转为 `>`（短路判定失效） | `VFrameDetailTelemetry` **33/35，2 红**（D-7a/D-7b）；恢复 + 删 classes 全量重编译 → 35/35 |
+| D | `POST_DUR[i]*1e9 <= currentDtNs` 反转为 `>`（短路判定失效） | `VFrameDetailTelemetry` **34/36，2 红**（D-7a/D-7b）；恢复 + 删 classes 全量重编译 → 36/36 |
 | R | 去掉 fixed-dt 的事件墙钟截断（`next = events[...].timeNs` → `next = next`） | `VE01Replay` **20/21，1 红**（R-3c）；恢复 + 删 classes 全量重编译 → 21/21 |
 
 恢复后最终门禁：`V-PROBES RESULT: ALL PASS`。
@@ -181,9 +185,42 @@ summary: recorded-dt 168 行 / fixed-1/120 148 行 / fixed-1/60 74 行
 
 ## 6. 代码审查（java-reviewer，只读）
 
-> 审查结果见本节（执行会话在审查返回后填入；审查代理不跑门禁）。
+审查者结论：**CRITICAL 0 / HIGH 2（均已修复并复跑门禁）**。审查代理没有跑门禁；
+下面的门禁数字由执行会话实测。
 
-（待补）
+### 6.1 HIGH（已修）
+
+| # | 发现 | 处理 | 验证 |
+|---|---|---|---|
+| HIGH-1 | `paintStart` 要求 `currentTick >= 0`，而 paint 是 `endTick` 之后的独立 EDT 事件 → `detail-paints.csv` 在生产中恒为空 | `paintStart` 不再要求 tick 内；paint 行保留 `UNFINISHED` 直到 `paintEnd`；D-9 改为真实时序（tick 内 repaint → endTick → paint） | D-9a/b/c 全绿；D 组 36/36 |
+| HIGH-2 | `onCaretEvent` 要求 tick 内 → `caret` 事件在生产中恒为空，`pendingCaretEventSeq` 成死状态 | 事件改用「最近 TARGET」的 trace/tick；pending 跨 tick 保留到被 paint 消费；删掉 `FrameTelemetry` 的重复字段 | D-10a/c 全绿；D 组 36/36 |
+
+### 6.2 MEDIUM（已处理）
+
+| # | 发现 | 处理 |
+|---|---|---|
+| M-1 | 关闭测量时仍在调用点求值 trail 几何/identityHashCode | `tickSpring` 用 `detailOn` 包住 trailBegin/trailEnd/quadAdded；spring/no-geometry 调用点用 `FrameTelemetry.isEnabled()` 守卫 |
+| M-2 | `target_changed` 是 tick 级聚合，不是逐 trail | 文档改为聚合口径；离线重放改用逐 trail 的 `jump_mask` |
+| M-3 | paint 的 `-1`/`0` 哨兵写成真实时间 | writer 把无配对/无事件写成空单元格 |
+| M-4/M-5 | 静态/隐藏路径没有 detail 行；两个 MISSING 位不可达 | 文档明确只覆盖 TARGET spring 路径；删除不可达调用，位定义标注未使用 |
+| M-6 | 报告缺 detail 容量/内存/丢弃数；trail 估算少算 4 个 double | 报告抬头加容量/估算/pendingDropped；估算改为 16 doubles |
+| M-7 | 报告两个 `## 6` | detail=6、配置=7、不能证明=8 |
+| M-8 | `--fixed-dt` 只影响摘要 | `Result` 记录实际 A/B；replay.csv 与 summary 使用实际 dt |
+| M-9 | 新增 detail 钩子未进开销抽样 | `detailTickTiming/detailTrailBegin/detailTrailEnd/detailQuadAdded/detailAfterRepaint/onClear` 接入 C1 的 `enterHook/exitHook` |
+| M-10 | 文档写 detail-trails 29 列 | 改为 28 列 |
+
+### 6.3 LOW（已处理 / 保留）
+
+已处理：`beginNonTargetTick`/`tickSpringBegin` 加 Throwable 保护；删除 `currentC1TickSeq`、
+`PRE_DUR`、`FrameTelemetry.pendingCaretEventSeq`；paint 行加 `UNFINISHED`；
+markE01 失败文案区分未启用/满；writer 类注释改为 8 份；D-13a 改为跨平台失败用例；
+D-2a 用真实 `beforeRepaint` 时间；`E01Replay` 读取 jumped 失败改为显式异常；
+`quadArea` 直接复用生产 `TelemetryDetailWriter`；`E01Replay` 拆出 `E01ReplayCsv`（738 行）；
+输出先写 CSV 后写 summary；实机重放 notes 写明「首行初值不可恢复」。
+
+保留（已在 REPORT §9/§10 标为未验证或边界）：R-4a 在合成模式下是循环论证，
+已降级为「自洽性检查」；MarkE01 的焦点读取时机未实机验证；`runDetail` 仍偏长，
+但已拆出 CSV/输出/重放核心。
 
 ---
 
@@ -195,7 +232,7 @@ summary: recorded-dt 168 行 / fixed-1/120 148 行 / fixed-1/60 74 行
 | 构建 | `build/install.ps1 -Version 0.9.162 -NoStart -BaseJar <已装 0.9.161 jar>`；javac 54 个源文件 / 381 个平台 jar |
 | 装前 XML 备份 | `D:\deepseekwork\_config-backup\e01-frame-evidence-20261115-124852\NeovideCursorSettings.xml`，SHA256 `ac414d20a953c31eb28f1f346204216b549e04c8564e0b9057468b1dc62f8004` |
 | `-DryRun` | 丢弃清单 **无**（全量还原）；结构指纹 **29** |
-| 安装 jar | 首次安装 343,435 B（SHA256 `cac3d082…de3d`）；函数拆分与 caret 语义修正后**重装**：`dist/neovide-cursor-0.9.162.jar` 与已装 `jetbrains-neovide-cursor-0.9.8.jar` 均为 **343,553 B / SHA256 `24992201db21157b7fb0e6c9354800e98ad89940284d1a45cfdb5c132cc2dc5d`**（最终交付以此为准） |
+| 安装 jar | 多轮安装的最终交付：`dist/neovide-cursor-0.9.162.jar` 与已装 `jetbrains-neovide-cursor-0.9.8.jar` 均为 **344,288 B / SHA256 `cac9473bc8904b1436c414848bc3da85f790b9154415b60c17c5f24f3e892961`**（审查修复 + 拆分后重装，以此为准） |
 | jar 内版本 | `0.9.162`（`unzip -p ... META-INF/plugin.xml`） |
 | 兼容区间 | `since-build="242" until-build="261.*"` |
 | 装后 XML | SHA256 `4f6b8d55e908c2e9134748cd37625b1a1d8951222cc339da48c8c3da759f6fa9`；**FIELD_DIFF=NONE（9 fields）** |
@@ -232,6 +269,9 @@ summary: recorded-dt 168 行 / fixed-1/120 148 行 / fixed-1/60 74 行
   未实机测过 20 光标下的停止时间。
 - **MarkE01 的查找弹窗焦点**：已按「最近 TARGET + focus-in-action」实现，
   未实机验证弹窗焦点行为。
+- **生产时序的 paint/caret 关联**：已用「endTick 之后才 paint / caret」的探针覆盖
+  （D-9/D-10），但尚未在真实 IDE 里看到实际 CSV；实机首次采集时需先确认
+  `detail-paints` / `detail-events` 非空。
 - **安装后首次启动**：IDE 未启动，只验证 jar 内容与配置字段，不验证运行期行为。
 
 ---

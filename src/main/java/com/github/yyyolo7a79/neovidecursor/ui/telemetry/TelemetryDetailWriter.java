@@ -362,7 +362,9 @@ public final class TelemetryDetailWriter {
                     w.write(Integer.toString(b.paintEarliestSeq[i]));
                 }
                 w.write(',');
-                writeNullableLong(w, b.paintEarliestNs[i]);
+                // -1 = 无配对；空单元格而不是把 -1 当真实时间戳。
+                writeNullableLong(w, b.paintEarliestNs[i] < 0L
+                        ? Long.MIN_VALUE : b.paintEarliestNs[i]);
                 w.write(',');
                 writeNullableLong(w, b.paintUnionArea[i] < 0L ? Long.MIN_VALUE : b.paintUnionArea[i]);
                 w.write(',');
@@ -372,7 +374,9 @@ public final class TelemetryDetailWriter {
                     w.write(Integer.toString(b.paintCaretEventSeq[i]));
                 }
                 w.write(',');
-                writeNullableLong(w, b.paintCaretEventNs[i]);
+                // nanoTime 可以为负/零；0 是「没有待处理事件」的哨兵（与 C1 同口径）。
+                writeNullableLong(w, b.paintCaretEventNs[i] == 0L
+                        ? Long.MIN_VALUE : b.paintCaretEventNs[i]);
                 w.write(',');
                 w.write(Integer.toString(b.paintFlags[i]));
                 w.newLine();

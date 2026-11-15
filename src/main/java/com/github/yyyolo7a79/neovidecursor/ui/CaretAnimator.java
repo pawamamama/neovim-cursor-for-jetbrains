@@ -1823,8 +1823,7 @@ public class CaretAnimator implements Disposable, CaretListener {
             currentDelayNs = hiddenTierDelayNs(false);
             currentDelayMs = (int) (currentDelayNs / 1_000_000L);
             wasHidden = true;
-            FrameTelemetry.detailTickNoGeometry(
-                    TelemetryDetailBuffers.DetailFlags.MISSING_NOT_SHOWING, panel.quadCount());
+            // 【C1.1】非 TARGET tick 没有 detail 行；不在这里伪造 MISSING_NOT_SHOWING。
             traceTick(rawDtNs, dt, recovery, false, activeTrails.size(), panel.quadCount(),
                     dispatchLagNs, sleepLateNs, edtWaitNs, System.nanoTime() - tickStart, "not-showing");
             return;
@@ -1848,16 +1847,20 @@ public class CaretAnimator implements Disposable, CaretListener {
 
         boolean anyAnimating;
         if (staticCaret) {
-            // 控制台编辑器：只补画静止光标，不参与拖尾
-            FrameTelemetry.detailTickNoGeometry(
-                    TelemetryDetailBuffers.DetailFlags.MISSING_STATIC, panel.quadCount());
+            // 控制台编辑器：只补画静止光标，不参与拖尾。
+            // 【C1.1】STATIC 不是 TARGET，没有 detail 行；不伪造 MISSING_STATIC。
             anyAnimating = tickStaticCaret();
         } else if (config.trailMode == NeovideConfig.TrailMode.AFTERIMAGE) {
-            FrameTelemetry.detailTickNoGeometry(
-                    TelemetryDetailBuffers.DetailFlags.MISSING_AFTERIMAGE, panel.quadCount());
+            if (FrameTelemetry.isEnabled()) {
+                FrameTelemetry.detailTickNoGeometry(
+                        TelemetryDetailBuffers.DetailFlags.MISSING_AFTERIMAGE,
+                        panel.quadCount());
+            }
             anyAnimating = tickAfterimage(now, moved);
         } else {
-            FrameTelemetry.detailTickSpringBegin(activeTrails.size(), panel.quadCount());
+            if (FrameTelemetry.isEnabled()) {
+                FrameTelemetry.detailTickSpringBegin(activeTrails.size(), panel.quadCount());
+            }
             anyAnimating = tickSpring(dt, now);
         }
 
@@ -3258,19 +3261,25 @@ public class CaretAnimator implements Disposable, CaretListener {
         // 多光标：逐光标推进物理
         boolean anyAnimating = false;
         boolean diagFrame = CursorDiag.shouldSample(frameSeq);
+        // 【C1.1】关闭测量时连实参都不求值：不在默认路径读几何/identityHashCode。
+        final boolean detailOn = FrameTelemetry.isEnabled();
         int detailTrailOrdinal = 0;
         for (SpringTrail trail : activeTrails) {
             // 【C1.1】update 前后各读一次生产四角；只观测，不改 update 的任何判断。
-            FrameTelemetry.detailTrailBegin(detailTrailOrdinal,
-                    System.identityHashCode(trail), trail.currentLine,
-                    trail.centerX, trail.centerY, trail.width, trail.height,
-                    trail.cornersForTelemetry(), trail.isJumpedForTelemetry());
+            if (detailOn) {
+                FrameTelemetry.detailTrailBegin(detailTrailOrdinal,
+                        System.identityHashCode(trail), trail.currentLine,
+                        trail.centerX, trail.centerY, trail.width, trail.height,
+                        trail.cornersForTelemetry(), trail.isJumpedForTelemetry());
+            }
             try {
                 if (trail.update(dt)) {
                     anyAnimating = true;
                 }
             } finally {
-                FrameTelemetry.detailTrailEnd();
+                if (detailOn) {
+                    FrameTelemetry.detailTrailEnd();
+                }
             }
             if (diagFrame) {
                 int branchTrailId = System.identityHashCode(trail);
@@ -3402,7 +3411,9 @@ public class CaretAnimator implements Disposable, CaretListener {
             fillQuadYs(quadScratchY, trail.corners);
             panel.addQuad(quadScratchX, quadScratchY, trailGlow);
             // 【C1.1】读完面板实际槽位再算「本帧画了什么」，不重读 SpringTrail。
-            FrameTelemetry.detailQuadAdded(diagIdx, panel);
+            if (detailOn) {
+                FrameTelemetry.detailQuadAdded(diagIdx, panel);
+            }
 
             if (diagFrame) {
                 // I2 / I3：单光标的偏移合理性

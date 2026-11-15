@@ -61,9 +61,9 @@ C1（0.9.161）证明了「长间隔主要由 `dispatch.edtWait` 主导」，但
 ```
 
 行数由定长缓冲封顶（tick/paint/event 32,768；trail/quad/repaint 65,536），
-写满即 `buffer-full` 自动停止，不回绕。默认内存估算见报告抬头；
-逐帧四角几何是主要项，明显超过 C1 的约 8 MB 目标——这是「每 trail 每帧一行」
-的必然代价，已在 REPORT 写实际值，不静默取消上限。
+写满即 `buffer-full` 自动停止，不回绕。报告抬头写实际容量、估算内存与
+`pendingDropped`；逐帧四角几何是主要项，明显超过 C1 的约 8 MB 目标——
+这是「每 trail 每帧一行」的必然代价，已在 REPORT 写实际值，不静默取消上限。
 
 ---
 
@@ -87,10 +87,11 @@ clear_count,clear_mask,spring_tick_count,jump_count,data_flags
   （bit0 `not-showing`、bit1 `mode-change`、bit2 `clear-trail`、bit3 other）。
 - `spring_tick_count`：本 tick 实际调用 `trail.update(dt)` 的次数；
   `jump_count`：其中目标变化（`jumped=true`）的 trail 数。
-- 早退/无几何帧的 `data_flags` 会带 `MISSING_NO_TRAIL` / `MISSING_NOT_SHOWING` /
-  `MISSING_STATIC` / `MISSING_AFTERIMAGE`；**不伪造四角**。
+- 早退/无几何帧的 `data_flags` 会带 `MISSING_NO_TRAIL` / `MISSING_AFTERIMAGE`；
+  **不伪造四角**。隐藏编辑器与静态光标不是 TARGET，本来就没有 detail 行，
+  不会伪造 `MISSING_NOT_SHOWING` / `MISSING_STATIC`。
 
-### 4.2 `detail-trails.csv`（29 列）
+### 4.2 `detail-trails.csv`（28 列）
 
 ```
 schema,tick_seq,trail_ordinal,trail_id,current_line,target_cx,target_cy,target_w,target_h,
@@ -101,7 +102,9 @@ clamp_mask,jump_mask,data_flags
 
 - 角序固定 `0=TL, 1=TR, 2=BR, 3=BL`；x/y 是**本帧生产 `TrailCorner` 实际坐标**。
 - `target_*` 是生产 `SpringTrail.centerX/Y/width/height`（update 前的新目标）。
-- `target_changed` 只在真实 `setTarget()` 返回变化时置位；初始化吸附（首帧）与真正 jump 分开。
+- `target_changed` 是**本 tick 至少一个光标目标变化**（tick 级聚合值）；
+  逐 trail 的精确信号看 `jump_mask`（`0xF` = 本帧该 trail 真的 `setTarget()` 变化并 jump）。
+  离线重放用 `jump_mask` 判事件，不用 `target_changed`。
 - `trail_id` 是 `identityHashCode`，只用于本次窗口内关联，不是永久 ID。
 - `area_px2` 用鞋带公式计算实际四边形面积；只辅助识别骤减，不能代替坐标。
 - `duration_ms*` 读 `TrailCorner.animationLengthForProbe()` 的真实值（秒 ×1000）。
@@ -124,6 +127,9 @@ schema,tick_seq,quad_ordinal,x0,y0,x1,y1,x2,y2,x3,y3,glow
 在真实 `panel.addQuad(...)` 拷贝完成后读取 `CaretTrailPanel.quads` 的实际槽位；
 `quad_ordinal` 与同一 tick 的 `detail-trails.trail_ordinal` 同序（addQuad 顺序 =
 activeTrails 遍历顺序）。两文件同 `(tick_seq, ordinal)` 的坐标应在浮点容差内一致。
+
+**只覆盖弹簧模式的 TARGET 路径**：静态光标（控制台）与残影模式的 quad 不在
+detail 范围（前者不是 TARGET，后者没有 `detail-trails` 四角可对照）。
 
 ### 4.4 `detail-repaints.csv`（12 列）
 
@@ -172,8 +178,8 @@ schema,event_seq,trace_id,event_ns,event_kind,tick_seq,data_flags
 | 3 | `CLAMP_UNOBSERVABLE` | clamp 触发无法从 UI 侧读取（该行 `clamp_mask` 恒 0） |
 | 4 | `TRAIL_BUFFER_FULL` | trail 流满，本行未写 |
 | 5 | `MISSING_NO_TRAIL` | 本 tick `activeTrails` 为空 |
-| 6 | `MISSING_NOT_SHOWING` | 编辑器不可见 |
-| 7 | `MISSING_STATIC` | 静态光标（控制台） |
+| 6 | （保留，未使用） | 隐藏编辑器不是 TARGET，没有 detail 行 |
+| 7 | （保留，未使用） | 静态光标不是 TARGET，没有 detail 行 |
 | 8 | `MISSING_AFTERIMAGE` | 残影模式，无弹簧几何 |
 | 9 | `DT_UNKNOWN` | 本 tick 没读到实际 dt |
 | 10 | `FOCUS_IN_ACTION` | 标记时焦点在查找弹窗上 |

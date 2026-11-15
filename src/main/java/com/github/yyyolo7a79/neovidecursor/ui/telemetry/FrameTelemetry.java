@@ -531,8 +531,17 @@ public final class FrameTelemetry {
         if (!enabled) {
             return;
         }
-        FrameDetailTelemetry.tickTiming(rawDtNs,
-                Math.round(dtSeconds * 1_000_000_000.0), recovery, code);
+        TelemetryBuffers b = buffers;
+        if (b == null) {
+            return;
+        }
+        long sample = b.enterHook();
+        try {
+            FrameDetailTelemetry.tickTiming(rawDtNs,
+                    Math.round(dtSeconds * 1_000_000_000.0), recovery, code);
+        } finally {
+            b.exitHook(sample);
+        }
     }
 
     /** detail 层：包住 {@code refreshTarget(now)} 的计时起点；关闭时返回 0（不取时钟）。 */
@@ -568,22 +577,49 @@ public final class FrameTelemetry {
         if (!enabled) {
             return;
         }
-        FrameDetailTelemetry.trailBegin(ordinal, trailId, currentLine, cx, cy, w, h,
-                corners, jumped);
+        TelemetryBuffers b = buffers;
+        if (b == null) {
+            return;
+        }
+        long sample = b.enterHook();
+        try {
+            FrameDetailTelemetry.trailBegin(ordinal, trailId, currentLine, cx, cy, w, h,
+                    corners, jumped);
+        } finally {
+            b.exitHook(sample);
+        }
     }
 
     public static void detailTrailEnd() {
         if (!enabled) {
             return;
         }
-        FrameDetailTelemetry.trailEnd();
+        TelemetryBuffers b = buffers;
+        if (b == null) {
+            return;
+        }
+        long sample = b.enterHook();
+        try {
+            FrameDetailTelemetry.trailEnd();
+        } finally {
+            b.exitHook(sample);
+        }
     }
 
     public static void detailQuadAdded(int ordinal, CaretTrailPanel panel) {
         if (!enabled) {
             return;
         }
-        FrameDetailTelemetry.quadAdded(ordinal, panel);
+        TelemetryBuffers b = buffers;
+        if (b == null) {
+            return;
+        }
+        long sample = b.enterHook();
+        try {
+            FrameDetailTelemetry.quadAdded(ordinal, panel);
+        } finally {
+            b.exitHook(sample);
+        }
     }
 
     /** 真实 {@code panel.repaint(...)} 之前取时刻；关闭时返回 0。 */
@@ -595,7 +631,16 @@ public final class FrameTelemetry {
         if (!enabled) {
             return;
         }
-        FrameDetailTelemetry.afterRepaint(startNs, x, y, w, h);
+        TelemetryBuffers b = buffers;
+        if (b == null) {
+            return;
+        }
+        long sample = b.enterHook();
+        try {
+            FrameDetailTelemetry.afterRepaint(startNs, x, y, w, h);
+        } finally {
+            b.exitHook(sample);
+        }
     }
 
     /** 真实 {@code panel.clearCorners(reason)} 调用处。 */
@@ -603,7 +648,16 @@ public final class FrameTelemetry {
         if (!enabled) {
             return;
         }
-        FrameDetailTelemetry.onClear(reason);
+        TelemetryBuffers b = buffers;
+        if (b == null) {
+            return;
+        }
+        long sample = b.enterHook();
+        try {
+            FrameDetailTelemetry.onClear(reason);
+        } finally {
+            b.exitHook(sample);
+        }
     }
 
     /**

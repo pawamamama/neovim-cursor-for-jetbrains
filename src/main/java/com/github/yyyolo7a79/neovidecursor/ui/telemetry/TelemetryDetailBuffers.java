@@ -385,7 +385,8 @@ public final class TelemetryDetailBuffers {
      */
     public long estimatedBytes() {
         long tick = (long) tickCapacity * (8L * 7 + 4L * 9 + 3L);
-        long trail = (long) rowCapacity * (4L * 4 + 8L * 12 + 4L * 5 + 1L);
+        // 16 个 double：target 4 + 四角 8 + 时长 4。
+        long trail = (long) rowCapacity * (4L * 4 + 8L * 16 + 4L * 5 + 1L);
         long quad = (long) rowCapacity * (4L * 2 + 8L * 8 + 4L);
         long repaint = (long) rowCapacity * (4L * 3 + 8L * 2 + 4L * 5);
         long paint = (long) tickCapacity * (4L * 8 + 8L * 6);

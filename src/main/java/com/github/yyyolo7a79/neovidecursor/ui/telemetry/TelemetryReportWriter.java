@@ -13,11 +13,11 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 把一次测量写成两个文件（C1 §4.6）。
+ * 把一次测量写成 8 个文件（C1 的 2 份 + C1.1 detail 的 6 份）。
  *
- * <p><b>只写两份，不写逐帧文本行</b>：旧 {@code [dlag]} 曾每 tick 一行，
- * 178,089 行里 95.5% 是它，40 分钟撞上总闸后所有诊断一起停。C1 的逐帧数据只在内存里，
- * 停止后派生出一份小的 Markdown 汇总和一份有上限的 CSV。
+ * <p><b>不写逐帧文本行到 idea.log</b>：旧 {@code [dlag]} 曾每 tick 一行，
+ * 178,089 行里 95.5% 是它，40 分钟撞上总闸后所有诊断一起停。逐帧数据只在内存里，
+ * 停止后派生出一份小的 Markdown 汇总、一份 C1 CSV 与 6 份有界的 detail CSV。
  *
  * <p><b>上限</b>：汇总 ≤ 64 KB（超出按行截断并留标记）；CSV 行数 = TARGET tick 数
  * ≤ 缓冲容量（写满会自动停止，所以不会无限长）。
@@ -251,6 +251,13 @@ public final class TelemetryReportWriter {
         } else {
             row(sb, "detail 数据", "本次没有 detail 层（旧探针构造的快照）");
         }
+        if (snap.detail != null) {
+            row(sb, "detail 缓冲", String.format(Locale.ROOT,
+                    "容量 tick=%d / row=%d；估算 %.2f MiB；pendingDropped=%d",
+                    snap.detail.tickCapacity(), snap.detail.rowCapacity(),
+                    snap.detail.estimatedBytes() / 1048576.0,
+                    snap.detail.pendingDropped()));
+        }
         if (snap.settingsError != null) {
             row(sb, "配置快照", "读取失败：" + snap.settingsError);
         }
@@ -381,7 +388,7 @@ public final class TelemetryReportWriter {
     }
 
     private static void appendSettings(StringBuilder sb, TelemetrySnapshot snap) {
-        sb.append("## 6. 配置快照（全部 SettingsField.FIELDS）\n\n");
+        sb.append("## 7. 配置快照（全部 SettingsField.FIELDS）\n\n");
         if (!snap.settingsAvailable) {
             sb.append("读取失败：").append(snap.settingsError == null ? "unknown" : snap.settingsError)
                     .append("\n\n");
@@ -396,7 +403,7 @@ public final class TelemetryReportWriter {
     }
 
     private static void appendCannotProve(StringBuilder sb) {
-        sb.append("## 7. 这份报告不能证明什么\n\n");
+        sb.append("## 8. 这份报告不能证明什么\n\n");
         sb.append("- 屏幕呈现帧率（需要 PresentMon / 高速录屏，见下一轮 C2）；\n");
         sb.append("- `RepaintManager` 的双缓冲复制耗时；\n");
         sb.append("- 透明覆盖层导致的父组件绘制耗时；\n");

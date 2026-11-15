@@ -56,8 +56,9 @@ public final class FrameDetailTelemetry {
     // ==================== 当前 tick 的暂存（EDT 单写者） ====================
 
     private static int currentTick = -1;
+    /** 最近一个 TARGET tick 的行号（endTick 后仍保留，供 paint/caret 事件关联）。 */
+    private static int lastTickRow = -1;
     private static int currentTraceId;
-    private static int currentC1TickSeq;
     private static long currentDtNs;
     private static boolean currentRecovery;
     private static int currentRecoveryCode;
@@ -76,7 +77,6 @@ public final class FrameDetailTelemetry {
 
     private static final double[] PRE_X = new double[TelemetryDetailBuffers.MAX_TRAILS_PER_TICK];
     private static final double[] PRE_Y = new double[TelemetryDetailBuffers.MAX_TRAILS_PER_TICK];
-    private static final double[] PRE_DUR = new double[TelemetryDetailBuffers.MAX_TRAILS_PER_TICK];
     private static TrailCorner[] preCorners;
     private static int preOrdinal;
     private static int preTrailId;
@@ -163,8 +163,8 @@ public final class FrameDetailTelemetry {
 
     private static void resetState() {
         currentTick = -1;
+        lastTickRow = -1;
         currentTraceId = 0;
-        currentC1TickSeq = -1;
         currentDtNs = 0L;
         currentRecovery = false;
         currentRecoveryCode = 0;
@@ -210,8 +210,8 @@ public final class FrameDetailTelemetry {
                 return;
             }
             currentTick = b.beginTick(traceId, startNs, dueNs, postedNs);
+            lastTickRow = currentTick;
             currentTraceId = traceId;
-            currentC1TickSeq = c1TickSeq;
             currentDtNs = 0L;
             currentRecovery = false;
             currentRecoveryCode = 0;
@@ -225,8 +225,7 @@ public final class FrameDetailTelemetry {
             tickSpringTicks = 0;
             tickJumpCount = 0;
             tickFlagsScratch = 0;
-            pendingCaretEventSeq = -1;
-            pendingCaretEventNs = 0L;
+            // pendingCaretEventSeq 跨 tick 保留，直到被 paint 消费。
             paintRow = -1;
             latestTargetTraceId = traceId;
             latestTargetTickSeq = c1TickSeq;
@@ -236,12 +235,14 @@ public final class FrameDetailTelemetry {
         }
     }
 
-    /** 非 TARGET tick：断开当前 tick 的关联，但保留最近 TARGET 供 MarkE01 使用。 */
+    /** 非 TARGET tick：断开当前 tick 的关联，但保留最近 TARGET 与未消费事件。 */
     public static void beginNonTargetTick() {
-        currentTick = -1;
-        pendingCaretEventSeq = -1;
-        pendingCaretEventNs = 0L;
-        paintRow = -1;
+        try {
+            currentTick = -1;
+            paintRow = -1;
+        } catch (Throwable t) {
+            warnHook("beginNonTargetTick", t);
+        }
     }
 
     /** rawDt / 实际 dt / recovery 与 recovery 分支码（0=none，1=short-8ms，2=long-raw-dt）。 */
@@ -314,11 +315,15 @@ public final class FrameDetailTelemetry {
         if (!enabled) {
             return;
         }
-        tickTrailCount = trailCount;
-        tickQuadBefore = quadBefore;
-        tickQuadAfter = quadBefore;
-        tickSpringTicks = 0;
-        tickJumpCount = 0;
+        try {
+            tickTrailCount = trailCount;
+            tickQuadBefore = quadBefore;
+            tickQuadAfter = quadBefore;
+            tickSpringTicks = 0;
+            tickJumpCount = 0;
+        } catch (Throwable t) {
+            warnHook("tickSpringBegin", t);
+        }
     }
 
     /** 一次 TARGET tick 结束（由 {@code FrameTelemetry.endTick} 调用）。 */
@@ -332,6 +337,9 @@ public final class FrameDetailTelemetry {
             if (b != null && row >= 0 && row < b.tickCount()) {
                 if (currentDtNs == 0L) {
                     tickFlagsScratch |= TelemetryDetailBuffers.DetailFlags.DT_UNKNOWN;
+                }
+                if (b.isFull()) {
+                    tickFlagsScratch |= TelemetryDetailBuffers.DetailFlags.BUFFER_FULL;
                 }
                 b.endTick(row, endNs);
                 b.tickTrailCount[row] = tickTrailCount;
@@ -384,7 +392,6 @@ public final class FrameDetailTelemetry {
             for (int i = 0; i < 4; i++) {
                 PRE_X[i] = corners[i].getCurrentX();
                 PRE_Y[i] = corners[i].getCurrentY();
-                PRE_DUR[i] = corners[i].animationLengthForProbe();
             }
             preValid = true;
             tickSpringTicks++;
@@ -607,7 +614,9 @@ public final class FrameDetailTelemetry {
         }
         try {
             TelemetryDetailBuffers b = buffers;
-            if (b == null || currentTick < 0) {
+            // paint 是 repaint 之后的独立 EDT 事件：此时上一次 endTick 已把
+            // currentTick 置为 -1，但 pendingCaretEvent 与 C1 的请求配对仍然有效。
+            if (b == null) {
                 return;
             }
             int row = b.appendPaintRow();
@@ -615,7 +624,7 @@ public final class FrameDetailTelemetry {
                 b.markPendingDropped();
                 return;
             }
-            int flags = 0;
+            int flags = TelemetryDetailBuffers.DetailFlags.UNFINISHED;
             if (clipW <= 0 || clipH <= 0) {
                 flags |= TelemetryDetailBuffers.DetailFlags.CLIP_UNKNOWN;
             }
@@ -655,6 +664,7 @@ public final class FrameDetailTelemetry {
             paintRow = -1;
             if (b != null && row >= 0 && row < b.paintCount()) {
                 b.paintEndNs[row] = endNs;
+                b.paintFlags[row] &= ~TelemetryDetailBuffers.DetailFlags.UNFINISHED;
             }
         } catch (Throwable t) {
             warnHook("paintEnd", t);
@@ -699,7 +709,8 @@ public final class FrameDetailTelemetry {
         }
         try {
             TelemetryDetailBuffers b = buffers;
-            if (b == null || currentTick < 0 || traceId != currentTraceId) {
+            // caret 事件发生在 tick 之外，用「最近一个 TARGET」关联，不要求 currentTick。
+            if (b == null || traceId != latestTargetTraceId) {
                 return -1;
             }
             int row = b.appendEventRow();
@@ -711,7 +722,7 @@ public final class FrameDetailTelemetry {
             b.eventTraceId[row] = traceId;
             b.eventNs[row] = eventNs;
             b.eventKind[row] = KIND_CARET;
-            b.eventTickSeq[row] = currentTick;
+            b.eventTickSeq[row] = latestTargetTickSeq;
             b.eventFlags[row] = 0;
             // 与 C1 的 caret.toPaint 同口径：只保留「第一个尚未被 paint 消费」的事件。
             if (pendingCaretEventSeq < 0) {

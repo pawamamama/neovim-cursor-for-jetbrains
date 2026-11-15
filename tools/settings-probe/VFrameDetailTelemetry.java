@@ -151,8 +151,8 @@ public final class VFrameDetailTelemetry {
             FrameDetailTelemetry.trailBegin(0, 42, 0, 100, 100, 8, 20, corners, false);
             FrameDetailTelemetry.trailEnd();
             FrameDetailTelemetry.quadAdded(0, panel);
-            FrameDetailTelemetry.beforeRepaint();
-            FrameDetailTelemetry.afterRepaint(0L, 0, 0, 10, 10);
+            long repaintStart = FrameDetailTelemetry.beforeRepaint();
+            FrameDetailTelemetry.afterRepaint(repaintStart, 0, 0, 10, 10);
             FrameDetailTelemetry.paintStart(1, i, 0, 0, 10, 10, 0, 0, i, 100L);
             FrameDetailTelemetry.paintEnd(i + 1L);
             FrameDetailTelemetry.onClear("clear-trail");
@@ -340,16 +340,17 @@ public final class VFrameDetailTelemetry {
         java.awt.Graphics g = image.createGraphics();
         g.setClip(0, 0, 10, 10);
         try {
+            // 真实生产顺序：tick 内 repaint 请求 → endTick → Swing 之后才 paint。
             FrameTelemetry.beginTick(1, 1, true, true, false, 0L, 0L, 0L, null);
             repaint3();
-            FrameTelemetry.onPaintStart(1, g, 100L);
-            FrameTelemetry.onPaintEnd(1, 200L);
             FrameTelemetry.endTick(1, 300L, 8_000_000L);
-            FrameTelemetry.beginTick(1, 2, true, true, false, 0L, 0L, 0L, null);
-            repaint2();
             FrameTelemetry.onPaintStart(1, g, 400L);
             FrameTelemetry.onPaintEnd(1, 500L);
+            FrameTelemetry.beginTick(1, 2, true, true, false, 0L, 0L, 0L, null);
+            repaint2();
             FrameTelemetry.endTick(1, 600L, 8_000_000L);
+            FrameTelemetry.onPaintStart(1, g, 700L);
+            FrameTelemetry.onPaintEnd(1, 800L);
             check("D-9a 3 请求 → 1 paint：coalesced=3 / earliest_seq=0",
                     b.paintCount() == 2 && b.paintCoalesced[0] == 3
                             && b.paintEarliestSeq[0] == 0,
@@ -394,15 +395,28 @@ public final class VFrameDetailTelemetry {
         FrameTelemetry.startForProbe(100);
         TelemetryDetailBuffers b = new TelemetryDetailBuffers(16, 16);
         FrameDetailTelemetry.attachForProbe(b);
+        // 真实生产顺序：caret 事件发生在上一次 tick 结束后。
         FrameTelemetry.beginTick(1, 1, true, true, false, 0L, 0L, 0L, null);
+        FrameTelemetry.endTick(1, 1L, 0L);
         FrameTelemetry.onCaretPositionChanged(1);
         FrameTelemetry.markE01();
-        FrameTelemetry.endTick(1, 1L, 0L);
-        check("D-10a caret 与 manual-e01 都写事件流并带 tick 关联",
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(
+                1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics g = image.createGraphics();
+        g.setClip(0, 0, 10, 10);
+        FrameTelemetry.beginTick(1, 2, true, true, false, 0L, 0L, 0L, null);
+        FrameTelemetry.endTick(1, 2L, 0L);
+        FrameTelemetry.onPaintStart(1, g, 3L);
+        FrameTelemetry.onPaintEnd(1, 4L);
+        g.dispose();
+        check("D-10a caret 与 manual-e01 都写事件流并带最近 TARGET 关联",
                 b.eventCount() == 2 && b.eventKind[0] == 0 && b.eventKind[1] == 1
                         && b.eventTickSeq[0] == 0 && b.eventTickSeq[1] == 0,
                 "events=" + b.eventCount() + " kind0=" + b.eventKind[0]
                         + " kind1=" + b.eventKind[1]);
+        check("D-10c paint 跨 tick 关联到未消费 caret 事件序号",
+                b.paintCount() == 1 && b.paintCaretEventSeq[0] == 0,
+                "paintCaretSeq=" + (b.paintCount() > 0 ? b.paintCaretEventSeq[0] : -1));
         String src = readSource(TELEMETRY_DIR + "FrameDetailTelemetry.java");
         check("D-10b 不采集文本/键名/按键内容",
                 !containsAny(src, "getDocument", "getText(", "KeyEvent", "Document"),
@@ -502,8 +516,14 @@ public final class VFrameDetailTelemetry {
 
     private static void d13() throws Exception {
         TelemetryDetailBuffers b = new TelemetryDetailBuffers(4, 4);
-        TelemetryDetailWriter.DetailWriteResult r =
-                TelemetryDetailWriter.write(b, Paths.get("Z:/e01-probe-no-such-drive/x"), "probe");
+        // 跨平台：先建一个普通文件，再把它当目录用 → createDirectories 必须失败。
+        Path file = Files.createTempFile("e01-probe-file-", ".tmp");
+        TelemetryDetailWriter.DetailWriteResult r;
+        try {
+            r = TelemetryDetailWriter.write(b, file.resolve("x"), "probe");
+        } finally {
+            Files.deleteIfExists(file);
+        }
         check("D-13a detail 写文件失败返回错误（不静默）",
                 !r.ok && r.error != null && !r.error.isEmpty(),
                 "ok=" + r.ok + " error=" + r.error);

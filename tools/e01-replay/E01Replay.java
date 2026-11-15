@@ -101,6 +101,9 @@ public final class E01Replay {
         public int comparedRows;
         public double maxDiff;
         public int compareFailures;
+        /** 两组 fixed 的实际 dt（A = 命令行指定 / 默认 1/120；B = 对照档）。 */
+        public double fixedDtA = 1.0 / 120.0;
+        public double fixedDtB = 1.0 / 60.0;
 
         public int fixedRows() {
             return fixed120.size() + fixed60.size();
@@ -122,7 +125,7 @@ public final class E01Replay {
             String inputKind;
             if (opts.containsKey("synthetic")) {
                 inputKind = "synthetic";
-                result = runSynthetic();
+                result = runSynthetic(fixedDt);
             } else {
                 String input = require(opts, "input");
                 inputKind = input;
@@ -130,7 +133,7 @@ public final class E01Replay {
                         ? Paths.get(opts.get("ticks"))
                         : guessTicks(Paths.get(input));
                 int trail = opts.containsKey("trail") ? Integer.parseInt(opts.get("trail")) : 0;
-                result = runDetail(Paths.get(input), ticks, trail);
+                result = runDetail(Paths.get(input), ticks, trail, fixedDt);
             }
             writeOutputs(out, inputKind, fixedDt, result);
             System.out.println("E01-REPLAY RESULT: OK rows="
@@ -186,8 +189,13 @@ public final class E01Replay {
 
     // ==================== 合成 E01 ====================
 
-    /** 合成 E01：Enter 新行 → Backspace 合并 → 单行输入；位移为一整行高。 */
+    /** 合成 E01 的默认入口（主 fixed dt = 1/120）。 */
     public static Result runSynthetic() {
+        return runSynthetic(1.0 / 120.0);
+    }
+
+    /** 合成 E01：Enter 新行 → Backspace 合并 → 单行输入；位移为一整行高。 */
+    public static Result runSynthetic(double fixedDt) {
         List<Event> events = new ArrayList<>();
         events.add(new Event(0L, 100.0, 100.0, 8.0, 20.0, 0, 0, true));
         events.add(new Event(120_000_000L, 100.0, 120.0, 8.0, 20.0,
@@ -196,20 +204,35 @@ public final class E01Replay {
                 Integer.MAX_VALUE, 0, false));
         events.add(new Event(720_000_000L, 112.0, 100.0, 8.0, 20.0, 0, 0, false));
         long endNs = 1_200_000_000L;
-        return replay(events, endNs, true, false, 1.0 / 120.0, 1.0 / 60.0, null, null);
+        double second = otherFixed(fixedDt);
+        return replay(events, endNs, true, false, fixedDt, second, null, null);
+    }
+
+    /** 另一组固定 dt：1/120 与 1/60 互为对照；其它值以 1/120 作对照。 */
+    private static double otherFixed(double fixedDt) {
+        if (Math.abs(fixedDt - 1.0 / 120.0) < 1e-9) {
+            return 1.0 / 60.0;
+        }
+        return 1.0 / 120.0;
     }
 
     // ==================== 实机 detail 输入 ====================
 
-    /** 读 detail-trails + detail-ticks，取指定 trail 的目标序列重放。 */
+    /** 实机 detail 重放的默认入口（主 fixed dt = 1/120）。 */
     public static Result runDetail(Path trailsCsv, Path ticksCsv, int trailOrdinal) {
-        List<Map<String, String>> trailRows = readCsv(trailsCsv);
-        List<Map<String, String>> tickRows = readCsv(ticksCsv);
+        return runDetail(trailsCsv, ticksCsv, trailOrdinal, 1.0 / 120.0);
+    }
+
+    /** 读 detail-trails + detail-ticks，取指定 trail 的目标序列重放。 */
+    public static Result runDetail(Path trailsCsv, Path ticksCsv, int trailOrdinal,
+                                   double fixedDt) {
+        List<Map<String, String>> trailRows = E01ReplayCsv.readCsv(trailsCsv);
+        List<Map<String, String>> tickRows = E01ReplayCsv.readCsv(ticksCsv);
         Map<Integer, Long> tickStart = new HashMap<>();
         Map<Integer, Long> tickDt = new HashMap<>();
         for (Map<String, String> r : tickRows) {
-            int seq = intOf(r, "tick_seq");
-            tickStart.put(seq, longOf(r, "start_ns"));
+            int seq = E01ReplayCsv.intOf(r, "tick_seq");
+            tickStart.put(seq, E01ReplayCsv.longOf(r, "start_ns"));
             String dt = r.get("dt_ns");
             if (dt == null || dt.isEmpty()) {
                 throw new IllegalArgumentException("detail-ticks 缺 tick_seq=" + seq
@@ -219,7 +242,7 @@ public final class E01Replay {
         }
         List<Map<String, String>> selected = new ArrayList<>();
         for (Map<String, String> r : trailRows) {
-            if (intOf(r, "trail_ordinal") == trailOrdinal) {
+            if (E01ReplayCsv.intOf(r, "trail_ordinal") == trailOrdinal) {
                 selected.add(r);
             }
         }
@@ -234,7 +257,7 @@ public final class E01Replay {
         long previousTick = -1L;
         for (int i = 0; i < selected.size(); i++) {
             Map<String, String> r = selected.get(i);
-            int seq = intOf(r, "tick_seq");
+            int seq = E01ReplayCsv.intOf(r, "tick_seq");
             if (seq < previousTick) {
                 throw new IllegalArgumentException("detail-trails 的 tick_seq 乱序："
                         + previousTick + " → " + seq);
@@ -248,13 +271,14 @@ public final class E01Replay {
             }
             recordedTimes.add(start);
             recordedDts.add(dt);
-            int line = intOf(r, "current_line");
-            boolean changed = "1".equals(r.get("target_changed"));
+            int line = E01ReplayCsv.intOf(r, "current_line");
+            // 逐 trail 的精确信号是 jump_mask（target_changed 是 tick 级聚合值）。
+            boolean changed = !"0".equals(r.get("jump_mask"));
             if (i == 0 || changed) {
                 int chars = (i == 0) ? 0 : semantic(previousLine, line);
-                events.add(new Event(start, doubleOf(r, "target_cx"),
-                        doubleOf(r, "target_cy"), doubleOf(r, "target_w"),
-                        doubleOf(r, "target_h"), chars, line, i == 0));
+                events.add(new Event(start, E01ReplayCsv.doubleOf(r, "target_cx"),
+                        E01ReplayCsv.doubleOf(r, "target_cy"), E01ReplayCsv.doubleOf(r, "target_w"),
+                        E01ReplayCsv.doubleOf(r, "target_h"), chars, line, i == 0));
             }
             previousLine = line;
         }
@@ -264,27 +288,30 @@ public final class E01Replay {
         long lastEventNs = events.get(events.size() - 1).timeNs;
         long endNs = Math.max(lastEventNs,
                 recordedTimes.get(recordedTimes.size() - 1)) + 500_000_000L;
-        Result result = replay(events, endNs, false, true, 1.0 / 120.0, 1.0 / 60.0,
+        double second = otherFixed(fixedDt);
+        Result result = replay(events, endNs, false, true, fixedDt, second,
                 recordedTimes, recordedDts);
         for (Map<String, String> r : selected) {
-            int seq = intOf(r, "tick_seq");
+            int seq = E01ReplayCsv.intOf(r, "tick_seq");
             Long start = tickStart.get(seq);
             if (start == null) {
                 continue;
             }
             result.reference.add(new Step(start, 0L, -1,
-                    new double[]{doubleOf(r, "x0"), doubleOf(r, "y0"),
-                            doubleOf(r, "x1"), doubleOf(r, "y1"),
-                            doubleOf(r, "x2"), doubleOf(r, "y2"),
-                            doubleOf(r, "x3"), doubleOf(r, "y3")},
-                    new double[]{doubleOf(r, "duration_ms0"),
-                            doubleOf(r, "duration_ms1"),
-                            doubleOf(r, "duration_ms2"),
-                            doubleOf(r, "duration_ms3")},
+                    new double[]{E01ReplayCsv.doubleOf(r, "x0"), E01ReplayCsv.doubleOf(r, "y0"),
+                            E01ReplayCsv.doubleOf(r, "x1"), E01ReplayCsv.doubleOf(r, "y1"),
+                            E01ReplayCsv.doubleOf(r, "x2"), E01ReplayCsv.doubleOf(r, "y2"),
+                            E01ReplayCsv.doubleOf(r, "x3"), E01ReplayCsv.doubleOf(r, "y3")},
+                    new double[]{E01ReplayCsv.doubleOf(r, "duration_ms0"),
+                            E01ReplayCsv.doubleOf(r, "duration_ms1"),
+                            E01ReplayCsv.doubleOf(r, "duration_ms2"),
+                            E01ReplayCsv.doubleOf(r, "duration_ms3")},
                     !"0".equals(r.get("jump_mask"))));
         }
         result.partial = true;
         result.notes.add("实机输入：速度历史/隐藏配置/行合并历史不可恢复，标「部分重放」。");
+        result.notes.add("首行初值只能按首个目标吸附，实机该 tick 可能仍有偏移；"
+                + "首行对照差异不代表产品 bug。");
         result.notes.add("charsMoved 由 detail current_line 变化推断（同一行→0，变化→MAX），"
                 + "通过生产 semanticCharsMoved 计算。");
         compareReference(result);
@@ -313,6 +340,8 @@ public final class E01Replay {
         Result result = new Result();
         result.events.addAll(events);
         result.partial = partial;
+        result.fixedDtA = fixedDt1;
+        result.fixedDtB = fixedDt2;
         if (synthetic) {
             result.notes.add("合成 E01：Enter 新行（+20px）→ Backspace 合并（-20px）→ 单行输入。");
         }
@@ -486,10 +515,11 @@ public final class E01Replay {
                 throw new IllegalStateException("输出已存在，不覆盖：" + p);
             }
         }
-        Files.writeString(summary, buildSummary(inputKind, fixedDt, result, out),
-                StandardCharsets.UTF_8);
+        // 先写原始 CSV，最后写 summary：summary 存在即代表本轮输出完整。
         writeReplay(replay, result, fixedDt);
         writeReference(reference, result.reference);
+        Files.writeString(summary, buildSummary(inputKind, fixedDt, result, out),
+                StandardCharsets.UTF_8);
     }
 
     private static void writeReplay(Path path, Result result, double fixedDt)
@@ -501,8 +531,8 @@ public final class E01Replay {
                     + "jump_mask,flags");
             w.newLine();
             writeSteps(w, "recorded-dt", result.recorded, result.events);
-            writeSteps(w, "fixed-dt-" + fmt(1.0 / 120.0), result.fixed120, result.events);
-            writeSteps(w, "fixed-dt-" + fmt(1.0 / 60.0), result.fixed60, result.events);
+            writeSteps(w, "fixed-dt-" + E01ReplayCsv.fmt(result.fixedDtA), result.fixed120, result.events);
+            writeSteps(w, "fixed-dt-" + E01ReplayCsv.fmt(result.fixedDtB), result.fixed60, result.events);
         }
     }
 
@@ -530,22 +560,22 @@ public final class E01Replay {
         w.write(',');
         Event e = s.eventIndex >= 0 && s.eventIndex < events.size()
                 ? events.get(s.eventIndex) : null;
-        w.write(toStr(e == null ? Double.NaN : e.cx));
+        w.write(E01ReplayCsv.toStr(e == null ? Double.NaN : e.cx));
         w.write(',');
-        w.write(toStr(e == null ? Double.NaN : e.cy));
+        w.write(E01ReplayCsv.toStr(e == null ? Double.NaN : e.cy));
         w.write(',');
-        w.write(toStr(e == null ? Double.NaN : e.w));
+        w.write(E01ReplayCsv.toStr(e == null ? Double.NaN : e.w));
         w.write(',');
-        w.write(toStr(e == null ? Double.NaN : e.h));
+        w.write(E01ReplayCsv.toStr(e == null ? Double.NaN : e.h));
         for (int k = 0; k < 8; k++) {
             w.write(',');
-            w.write(toStr(s.coords[k]));
+            w.write(E01ReplayCsv.toStr(s.coords[k]));
         }
         w.write(',');
-        w.write(toStr(quadArea(s.coords)));
+        w.write(E01ReplayCsv.toStr(quadArea(s.coords)));
         for (int k = 0; k < 4; k++) {
             w.write(',');
-            w.write(toStr(s.durationsMs[k]));
+            w.write(E01ReplayCsv.toStr(s.durationsMs[k]));
         }
         w.write(',');
         w.write(s.jumped ? "15" : "0");
@@ -571,13 +601,13 @@ public final class E01Replay {
                 w.write(Integer.toString(i));
                 for (int k = 0; k < 8; k++) {
                     w.write(',');
-                    w.write(toStr(s.coords[k]));
+                    w.write(E01ReplayCsv.toStr(s.coords[k]));
                 }
                 w.write(',');
-                w.write(toStr(quadArea(s.coords)));
+                w.write(E01ReplayCsv.toStr(quadArea(s.coords)));
                 for (int k = 0; k < 4; k++) {
                     w.write(',');
-                    w.write(toStr(s.durationsMs[k]));
+                    w.write(E01ReplayCsv.toStr(s.durationsMs[k]));
                 }
                 w.write(',');
                 w.write(s.jumped ? "1" : "0");
@@ -591,16 +621,18 @@ public final class E01Replay {
         StringBuilder sb = new StringBuilder(2048);
         sb.append("# E01 离线重放\n\n");
         sb.append("- 输入：").append(inputKind).append('\n');
-        sb.append("- 指定的固定 dt：").append(fmt(fixedDt)).append(" s\n");
+        sb.append("- 指定的固定 dt：").append(E01ReplayCsv.fmt(fixedDt)).append(" s\n");
         sb.append("- 事件数：").append(result.events.size()).append('\n');
         sb.append("- recorded-dt 行：").append(result.recorded.size()).append('\n');
-        sb.append("- fixed-dt-1/120 行：").append(result.fixed120.size()).append('\n');
-        sb.append("- fixed-dt-1/60 行：").append(result.fixed60.size()).append('\n');
+        sb.append("- fixed-dt-").append(E01ReplayCsv.fmt(result.fixedDtA)).append(" 行：")
+                .append(result.fixed120.size()).append('\n');
+        sb.append("- fixed-dt-").append(E01ReplayCsv.fmt(result.fixedDtB)).append(" 行：")
+                .append(result.fixed60.size()).append('\n');
         sb.append("- reference 行：").append(result.reference.size()).append('\n');
         sb.append("- 部分重放：").append(result.partial ? "是" : "否").append('\n');
         sb.append("- 对照（recorded-dt vs reference）：").append(result.comparedRows)
-                .append(" 行，maxDiff=").append(fmt(result.maxDiff))
-                .append("，超容差 ").append(fmt(TOLERANCE))
+                .append(" 行，maxDiff=").append(E01ReplayCsv.fmt(result.maxDiff))
+                .append("，超容差 ").append(E01ReplayCsv.fmt(TOLERANCE))
                 .append(" 的行数=").append(result.compareFailures).append("\n\n");
         sb.append("## 说明\n\n");
         sb.append("- 全部由生产 `SpringTrail.setTarget/applyCharsMoved/update` 驱动；")
@@ -617,82 +649,10 @@ public final class E01Replay {
         return sb.toString();
     }
 
-    // ==================== CSV ====================
-
-    static List<Map<String, String>> readCsv(Path path) {
-        try {
-            List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
-            if (lines.isEmpty()) {
-                throw new IllegalArgumentException("空 CSV：" + path);
-            }
-            String[] header = splitCsv(lines.get(0));
-            List<Map<String, String>> rows = new ArrayList<>();
-            for (int i = 1; i < lines.size(); i++) {
-                if (lines.get(i).isEmpty()) {
-                    continue;
-                }
-                String[] cells = splitCsv(lines.get(i));
-                if (cells.length != header.length) {
-                    throw new IllegalArgumentException(path.getFileName()
-                            + " 第 " + (i + 1) + " 行列数 " + cells.length
-                            + " != 表头 " + header.length + "（缺字段/乱序）");
-                }
-                Map<String, String> row = new HashMap<>();
-                for (int k = 0; k < header.length; k++) {
-                    row.put(header[k], cells[k]);
-                }
-                rows.add(row);
-            }
-            return rows;
-        } catch (java.io.IOException e) {
-            throw new IllegalStateException("读 CSV 失败：" + path + "：" + e.getMessage(), e);
-        }
-    }
-
-    private static String[] splitCsv(String line) {
-        return line.split(",", -1);
-    }
-
-    private static int intOf(Map<String, String> row, String key) {
-        return Integer.parseInt(valueOf(row, key));
-    }
-
-    private static long longOf(Map<String, String> row, String key) {
-        return Long.parseLong(valueOf(row, key));
-    }
-
-    private static double doubleOf(Map<String, String> row, String key) {
-        return Double.parseDouble(valueOf(row, key));
-    }
-
-    private static String valueOf(Map<String, String> row, String key) {
-        String v = row.get(key);
-        if (v == null) {
-            throw new IllegalArgumentException("缺列：" + key);
-        }
-        if (v.isEmpty()) {
-            throw new IllegalArgumentException("列 " + key + " 为空（未知不是 0）");
-        }
-        return v;
-    }
-
-    // ==================== 工具 ====================
-
-    private static String toStr(double v) {
-        return Double.toString(v);
-    }
-
-    private static String fmt(double v) {
-        return String.format(Locale.ROOT, "%.6f", v);
-    }
-
-    /** 鞋带公式（与 TelemetryDetailWriter.quadArea 同一公式；已知用例见文档）。 */
+    /** 直接调用生产实现，避免第二份面积公式漂移。 */
     static double quadArea(double[] p) {
-        double sum = p[0] * p[3] - p[2] * p[1]
-                + p[2] * p[5] - p[4] * p[3]
-                + p[4] * p[7] - p[6] * p[5]
-                + p[6] * p[1] - p[0] * p[7];
-        return Math.abs(sum) * 0.5;
+        return com.github.yyyolo7a79.neovidecursor.ui.telemetry.TelemetryDetailWriter
+                .quadArea(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
     }
 
     // ==================== 生产 SpringTrail 反射驱动 ====================
@@ -754,7 +714,7 @@ public final class E01Replay {
             try {
                 return jumpedField.getBoolean(trail);
             } catch (Throwable t) {
-                return false;
+                throw new IllegalStateException("读取生产 SpringTrail.jumped 失败", t);
             }
         }
 
