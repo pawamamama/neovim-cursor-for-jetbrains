@@ -1,8 +1,9 @@
 # IntelliJ / Swing 绘制瓶颈调查计划（下一轮研究设计）
 
-> 建立：2026-11-14 · 状态：**只做研究设计，未执行**
-> 本轮（Phase 0/1）**没有下载网页、没有宣称读过原文、没有实现任何 FPS 功能**。
-> 本文只回答："下一轮要读什么、测什么、怎么判断、什么算完成"。
+> 建立：2026-11-14 · 状态：**2026-11-15 已执行（只读调查，未改行为）**
+> 执行结论见 [INTELLIJ-UI-RENDERING-RESEARCH.md](INTELLIJ-UI-RENDERING-RESEARCH.md)；
+> 原始证据见 [../sessions/2026-11-14-ui-rendering-research/EVIDENCE.md](../sessions/2026-11-14-ui-rendering-research/EVIDENCE.md)。
+> 本文保留为当时的实验设计，不代表执行结果；"本轮不做"等表述是设计阶段的历史口径。
 >
 > 相关：[ARCHITECTURE.md](../ARCHITECTURE.md) §2.7/§2.8 · [SCENARIOS.md](../SCENARIOS.md) ·
 > [design/ITERATIVE-DEVELOPMENT-UPGRADE-2026-11-14.md](ITERATIVE-DEVELOPMENT-UPGRADE-2026-11-14.md) §4.5

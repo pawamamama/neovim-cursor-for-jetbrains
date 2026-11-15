@@ -58,6 +58,8 @@
 
 | 日期 | 目录 | 完整 | 一句话结论 |
 |---|---|---|---|
+| 2026-11-15 | [2026-11-15-frame-telemetry](sessions/2026-11-15-frame-telemetry/) | `仅 P` | C1 帧测量层待执行：查找操作开停、只测焦点编辑器、内存定长缓冲 + 停止后出报告、热路径零分配；不改手感 |
+| 2026-11-14 | [2026-11-14-ui-rendering-research](sessions/2026-11-14-ui-rendering-research/) | `P+R` | R1/R2 原文 + 0.9.160 日志审计：`fps=` 非 tick、`[tick]`/`[paint]` 均为有偏采样；未定位瓶颈、未改代码；VSleep 仅台账 |
 | 2026-11-14 | [2026-11-14-comment-audit](sessions/2026-11-14-comment-audit/) | `P+R` | 修正 C-01…C-09 注释真实性（零行为变更）；6 文件剥注释后 `ALL_CODE_EQUIVALENT`，D0=0，门禁仅既有 `VSleep`/`VSleep2` 红 |
 | 2026-11-14 | [2026-11-14-engineering-baseline](sessions/2026-11-14-engineering-baseline/) | `P+R` | 0.9.160 ff-only 收编 main；冻结 jar/XML 基线；建立架构、变更契约、场景、上游规格与 UI 调查设计；工作区只列清单 |
 | 2026-11-10 | [2026-11-10-shape-golden](sessions/2026-11-10-shape-golden/) | `P+R` | 形状金表轮次；最终以 MAX_DT 1/30 + 删焦点吸附 + `VShapeGolden` 交付 0.9.160；旧 PROMPT 已标作废 |
