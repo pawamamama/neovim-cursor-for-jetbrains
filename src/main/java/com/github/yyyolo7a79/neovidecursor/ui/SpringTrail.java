@@ -389,6 +389,24 @@ final class SpringTrail {
     private Integer[] idxScratch;
 
     /**
+     * 【C1.1】帧测量只读：返回实际四角数组本身，<b>不复制、不分配</b>。
+     *
+     * <p>给同包的 {@code CaretAnimator} 在 {@code update(dt)} 前后取生产几何；
+     * 不提供任何算法、不改变物理状态。观测代码不得持有或修改返回的数组内容。
+     */
+    TrailCorner[] cornersForTelemetry() {
+        return corners;
+    }
+
+    /**
+     * 【C1.1】帧测量只读：本帧 {@code update(dt)} 是否会触发
+     * {@code assignRanks()} → 四角 {@code jump()}（即目标刚变化）。
+     */
+    boolean isJumpedForTelemetry() {
+        return jumped;
+    }
+
+    /**
      * 探针：当前中心点与四角是否自洽（用于断言「起飞后形状与源一致」）。
      */
     double[] cornersForProbe() {

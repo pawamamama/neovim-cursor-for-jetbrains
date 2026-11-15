@@ -634,6 +634,20 @@ public class CaretTrailPanel extends JComponent {
         return out;
     }
 
+    /**
+     * 【C1.1】帧测量只读快照：把第 {@code i} 个四边形的 9 个槽位
+     * （x0,y0…x3,y3,glow）拷进调用方预分配的数组。
+     *
+     * <p>与 {@link #quadForProbe(int)} 的区别：本方法不分配数组，供热路径使用。
+     * 读的是绘制循环真正消费的 {@code quads} 存储，不是影子副本。
+     */
+    public void copyQuadForTelemetry(int i, double[] out) {
+        if (i < 0 || i >= quadCount || out == null || out.length < QUAD_STRIDE) {
+            return;
+        }
+        System.arraycopy(quads, i * QUAD_STRIDE, out, 0, QUAD_STRIDE);
+    }
+
     /** 残影模式：写入残影列表（每项 [x, y, width, height, alpha]） */
     public void updateGhosts(@NotNull List<float[]> shapes) {
         ghosts.clear();
@@ -794,6 +808,8 @@ public class CaretTrailPanel extends JComponent {
      * 所以每次清空都留一行原因。
      */
     public void clearCorners(String reason) {
+        // 【C1.1】在真实清空调用处记录原因位图；测量关闭时首句返回。
+        FrameTelemetry.onClear(reason);
         clearCorners();
         CursorDiag.clearTrace(traceId, reason);
     }

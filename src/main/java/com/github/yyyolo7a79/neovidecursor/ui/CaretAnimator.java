@@ -5,6 +5,7 @@ import com.github.yyyolo7a79.neovidecursor.core.GlowIntensity;
 import com.github.yyyolo7a79.neovidecursor.core.NeovideConfig;
 import com.github.yyyolo7a79.neovidecursor.core.TrailCorner;
 import com.github.yyyolo7a79.neovidecursor.ui.telemetry.FrameTelemetry;
+import com.github.yyyolo7a79.neovidecursor.ui.telemetry.TelemetryDetailBuffers;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.diagnostic.Logger;
@@ -1694,6 +1695,8 @@ public class CaretAnimator implements Disposable, CaretListener {
         double rawDt = rawDtNs / 1_000_000_000.0;
         double dt = physicsStepSeconds(rawDt);
         boolean recovery = rawDt > RECOVERY_GAP_SECONDS;
+        // 【C1.1】recovery 分支码：0=none / 1=short-8ms / 2=long-raw-dt。
+        int recoveryDtCode = 0;
         lastNanos = now;
 
         // 【恢复检测：这一帧跨过了很长的时间】
@@ -1733,9 +1736,11 @@ public class CaretAnimator implements Disposable, CaretListener {
         //     → 离开几秒后回来，用户期待「光标已在新位置」，
         //        而不是补放一段几秒钟的拖尾动画
         if (recovery) {
-            dt = (rawDt <= RECOVERY_STEP_CAP_SECONDS)
+            boolean shortRecovery = rawDt <= RECOVERY_STEP_CAP_SECONDS;
+            dt = shortRecovery
                     ? ACTIVE_DELAY_MS / 1000.0     // 短停顿：按一帧推进 → 平滑展开
                     : rawDt;                       // 长停顿：一次性归位
+            recoveryDtCode = shortRecovery ? 1 : 2;
             smoothedIntervalMs = ACTIVE_DELAY_MS;
             // 紧随其后的那次"帧间隔测量"跨越了整段离开时间，不是真实帧间隔
             skipNextIntervalMeasurement = true;
@@ -1762,12 +1767,18 @@ public class CaretAnimator implements Disposable, CaretListener {
         }
         lastTickNanos = now;
 
+        // 【C1.1】记录真实 rawDt、recovery 分支之后真正喂给 tickSpring 的 dt。
+        // 关闭测量时 detailTickTiming 首句返回（一次 static boolean 读取）。
+        FrameTelemetry.detailTickTiming(rawDtNs, dt, recovery, recoveryDtCode);
+
         // 【BUG-016-2】把上一帧登记的「需要复查」搬进本帧生效集合，再清空 pending。
         // 必须在 refreshTarget 之前做。
         recheckThisFrame.clear();
         recheckThisFrame.addAll(recheckNextFrame);
         recheckNextFrame.clear();
+        long detailTargetReadStart = FrameTelemetry.detailTargetReadStart();
         boolean moved = refreshTarget(now);
+        FrameTelemetry.detailTargetReadEnd(detailTargetReadStart, moved);
         // 【2026-11-08 焦点归位 · 0.9.147】机会只对「焦点获得后的第一帧」有效：
         // 无论本帧是否归位、目标是否变化，都在这里无条件清掉。
         // 0.9.146 只在「目标变化时」消费，结果焦点回来后的第一次按键本身就是
@@ -1792,6 +1803,8 @@ public class CaretAnimator implements Disposable, CaretListener {
                 wasHidden = false;
                 forceResync = true;
             }
+            FrameTelemetry.detailTickNoGeometry(
+                    TelemetryDetailBuffers.DetailFlags.MISSING_NO_TRAIL, panel.quadCount());
             traceTick(rawDtNs, dt, recovery, content.isShowing(), 0, panel.quadCount(),
                     dispatchLagNs, sleepLateNs, edtWaitNs, System.nanoTime() - tickStart, "no-trail");
             return;
@@ -1810,6 +1823,8 @@ public class CaretAnimator implements Disposable, CaretListener {
             currentDelayNs = hiddenTierDelayNs(false);
             currentDelayMs = (int) (currentDelayNs / 1_000_000L);
             wasHidden = true;
+            FrameTelemetry.detailTickNoGeometry(
+                    TelemetryDetailBuffers.DetailFlags.MISSING_NOT_SHOWING, panel.quadCount());
             traceTick(rawDtNs, dt, recovery, false, activeTrails.size(), panel.quadCount(),
                     dispatchLagNs, sleepLateNs, edtWaitNs, System.nanoTime() - tickStart, "not-showing");
             return;
@@ -1834,10 +1849,15 @@ public class CaretAnimator implements Disposable, CaretListener {
         boolean anyAnimating;
         if (staticCaret) {
             // 控制台编辑器：只补画静止光标，不参与拖尾
+            FrameTelemetry.detailTickNoGeometry(
+                    TelemetryDetailBuffers.DetailFlags.MISSING_STATIC, panel.quadCount());
             anyAnimating = tickStaticCaret();
         } else if (config.trailMode == NeovideConfig.TrailMode.AFTERIMAGE) {
+            FrameTelemetry.detailTickNoGeometry(
+                    TelemetryDetailBuffers.DetailFlags.MISSING_AFTERIMAGE, panel.quadCount());
             anyAnimating = tickAfterimage(now, moved);
         } else {
+            FrameTelemetry.detailTickSpringBegin(activeTrails.size(), panel.quadCount());
             anyAnimating = tickSpring(dt, now);
         }
 
@@ -2026,10 +2046,14 @@ public class CaretAnimator implements Disposable, CaretListener {
             // 实测对比（同机同场景）：
             //   repaint           → 峰值 105.6 fps
             //   paintImmediately  → 峰值仅 36.9 fps，且重绘面积只有 1680px 时仍低至 8.9 fps
+            // 【C1.1】请求时刻在调用前记录，调用完成时刻在调用后记录；
+            // repaint() 调用本身与参数完全不变。
+            long detailRepaintStart = FrameTelemetry.detailBeforeRepaint();
             panel.repaint(x1, y1, x2 - x1, y2 - y1);
             // 【C1 帧测量】记录真实发出的 repaint 请求（时刻 / 面积 / 序号）。
             // 只记 TARGET 面板；关闭测量时首句即返回。
             FrameTelemetry.onRepaintRequest(traceId, x1, y1, x2 - x1, y2 - y1);
+            FrameTelemetry.detailAfterRepaint(detailRepaintStart, x1, y1, x2 - x1, y2 - y1);
         }
     }
 
@@ -3234,9 +3258,19 @@ public class CaretAnimator implements Disposable, CaretListener {
         // 多光标：逐光标推进物理
         boolean anyAnimating = false;
         boolean diagFrame = CursorDiag.shouldSample(frameSeq);
+        int detailTrailOrdinal = 0;
         for (SpringTrail trail : activeTrails) {
-            if (trail.update(dt)) {
-                anyAnimating = true;
+            // 【C1.1】update 前后各读一次生产四角；只观测，不改 update 的任何判断。
+            FrameTelemetry.detailTrailBegin(detailTrailOrdinal,
+                    System.identityHashCode(trail), trail.currentLine,
+                    trail.centerX, trail.centerY, trail.width, trail.height,
+                    trail.cornersForTelemetry(), trail.isJumpedForTelemetry());
+            try {
+                if (trail.update(dt)) {
+                    anyAnimating = true;
+                }
+            } finally {
+                FrameTelemetry.detailTrailEnd();
             }
             if (diagFrame) {
                 int branchTrailId = System.identityHashCode(trail);
@@ -3254,6 +3288,7 @@ public class CaretAnimator implements Disposable, CaretListener {
                     }
                 }
             }
+            detailTrailOrdinal++;
         }
 
         // 【0.9.126】清理已消失的 trail 的辉光状态，避免旧状态串到新光标。
@@ -3366,6 +3401,8 @@ public class CaretAnimator implements Disposable, CaretListener {
             fillQuadXs(quadScratchX, trail.corners);
             fillQuadYs(quadScratchY, trail.corners);
             panel.addQuad(quadScratchX, quadScratchY, trailGlow);
+            // 【C1.1】读完面板实际槽位再算「本帧画了什么」，不重读 SpringTrail。
+            FrameTelemetry.detailQuadAdded(diagIdx, panel);
 
             if (diagFrame) {
                 // I2 / I3：单光标的偏移合理性

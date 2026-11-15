@@ -87,6 +87,15 @@
                 text="Neovide 光标：停止帧测量"
                 description="结束当前测量，写汇总与原始数据到日志目录"/>
 
+        <!--
+          【C1.1 E01 取证】录屏标记：只在查找操作里出现，无 add-to-group。
+          它只写一条 manual-e01 事件（时刻 + 最近 TARGET），不读文本/键名、不改编辑器内容。
+        -->
+        <action id="NeovideCursor.FrameTelemetry.MarkE01"
+                class="com.github.yyyolo7a79.neovidecursor.ui.telemetry.MarkE01Action"
+                text="Neovide 光标：标记 E01 录屏事件"
+                description="在录屏中打一个时间标记；只记录时刻与最近一次 TARGET 关联"/>
+
 
         <!--
           【0.9.6 / M1】Tools 菜单只留 3 项：常驻刷新 + 动画预设 + 颜色预设。

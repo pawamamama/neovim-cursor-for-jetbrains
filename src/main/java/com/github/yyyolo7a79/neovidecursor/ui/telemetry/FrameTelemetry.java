@@ -1,7 +1,9 @@
 package com.github.yyyolo7a79.neovidecursor.ui.telemetry;
 
+import com.github.yyyolo7a79.neovidecursor.core.TrailCorner;
 import com.github.yyyolo7a79.neovidecursor.settings.NeovideCursorSettings;
 import com.github.yyyolo7a79.neovidecursor.settings.SettingsField;
+import com.github.yyyolo7a79.neovidecursor.ui.CaretTrailPanel;
 import com.intellij.ide.plugins.IdeaPluginDescriptor;
 import com.intellij.ide.plugins.PluginManagerCore;
 import com.intellij.openapi.application.Application;
@@ -12,9 +14,12 @@ import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.extensions.PluginId;
 
 import javax.swing.JComponent;
+import javax.swing.SwingUtilities;
+import java.awt.Component;
 import java.awt.DisplayMode;
 import java.awt.Graphics;
 import java.awt.GraphicsConfiguration;
+import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
 import java.nio.file.Path;
 import java.util.List;
@@ -131,6 +136,10 @@ public final class FrameTelemetry {
         displayScale = -1f;
         displayCaptured = false;
         buffers = new TelemetryBuffers(TelemetryBuffers.DEFAULT_CAPACITY);
+        // C1.1：detail 层与 C1 同生命周期；不加设置项、不单独开停。
+        FrameDetailTelemetry.start(buffers,
+                TelemetryDetailBuffers.DEFAULT_TICK_CAPACITY,
+                TelemetryDetailBuffers.DEFAULT_ROW_CAPACITY);
         enabled = true;
         startAutoStopTimer();
         LOG.info("neovide-cursor telemetry: 开始测量 scenario=" + selected.id);
@@ -151,6 +160,7 @@ public final class FrameTelemetry {
         }
         enabled = false;
         stopAutoStopTimer();
+        TelemetryDetailBuffers detachedDetail = FrameDetailTelemetry.detach();
         TelemetryBuffers detached = buffers;
         buffers = null;
         long endNs = System.nanoTime();
@@ -163,7 +173,8 @@ public final class FrameTelemetry {
             return false;
         }
         TelemetrySnapshot snapshot = new TelemetrySnapshot(
-                detached, scenario, reason, windowStartNs, endNs, wallStartMs, endMs,
+                detached, detachedDetail, scenario, reason, windowStartNs, endNs,
+                wallStartMs, endMs,
                 pluginVersion, ideNameBuild, javaVersion, osName,
                 settingsDump, settingsAvailable, diagLogging,
                 displayRefreshHz, displayScale, settingsError);
@@ -259,6 +270,8 @@ public final class FrameTelemetry {
         displayCaptured = true;
         resetTickScratch();
         buffers = new TelemetryBuffers(capacity);
+        // C1.1 detail 不随 startForProbe 创建：C1 的零分配探针只测 C1 自身；
+        // detail 探针用 FrameDetailTelemetry.attachForProbe 显式挂载。
         enabled = true;
         return true;
     }
@@ -266,6 +279,7 @@ public final class FrameTelemetry {
     /** 探针用：丢弃会话，不写报告、不发通知。 */
     public static void stopForProbe() {
         enabled = false;
+        FrameDetailTelemetry.stopForProbe();
         buffers = null;
         stopAutoStopTimer();
         currentTargetTraceId = 0;
@@ -302,8 +316,14 @@ public final class FrameTelemetry {
             if (tickCategory == TelemetryCategory.TARGET) {
                 currentTargetTraceId = traceId;
                 captureNow = !displayCaptured && content != null;
-            } else if (currentTargetTraceId == traceId) {
-                currentTargetTraceId = 0;
+                // C1.1：detail tick 行与 C1 的 tick_seq 一一对应（同为 TARGET 计数）。
+                FrameDetailTelemetry.beginTick(traceId, b.tickCount(), startNs,
+                        dueNs, postedNs, content);
+            } else {
+                if (currentTargetTraceId == traceId) {
+                    currentTargetTraceId = 0;
+                }
+                FrameDetailTelemetry.beginNonTargetTick();
             }
         } finally {
             b.exitHook(sampleStart);
@@ -330,6 +350,7 @@ public final class FrameTelemetry {
                 if (tickCategory == TelemetryCategory.TARGET) {
                     b.appendTick(tickStartNs, endNs, tickDueNs, tickPostedNs,
                             expectedDelayNs, traceId, frameActive);
+                    FrameDetailTelemetry.endTick(endNs);
                 } else {
                     b.addNonTargetTick(traceId, tickKind, tickCategory.ordinal(),
                             endNs - tickStartNs);
@@ -342,7 +363,7 @@ public final class FrameTelemetry {
         if (!recorded) {
             return;
         }
-        maybeStop(endNs - windowStartNs, b.isFull());
+        maybeStop(endNs - windowStartNs, b.isFull() || FrameDetailTelemetry.isFull());
     }
 
     /**
@@ -432,6 +453,7 @@ public final class FrameTelemetry {
         if (pendingCaretEventNs == 0L) {
             pendingCaretEventNs = now;
         }
+        FrameDetailTelemetry.onCaretEvent(traceId, now);
     }
 
     /** 一次 {@code paintComponent} 开始（EDT）。裁剪区用传入的 Rectangle 读取，不分配。 */
@@ -451,12 +473,20 @@ public final class FrameTelemetry {
         long sampleStart = b.enterHook();
         try {
             Rectangle clip = g.getClipBounds(CLIP_SCRATCH);
-            if (clip == null) {
-                b.beginPaint(startNs, 0, 0, 0, 0, pendingCaretEventNs);
-            } else {
-                b.beginPaint(startNs, clip.x, clip.y, clip.width, clip.height,
-                        pendingCaretEventNs);
+            int clipX = 0;
+            int clipY = 0;
+            int clipW = 0;
+            int clipH = 0;
+            if (clip != null) {
+                clipX = clip.x;
+                clipY = clip.y;
+                clipW = clip.width;
+                clipH = clip.height;
             }
+            b.beginPaint(startNs, clipX, clipY, clipW, clipH, pendingCaretEventNs);
+            FrameDetailTelemetry.paintStart(traceId, startNs, clipX, clipY, clipW, clipH,
+                    b.lastCoalesced(), b.lastEarliestRequestSeq(),
+                    b.lastEarliestRequestNs(), b.lastUnionArea());
             pendingCaretEventNs = 0L;
         } finally {
             b.exitHook(sampleStart);
@@ -480,12 +510,139 @@ public final class FrameTelemetry {
         try {
             if (paintIsTarget) {
                 b.endPaint(endNs);
+                FrameDetailTelemetry.paintEnd(endNs);
             } else {
                 b.addNonTargetPaint(traceId, b.nonTargetKindOf(traceId),
                         b.nonTargetCategoryOf(traceId), cost);
             }
         } finally {
             b.exitHook(sampleStart);
+        }
+    }
+
+    // ==================== C1.1 detail 门面包装 ====================
+
+    /**
+     * detail 层：rawDt / 实际喂给 {@code tickSpring()} 的 dt（秒）/ recovery 分支码。
+     * 关闭时首句返回；开启时只做一次乘法与取整，不分配。
+     */
+    public static void detailTickTiming(long rawDtNs, double dtSeconds,
+                                        boolean recovery, int code) {
+        if (!enabled) {
+            return;
+        }
+        FrameDetailTelemetry.tickTiming(rawDtNs,
+                Math.round(dtSeconds * 1_000_000_000.0), recovery, code);
+    }
+
+    /** detail 层：包住 {@code refreshTarget(now)} 的计时起点；关闭时返回 0（不取时钟）。 */
+    public static long detailTargetReadStart() {
+        return enabled ? FrameDetailTelemetry.targetReadStart() : 0L;
+    }
+
+    public static void detailTargetReadEnd(long startNs, boolean changed) {
+        if (!enabled) {
+            return;
+        }
+        FrameDetailTelemetry.targetReadEnd(startNs, changed);
+    }
+
+    /** 没有弹簧几何的 tick：只记缺失原因与真实 quad 数，不伪造四角。 */
+    public static void detailTickNoGeometry(int missingFlag, int quadAfter) {
+        if (!enabled) {
+            return;
+        }
+        FrameDetailTelemetry.tickNoGeometry(missingFlag, quadAfter);
+    }
+
+    public static void detailTickSpringBegin(int trailCount, int quadBefore) {
+        if (!enabled) {
+            return;
+        }
+        FrameDetailTelemetry.tickSpringBegin(trailCount, quadBefore);
+    }
+
+    public static void detailTrailBegin(int ordinal, int trailId, int currentLine,
+                                        double cx, double cy, double w, double h,
+                                        TrailCorner[] corners, boolean jumped) {
+        if (!enabled) {
+            return;
+        }
+        FrameDetailTelemetry.trailBegin(ordinal, trailId, currentLine, cx, cy, w, h,
+                corners, jumped);
+    }
+
+    public static void detailTrailEnd() {
+        if (!enabled) {
+            return;
+        }
+        FrameDetailTelemetry.trailEnd();
+    }
+
+    public static void detailQuadAdded(int ordinal, CaretTrailPanel panel) {
+        if (!enabled) {
+            return;
+        }
+        FrameDetailTelemetry.quadAdded(ordinal, panel);
+    }
+
+    /** 真实 {@code panel.repaint(...)} 之前取时刻；关闭时返回 0。 */
+    public static long detailBeforeRepaint() {
+        return enabled ? FrameDetailTelemetry.beforeRepaint() : 0L;
+    }
+
+    public static void detailAfterRepaint(long startNs, int x, int y, int w, int h) {
+        if (!enabled) {
+            return;
+        }
+        FrameDetailTelemetry.afterRepaint(startNs, x, y, w, h);
+    }
+
+    /** 真实 {@code panel.clearCorners(reason)} 调用处。 */
+    public static void onClear(String reason) {
+        if (!enabled) {
+            return;
+        }
+        FrameDetailTelemetry.onClear(reason);
+    }
+
+    /**
+     * 录屏标记（唯一新增用户入口，只在查找操作里出现）。
+     *
+     * <p>只把当前时刻写成一条 {@code manual-e01} 事件，不改编辑器内容、不记录键名。
+     * 查找操作弹窗可能暂时拿走编辑器焦点，所以关联的是「最近一个 TARGET」，
+     * 而不是当前 {@code focusOwner}。
+     */
+    public static int markE01() {
+        if (!enabled) {
+            notifier.info("E01 标记", "当前没有测量。先执行「Neovide 光标：开始帧测量」。");
+            return -1;
+        }
+        long now = System.nanoTime();
+        boolean focusInAction = !isFocusOnLatestTarget();
+        int seq = FrameDetailTelemetry.markE01(now, focusInAction);
+        if (seq < 0) {
+            notifier.warn("neovide-cursor telemetry: E01 标记未写入（detail 缓冲已满）", null);
+            notifier.error("E01 标记失败", "detail 事件缓冲已满；测量即将自动停止。");
+            return -1;
+        }
+        notifier.info("E01 标记已记录", "标记 #" + seq
+                + (focusInAction ? "（焦点在弹窗上，已标 focus-in-action）" : "")
+                + "。继续操作，结束后停止测量。");
+        return seq;
+    }
+
+    private static boolean isFocusOnLatestTarget() {
+        try {
+            JComponent content = FrameDetailTelemetry.latestTargetContentForProbe();
+            if (content == null) {
+                return false;
+            }
+            Component focus = KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                    .getFocusOwner();
+            return focus != null && SwingUtilities.isDescendingFrom(focus, content);
+        } catch (Throwable t) {
+            return false;
         }
     }
 

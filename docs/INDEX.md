@@ -29,7 +29,8 @@
 |---|---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 357 | **当前真实调用链 / 模块边界 / MAX_DT 职责 / 已验证 vs 待验证** |
 | [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md) | 176 | **每轮任务的权限、必跑检查与停止条件** |
-| [SCENARIOS.md](SCENARIOS.md) | 170 | **S01–S08 真实场景目录**（手工，未自动化） |
+| [SCENARIOS.md](SCENARIOS.md) | 182 | **S01–S08 + E01 真实场景目录**（手工，未自动化） |
+| [E01-FRAME-EVIDENCE.md](E01-FRAME-EVIDENCE.md) | 239 | **C1.1 E01 逐帧取证**：schema=2 字段、data_flags、离线重放与录屏标记步骤 |
 | [upstream/SOURCE.md](upstream/SOURCE.md) | 66 | 真上游来源、版本、文件哈希、复核命令 |
 | [upstream/BEHAVIOR.md](upstream/BEHAVIOR.md) | 117 | 真上游行为规则表（参数 / jump / 弹簧 / rank / dt） |
 | [upstream/DEVIATIONS.md](upstream/DEVIATIONS.md) | 105 | 与真上游的偏差，逐条分类为源码事实 / 产品选择 / 待验证 |
@@ -53,11 +54,13 @@
 > 完整性标记：`P+R` = PROMPT + REPORT 齐全 / `仅 R` = 只有 REPORT / `仅 P` = 只有 PROMPT /
 > `其他` = 只有交接文档 / `空` = 目录里没有文件。
 >
-> 计数口径：`ls -d docs/sessions/*/ | wc -l`（当前 **23 个目录**）·
+> 计数口径：`ls -d docs/sessions/*/ | wc -l`（当前 **28 个目录**）·
 > `git ls-files 'docs/sessions/*.md' | wc -l`（当前 **37 份 md**）。
 
 | 日期 | 目录 | 完整 | 一句话结论 |
 |---|---|---|---|
+| 2026-11-15 | [2026-11-15-e01-frame-evidence](sessions/2026-11-15-e01-frame-evidence/) | `P+R` | C1.1 E01 逐帧取证交付 0.9.162：detail 六条流（schema=2）、MarkE01、离线重放；schema=1 不变；只测不改，根因未定位 |
+| 2026-11-15 | [2026-11-15-s01-s08-acceptance](sessions/2026-11-15-s01-s08-acceptance/) | `仅 R` | C1 的 S01–S08 实机验收：EDT 等待主导长间隔；E01 断带不是 tick 频率问题；C1 无逐帧几何 |
 | 2026-11-15 | [2026-11-15-frame-telemetry](sessions/2026-11-15-frame-telemetry/) | `P+R` | C1 帧测量层交付 0.9.161：Ctrl+Shift+A 开停、只测 TARGET、定长缓冲、停止后出汇总+CSV；关闭零开销、开启零分配；未改手感 |
 | 2026-11-14 | [2026-11-14-ui-rendering-research](sessions/2026-11-14-ui-rendering-research/) | `P+R` | R1/R2 原文 + 0.9.160 日志审计：`fps=` 非 tick、`[tick]`/`[paint]` 均为有偏采样；未定位瓶颈、未改代码；VSleep 仅台账 |
 | 2026-11-14 | [2026-11-14-comment-audit](sessions/2026-11-14-comment-audit/) | `P+R` | 修正 C-01…C-09 注释真实性（零行为变更）；6 文件剥注释后 `ALL_CODE_EQUIVALENT`，D0=0，门禁仅既有 `VSleep`/`VSleep2` 红 |

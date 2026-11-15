@@ -79,6 +79,13 @@ if ($LASTEXITCODE -ne 0) { throw '源码树编译失败' }
 if (Test-Path -LiteralPath $probeDir) { Remove-Item -LiteralPath $probeDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $probeDir | Out-Null
 $vprobes = @(Get-ChildItem -LiteralPath $toolDir -Filter 'V*.java' | ForEach-Object { $_.FullName })
+# 【2026-11-15】C1.1：VE01Replay 要调用 tools/e01-replay/E01Replay.java，
+# 把该目录的源码一起编译进探针输出目录（只多一个源文件，不改源码树）。
+$e01Dir = Join-Path $repoRoot 'tools\e01-replay'
+if (Test-Path -LiteralPath $e01Dir) {
+    $vprobes += @(Get-ChildItem -LiteralPath $e01Dir -Filter '*.java' |
+        ForEach-Object { $_.FullName })
+}
 Step "javac V 探针（$($vprobes.Count) 个）"
 # 【0.9.88 修复：命令行超长】
 #
@@ -314,7 +321,16 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         # 统计公式与时间加权 / TARGET 分类断段 / 带符号量 / repaint-paint 配对 /
         # 自动停止 / 输出上限与文档表头逐字一致 / 热路径源码黑名单 /
         # core 架构边界 / 失败不静默 / 入口结构。
-        'VFrameTelemetry')
+        'VFrameTelemetry',
+        # 【2026-11-15】C1.1 E01 逐帧取证（D-1..D-14）：detail 层开关零开销 /
+        # 开启零分配 / rawDt-dt-recovery 同源 / 只记 TARGET / 多 trail 不串位 /
+        # 面积与 NaN / 短路与 unresolved / 真实 quads 快照 / repaint-paint 配对 /
+        # 事件关联 / schema=1 不变与 schema=2 列数 / 有界满停 / 失败不静默 / core 边界。
+        'VFrameDetailTelemetry',
+        # 【2026-11-15】E01 离线重放（R-1..R-7）：调用生产 SpringTrail 的证明 /
+        # 合成事件与时长 / fixed-dt 墙钟对齐 / 容差与部分重放 / 面积与 masks /
+        # 坏 CSV 显式失败 / headless 与不覆盖输出。
+        'VE01Replay')
         # ↑ 数组到此闭合（这个右括号 0.9.83 之后一直缺失，
         #   整份脚本从那时起就 ParseError，从未真正执行过 —— 详见审计报告）。
 # VSlopeMigration 锁 0.9.81 斜度默认值变更的迁移：

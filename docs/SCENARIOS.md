@@ -140,6 +140,18 @@ ID / 目的 / 初始文本与光标 / 字体与行高 / 操作序列
 | 关联观测 | `VFocusSnap`、`[tick]` 的 `recovery` / `dispatchLag`、`EdtWatchdog` |
 | 当前状态 | **半自动**；实机必须看 |
 
+### E01 Enter 新行 / Backspace 合并（临时场景，2026-11-15）
+
+| 项 | 内容 |
+|---|---|
+| 目的 | Enter 产生真实新行（行数 +1）/ Backspace 合并行（行数 −1）时的断带、飘忽 |
+| 初始文本 | 用户真实代码文件（不使用合成文本） |
+| 操作 | 静置 1 秒 → 一次 Enter → 观察 1–2 秒 → 打一次「标记 E01 录屏事件」→ 一次 Backspace → 观察 1–2 秒 → 再打标记 |
+| 配置 | `crossShapeExperiment=false` / `true` 各一轮，只改该开关；关闭旧诊断日志 |
+| 采集 | C1.1 开停（Ctrl+Shift+A），产出 `detail-*` 六份 CSV + schema=1 的 frames.csv；外部录屏 |
+| 验收目标 | **尚未自动化**；断带是否可见由用户录屏裁决；执行会话只负责把视频时间/标记映射到 tick/四角/repaint/paint |
+| 当前状态 | **手工**；字段与重放步骤见 [E01-FRAME-EVIDENCE.md](E01-FRAME-EVIDENCE.md) |
+
 ### S08 多光标 / 滚动 / 隐藏编辑器
 
 | 项 | 内容 |

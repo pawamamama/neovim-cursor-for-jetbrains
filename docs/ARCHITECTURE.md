@@ -1,8 +1,8 @@
 # 当前架构（0.9.161 开发基线）
 
 > `@verified 2026-11-15`：本文基于 0.9.161（0.9.160 手感基线 + C1 测量层）的源码核对。
-> 实测规模（2026-11-15）：生产代码 **50 个文件 / 25,801 行**（`wc -l`）；探针 **140 个文件 / 39,215 行**，
-> 其中 **125 个 `V*.java`、124 个注册进门禁**；已装 jar 内 `<version>0.9.161</version>`。
+> 实测规模（2026-11-15）：生产代码 **54 个文件 / 27,783 行**（`wc -l`）；探针 **142 个文件 / 40,263 行**，
+> 其中 **127 个 `V*.java`、126 个注册进门禁**；本轮目标 jar 内 `<version>0.9.162</version>`。
 >
 > **本文管"现在真实长什么样"，不管"以后应该长什么样"。** 以后的模块边界见
 > [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md)；为什么这样决定见
@@ -195,6 +195,21 @@ if (animationLength <= dt || Math.abs(position) < 0.001) {
 
 **它不能证明屏幕呈现帧率**：屏幕呈现需要 PresentMon / 高速录屏（下一轮 C2）。
 
+### 2.10 C1.1 E01 逐帧取证层（0.9.162）
+
+在 C1 之上增加**默认关闭、只测不改**的 detail 层，复用同一对开停 action：
+
+| 项 | 现状 |
+|---|---|
+| 生命周期 | 与 C1 同开同关；`FrameTelemetry.start` 创建 `FrameDetailTelemetry` + `TelemetryDetailBuffers`，`stop` 一起摘给后台 |
+| 钩子 | `tick()`（rawDt/实际 dt/recovery 分支码/refreshTarget 耗时）、`tickSpring()`（每 trail update 前后四角 + 目标）、`CaretTrailPanel.addQuad` 后的真实 `quads` 槽位、`repaintRegion` 调用前后、`paintComponent` 裁剪区与配对、`clearCorners(reason)`、`caretPositionChanged`、MarkE01 |
+| 输出 | `PathManager.getLogDir()/neovide-cursor-telemetry/` 下 6 份 `schema=2` CSV：detail-ticks/trails/quads/repaints/paints/events；schema=1 的 `frames.csv` 14 列不变 |
+| 边界 | `core/**` 不 import `ui.telemetry`；`SpringTrail` 只加两个只读包内访问器；不改 update/setTarget/assignRanks；不加设置字段 |
+| 离线工具 | `tools/e01-replay/E01Replay.java`：反射调用**生产** `SpringTrail`，输出 recorded-dt / fixed-dt-1/120 / fixed-dt-1/60 / reference；实机输入缺历史时标「部分重放」 |
+| 守门 | `VFrameDetailTelemetry` D-1…D-14、`VE01Replay` R-1…R-7 |
+
+**它仍不是屏幕呈现证据**：断带是否可见只能由用户录屏裁决；内部几何/请求记录只用于定位候选层。
+
 ---
 
 ## 3. 模块边界：现状 vs 目标
@@ -312,7 +327,7 @@ if (animationLength <= dt || Math.abs(position) < 0.001) {
 | main 已包含 0.9.160 的两个提交（ff-only，无 merge 提交） | `git log --oneline` |
 | `src/main/java` 与 `tools/settings-probe` 相对 0.9.160 基线零 diff | 本轮验证命令（见 REPORT） |
 | `core/NeovideConfig.java` 零 diff（D0） | 同上 |
-| 探针 125 个 `V*.java` / 140 个 `*.java` / 124 个注册 | 实测命令（2026-11-15） |
+| 探针 127 个 `V*.java` / 142 个 `*.java` / 126 个注册 | 实测命令（2026-11-15） |
 | `MAX_DT = 1/30`、焦点吸附已删、`FOCUS_ACTIVE_FRAMES` 保留 | 源码 + 0.9.160 REPORT |
 | `TrailCorner` 仍 import `ui.CursorDiag` | `grep` |
 | `AnimationPreview` 仍有独立 `assignRanks` | `grep` + 源码注释 |

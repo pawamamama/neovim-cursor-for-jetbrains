@@ -77,6 +77,8 @@ public final class TelemetryBuffers {
     private final int[] pendY;
     private final int[] pendW;
     private final int[] pendH;
+    /** C1.1：请求在本流里的稳定序号（= repaint 行号），供 paint 配对回溯。 */
+    private final int[] pendSeq;
     private int pendHead;
     private int pendCount;
     private long pendDropped;
@@ -134,12 +136,14 @@ public final class TelemetryBuffers {
     private final int[] keepY = new int[MAX_PENDING_REQUESTS];
     private final int[] keepW = new int[MAX_PENDING_REQUESTS];
     private final int[] keepH = new int[MAX_PENDING_REQUESTS];
+    private final int[] keepSeq = new int[MAX_PENDING_REQUESTS];
 
     // 最近一次 beginPaint 的中间结果（endPaint 用）
     private long lastPaintStartNs;
     private int lastClipArea;
     private int lastCoalesced;
     private long lastEarliestNs;
+    private int lastEarliestSeq;
     private long lastUnionArea;
     private int lastRegionExtMilli;
     private long lastCaretEventNs;
@@ -169,6 +173,7 @@ public final class TelemetryBuffers {
         pendY = new int[MAX_PENDING_REQUESTS];
         pendW = new int[MAX_PENDING_REQUESTS];
         pendH = new int[MAX_PENDING_REQUESTS];
+        pendSeq = new int[MAX_PENDING_REQUESTS];
 
         paintStartNs = new long[capacity];
         paintEndNs = new long[capacity];
@@ -240,6 +245,7 @@ public final class TelemetryBuffers {
      */
     public boolean addRepaintRequest(long nowNs, int x, int y, int w, int h) {
         boolean streamOk = true;
+        int seq = repaintCount;
         if (repaintCount >= repaintCapacity) {
             streamOk = false;
         } else {
@@ -251,11 +257,11 @@ public final class TelemetryBuffers {
             repaintH[i] = h;
             repaintCount = i + 1;
         }
-        addPending(nowNs, x, y, w, h);
+        addPending(seq, nowNs, x, y, w, h);
         return streamOk;
     }
 
-    private void addPending(long nowNs, int x, int y, int w, int h) {
+    private void addPending(int seq, long nowNs, int x, int y, int w, int h) {
         if (pendCount == MAX_PENDING_REQUESTS) {
             pendHead = (pendHead + 1) % MAX_PENDING_REQUESTS;
             pendCount--;
@@ -267,6 +273,7 @@ public final class TelemetryBuffers {
         pendY[idx] = y;
         pendW[idx] = w;
         pendH[idx] = h;
+        pendSeq[idx] = seq;
         pendCount++;
     }
 
@@ -287,6 +294,7 @@ public final class TelemetryBuffers {
         lastCaretEventNs = caretEventNs;
         lastCoalesced = 0;
         lastEarliestNs = -1L;
+        lastEarliestSeq = -1;
         lastUnionArea = -1L;
         lastRegionExtMilli = -1;
         lastClipArea = (clipW > 0 && clipH > 0) ? clipW * clipH : 0;
@@ -319,6 +327,7 @@ public final class TelemetryBuffers {
                 long t = pendTimeNs[idx];
                 if (lastEarliestNs < 0L || t < lastEarliestNs) {
                     lastEarliestNs = t;
+                    lastEarliestSeq = pendSeq[idx];
                 }
             } else {
                 keepTime[kept] = pendTimeNs[idx];
@@ -326,6 +335,7 @@ public final class TelemetryBuffers {
                 keepY[kept] = y;
                 keepW[kept] = w;
                 keepH[kept] = h;
+                keepSeq[kept] = pendSeq[idx];
                 kept++;
             }
         }
@@ -336,6 +346,7 @@ public final class TelemetryBuffers {
             pendY[k] = keepY[k];
             pendW[k] = keepW[k];
             pendH[k] = keepH[k];
+            pendSeq[k] = keepSeq[k];
         }
         pendHead = 0;
         pendCount = kept;
@@ -603,6 +614,28 @@ public final class TelemetryBuffers {
         return pendDropped;
     }
 
+    // ==================== C1.1 detail 只读访问器 ====================
+
+    /** 本 paint 覆盖的未消费请求数（{@code beginPaint} 刚算出的值）。 */
+    public int lastCoalesced() {
+        return lastCoalesced;
+    }
+
+    /** 被覆盖请求里最早的时刻；-1 = 无。 */
+    public long lastEarliestRequestNs() {
+        return lastEarliestNs;
+    }
+
+    /** 被覆盖请求里最早那个的稳定序号；-1 = 无。 */
+    public int lastEarliestRequestSeq() {
+        return lastEarliestSeq;
+    }
+
+    /** 被覆盖请求的面积并集；-1 = 未知。 */
+    public long lastUnionArea() {
+        return lastUnionArea;
+    }
+
     public long nonTargetDropped() {
         return ntDropped;
     }
@@ -624,9 +657,9 @@ public final class TelemetryBuffers {
         long repaint = (long) repaintCapacity * (8L + 4L * 4);
         long paint = (long) capacity * (8L * 5 + 4L * 3);
         long caret = (long) capacity * 8L;
-        long pending = (long) MAX_PENDING_REQUESTS * (8L + 4L * 4);
+        long pending = (long) MAX_PENDING_REQUESTS * (8L + 4L * 5);
         long nonTarget = (long) MAX_NON_TARGET * (4L * 3 + 8L * 4);
-        long scratch = (long) MAX_UNION_RECTS * 16L + (long) MAX_PENDING_REQUESTS * 24L;
+        long scratch = (long) MAX_UNION_RECTS * 16L + (long) MAX_PENDING_REQUESTS * 28L;
         return tick + repaint + paint + caret + pending + nonTarget + scratch;
     }
 }

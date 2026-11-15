@@ -1,6 +1,7 @@
 # 帧测量层（C1）使用与口径
 
-> 建立：2026-11-15 · 版本：0.9.161 · 状态：活文档
+> 建立：2026-11-15 · 版本：0.9.161（C1 口径不变；C1.1 detail 层见
+> [E01-FRAME-EVIDENCE.md](E01-FRAME-EVIDENCE.md)）· 状态：活文档
 > 守门探针：`tools/settings-probe/VFrameTelemetry.java`（T-1…T-12）
 > 相关：[SCENARIOS.md](SCENARIOS.md) · [ARCHITECTURE.md](ARCHITECTURE.md) ·
 > [design/INTELLIJ-UI-RENDERING-RESEARCH.md](design/INTELLIJ-UI-RENDERING-RESEARCH.md)

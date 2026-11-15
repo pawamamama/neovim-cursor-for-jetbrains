@@ -1,6 +1,6 @@
 # 开发档案 —— 从这里开始
 
-> **版本：v0.9.161**（0.9.160 手感基线 + C1 帧测量层 · 最后更新：2026-11-15）
+> **版本：v0.9.162**（0.9.161 C1 帧测量层 + C1.1 E01 逐帧取证 detail 层 · 最后更新：2026-11-15）
 >
 > **这一页是导航页，不是状态真值。** 版本 / 探针数 / 工作区 / main 状态一律看 `CLAUDE.md` §二
 > （唯一状态源）。本页只保留 `VDocCheck` D-1/D-2 要求的版本号与探针数两行，其余数字不在此维护（防漂移）。
@@ -20,8 +20,8 @@ Gradle 也完整入库（`build.gradle.kts` / `gradlew` / `gradle/wrapper/`）�
 
 **规模**（2026-11-14 实测，`wc -l` 口径）：
 ```
-生产代码   src/main/java/.../neovidecursor/   38 文件 / 22,804 行
-探针       tools/settings-probe/*.java        140 文件 / 39,215 行（125 个 V*.java）
+生产代码   src/main/java/.../neovidecursor/   54 文件 / 27,783 行
+探针       tools/settings-probe/*.java        142 文件 / 40,263 行（127 个 V*.java）
 基准程序   tools/bench/Bench*.java            16 个
 ```
 

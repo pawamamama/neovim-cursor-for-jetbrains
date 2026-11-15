@@ -46,22 +46,26 @@ public final class TelemetryReportWriter {
     private TelemetryReportWriter() {
     }
 
-    /** 写出结果。失败时 {@link #error} 非 null，两个路径可能只有一个存在。 */
+    /** 写出结果。失败时 {@link #error} 非 null，已写出的路径仍保留。 */
     public static final class WriteResult {
         public final boolean ok;
         public final Path summaryPath;
         public final Path csvPath;
         public final long summaryBytes;
         public final long csvBytes;
+        /** C1.1 的六份 detail 文件；null = 本次没有 detail。 */
+        public final TelemetryDetailWriter.DetailWriteResult detail;
         public final String error;
 
         WriteResult(boolean ok, Path summaryPath, Path csvPath,
-                    long summaryBytes, long csvBytes, String error) {
+                    long summaryBytes, long csvBytes,
+                    TelemetryDetailWriter.DetailWriteResult detail, String error) {
             this.ok = ok;
             this.summaryPath = summaryPath;
             this.csvPath = csvPath;
             this.summaryBytes = summaryBytes;
             this.csvBytes = csvBytes;
+            this.detail = detail;
             this.error = error;
         }
     }
@@ -79,20 +83,27 @@ public final class TelemetryReportWriter {
             csvPath = dir.resolve(base + "-frames.csv");
 
             csvBytes = writeCsv(snap, csvPath);
-            String summary = buildStableSummary(snap, analysis, csvBytes, 0L);
+            TelemetryDetailWriter.DetailWriteResult detailResult =
+                    TelemetryDetailWriter.write(snap.detail, dir, base);
+            String summary = buildStableSummary(snap, analysis, csvBytes, 0L, detailResult);
             if (summary.getBytes(StandardCharsets.UTF_8).length > SUMMARY_MAX_BYTES) {
                 // 截断后「本文件 N 字节」必须重新按截断后的长度算，否则报告自报的数字偏大。
                 String once = truncateUtf8(summary, SUMMARY_MAX_BYTES);
                 long truncatedBytes = once.getBytes(StandardCharsets.UTF_8).length;
-                summary = buildStableSummary(snap, analysis, csvBytes, truncatedBytes);
+                summary = buildStableSummary(snap, analysis, csvBytes, truncatedBytes, detailResult);
             }
             summary = truncateUtf8(summary, SUMMARY_MAX_BYTES);
             Files.writeString(summaryPath, summary, StandardCharsets.UTF_8);
             summaryBytes = Files.size(summaryPath);
-            return new WriteResult(true, summaryPath, csvPath, summaryBytes, csvBytes, null);
+            if (!detailResult.ok) {
+                return new WriteResult(false, summaryPath, csvPath, summaryBytes, csvBytes,
+                        detailResult, "detail: " + detailResult.error);
+            }
+            return new WriteResult(true, summaryPath, csvPath, summaryBytes, csvBytes,
+                    detailResult, null);
         } catch (IOException | RuntimeException e) {
             return new WriteResult(false, summaryPath, csvPath, summaryBytes, csvBytes,
-                    e.getClass().getSimpleName() + ": " + e.getMessage());
+                    null, e.getClass().getSimpleName() + ": " + e.getMessage());
         }
     }
 
@@ -161,22 +172,24 @@ public final class TelemetryReportWriter {
      * <p>两处字节数用固定宽度 12 字符，替换不会改变长度，因此最多两轮就稳定。
      */
     private static String buildStableSummary(TelemetrySnapshot snap, TelemetryAnalysis a,
-                                             long csvBytes, long initialSummaryBytes) {
+                                             long csvBytes, long initialSummaryBytes,
+                                             TelemetryDetailWriter.DetailWriteResult detail) {
         long predicted = Math.max(0L, initialSummaryBytes);
-        String text = buildSummary(snap, a, csvBytes, predicted);
+        String text = buildSummary(snap, a, csvBytes, predicted, detail);
         for (int i = 0; i < 4; i++) {
             long actual = text.getBytes(StandardCharsets.UTF_8).length;
             if (actual == predicted) {
                 break;
             }
             predicted = actual;
-            text = buildSummary(snap, a, csvBytes, predicted);
+            text = buildSummary(snap, a, csvBytes, predicted, detail);
         }
         return text;
     }
 
     private static String buildSummary(TelemetrySnapshot snap, TelemetryAnalysis a,
-                                       long csvBytes, long summaryBytes) {
+                                       long csvBytes, long summaryBytes,
+                                       TelemetryDetailWriter.DetailWriteResult detail) {
         StringBuilder sb = new StringBuilder(8192);
         if (snap.diagLogging) {
             sb.append("> ⚠ 受旧诊断日志干扰，不作结论（diagLogging=true；旧日志开着时 EDT 看门狗也在跑）。\n\n");
@@ -185,20 +198,22 @@ public final class TelemetryReportWriter {
         sb.append("> 场景：").append(snap.scenario.label).append('\n');
         sb.append("> 停止原因：").append(stopReasonText(snap.stopReason)).append("\n\n");
 
-        appendHeader(sb, snap, a, csvBytes, summaryBytes);
+        appendHeader(sb, snap, a, csvBytes, summaryBytes, detail);
         appendStatement(sb);
         appendTickSection(sb, a);
         appendThresholdSection(sb, a);
         appendIdleSection(sb, a);
         appendPaintSection(sb, a);
         appendNonTargetSection(sb, a);
+        appendDetailSection(sb, detail);
         appendSettings(sb, snap);
         appendCannotProve(sb);
         return sb.toString();
     }
 
     private static void appendHeader(StringBuilder sb, TelemetrySnapshot snap,
-                                     TelemetryAnalysis a, long csvBytes, long summaryBytes) {
+                                     TelemetryAnalysis a, long csvBytes, long summaryBytes,
+                                     TelemetryDetailWriter.DetailWriteResult detail) {
         sb.append("## 1. 环境与窗口\n\n");
         sb.append("| 项 | 值 |\n|---|---|\n");
         row(sb, "场景", snap.scenario.label);
@@ -229,6 +244,13 @@ public final class TelemetryReportWriter {
                 "本文件 %12d 字节（上限 %d）", summaryBytes, SUMMARY_MAX_BYTES));
         row(sb, "原始数据", String.format(Locale.ROOT,
                 "frames.csv %12d 字节（tick %d 行）", csvBytes, snap.buffers.tickCount()));
+        if (detail != null) {
+            row(sb, "detail 数据", detail.ok
+                    ? String.format(Locale.ROOT, "6 份 CSV，合计 %d 字节", detail.totalBytes)
+                    : "写文件失败：" + detail.error);
+        } else {
+            row(sb, "detail 数据", "本次没有 detail 层（旧探针构造的快照）");
+        }
         if (snap.settingsError != null) {
             row(sb, "配置快照", "读取失败：" + snap.settingsError);
         }
@@ -312,6 +334,33 @@ public final class TelemetryReportWriter {
         } else {
             sb.append("- paint.regionExtension：n=0（没有可配对的 repaint 请求）\n\n");
         }
+    }
+
+    private static void appendDetailSection(StringBuilder sb,
+                                            TelemetryDetailWriter.DetailWriteResult detail) {
+        sb.append("## 6. C1.1 detail 文件（schema=2；只测不改）\n\n");
+        if (detail == null) {
+            sb.append("（本次没有 detail 层）\n\n");
+            return;
+        }
+        if (!detail.ok) {
+            sb.append("**写文件失败**：").append(detail.error).append("\n\n");
+        }
+        String[] names = {"detail-ticks", "detail-trails", "detail-quads",
+                "detail-repaints", "detail-paints", "detail-events"};
+        for (int i = 0; i < detail.paths.length; i++) {
+            sb.append("- ").append(names[i]).append(".csv：")
+                    .append(detail.rowCounts[i]).append(" 行 / ")
+                    .append(detail.bytes[i]).append(" 字节（")
+                    .append(detail.paths[i].getFileName()).append("）\n");
+        }
+        sb.append('\n');
+        sb.append("口径：`detail-ticks` 每 TARGET tick 一行；`detail-trails` 每 spring tick")
+                .append("每个 active trail 一行；`detail-quads` 读真实 `CaretTrailPanel.quads`；")
+                .append("`detail-repaints` 记录 `panel.repaint(...)` 调用前后时刻；")
+                .append("`detail-paints` 记录裁剪区与请求配对。字段定义见 docs/E01-FRAME-EVIDENCE.md。\n\n");
+        sb.append("**这些是插件内部几何与请求记录，不是屏幕呈现证据；**")
+                .append("断带是否可见只能由用户录屏裁决。\n\n");
     }
 
     private static void appendNonTargetSection(StringBuilder sb, TelemetryAnalysis a) {

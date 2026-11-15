@@ -19,6 +19,8 @@ public final class TelemetrySnapshot {
     public static final long PREWARM_MS = 500L;
 
     public final TelemetryBuffers buffers;
+    /** C1.1 detail 六条流；null = 本次没有 detail（旧探针构造的快照）。 */
+    public final TelemetryDetailBuffers detail;
     public final TelemetryScenario scenario;
     public final String stopReason;
     public final long windowStartNs;
@@ -39,6 +41,7 @@ public final class TelemetrySnapshot {
     /** 采集配置快照失败时的说明；null = 正常。 */
     public final String settingsError;
 
+    /** 旧签名（C1 探针使用）：没有 detail 层。 */
     public TelemetrySnapshot(TelemetryBuffers buffers,
                              TelemetryScenario scenario,
                              String stopReason,
@@ -56,7 +59,32 @@ public final class TelemetrySnapshot {
                              int displayRefreshHz,
                              float displayScale,
                              String settingsError) {
+        this(buffers, null, scenario, stopReason, windowStartNs, windowEndNs,
+                wallStartMs, wallEndMs, pluginVersion, ideNameBuild, javaVersion, osName,
+                settingsDump, settingsAvailable, diagLogging, displayRefreshHz,
+                displayScale, settingsError);
+    }
+
+    public TelemetrySnapshot(TelemetryBuffers buffers,
+                             TelemetryDetailBuffers detail,
+                             TelemetryScenario scenario,
+                             String stopReason,
+                             long windowStartNs,
+                             long windowEndNs,
+                             long wallStartMs,
+                             long wallEndMs,
+                             String pluginVersion,
+                             String ideNameBuild,
+                             String javaVersion,
+                             String osName,
+                             String settingsDump,
+                             boolean settingsAvailable,
+                             boolean diagLogging,
+                             int displayRefreshHz,
+                             float displayScale,
+                             String settingsError) {
         this.buffers = buffers;
+        this.detail = detail;
         this.scenario = scenario;
         this.stopReason = stopReason;
         this.windowStartNs = windowStartNs;
