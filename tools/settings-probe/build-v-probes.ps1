@@ -309,7 +309,12 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         # 【2026-11-10】0.9.160 形状金表：五组典型动作（单行右移/左移删除/
         # 跨行向上/跨行向下/斜跳）× rank[4] + duration[4]。补「123 个探针
         # 零覆盖形状数字」的窟窿。是硬门禁，不进 $informational 名单。
-        'VShapeGolden')
+        'VShapeGolden',
+        # 【2026-11-15】C1 帧测量层自检（T-1..T-12）：关闭零开销 / 开启零分配 /
+        # 统计公式与时间加权 / TARGET 分类断段 / 带符号量 / repaint-paint 配对 /
+        # 自动停止 / 输出上限与文档表头逐字一致 / 热路径源码黑名单 /
+        # core 架构边界 / 失败不静默 / 入口结构。
+        'VFrameTelemetry')
         # ↑ 数组到此闭合（这个右括号 0.9.83 之后一直缺失，
         #   整份脚本从那时起就 ParseError，从未真正执行过 —— 详见审计报告）。
 # VSlopeMigration 锁 0.9.81 斜度默认值变更的迁移：

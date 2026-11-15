@@ -7,7 +7,7 @@
 >
 > **只读下面标为「必读」的，其他按需查。** 归档目录里的东西**不是现状**。
 >
-> 最后更新：2026-11-14
+> 最后更新：2026-11-15
 
 > **计数口径（写之前先跑，不要手抄上一版）**：
 > ```
@@ -27,9 +27,9 @@
 
 | 文档 | 行数 | 内容 |
 |---|---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 337 | **当前真实调用链 / 模块边界 / MAX_DT 职责 / 已验证 vs 待验证** |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 357 | **当前真实调用链 / 模块边界 / MAX_DT 职责 / 已验证 vs 待验证** |
 | [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md) | 176 | **每轮任务的权限、必跑检查与停止条件** |
-| [SCENARIOS.md](SCENARIOS.md) | 167 | **S01–S08 真实场景目录**（手工，未自动化） |
+| [SCENARIOS.md](SCENARIOS.md) | 170 | **S01–S08 真实场景目录**（手工，未自动化） |
 | [upstream/SOURCE.md](upstream/SOURCE.md) | 66 | 真上游来源、版本、文件哈希、复核命令 |
 | [upstream/BEHAVIOR.md](upstream/BEHAVIOR.md) | 117 | 真上游行为规则表（参数 / jump / 弹簧 / rank / dt） |
 | [upstream/DEVIATIONS.md](upstream/DEVIATIONS.md) | 105 | 与真上游的偏差，逐条分类为源码事实 / 产品选择 / 待验证 |
@@ -58,7 +58,7 @@
 
 | 日期 | 目录 | 完整 | 一句话结论 |
 |---|---|---|---|
-| 2026-11-15 | [2026-11-15-frame-telemetry](sessions/2026-11-15-frame-telemetry/) | `仅 P` | C1 帧测量层待执行：查找操作开停、只测焦点编辑器、内存定长缓冲 + 停止后出报告、热路径零分配；不改手感 |
+| 2026-11-15 | [2026-11-15-frame-telemetry](sessions/2026-11-15-frame-telemetry/) | `P+R` | C1 帧测量层交付 0.9.161：Ctrl+Shift+A 开停、只测 TARGET、定长缓冲、停止后出汇总+CSV；关闭零开销、开启零分配；未改手感 |
 | 2026-11-14 | [2026-11-14-ui-rendering-research](sessions/2026-11-14-ui-rendering-research/) | `P+R` | R1/R2 原文 + 0.9.160 日志审计：`fps=` 非 tick、`[tick]`/`[paint]` 均为有偏采样；未定位瓶颈、未改代码；VSleep 仅台账 |
 | 2026-11-14 | [2026-11-14-comment-audit](sessions/2026-11-14-comment-audit/) | `P+R` | 修正 C-01…C-09 注释真实性（零行为变更）；6 文件剥注释后 `ALL_CODE_EQUIVALENT`，D0=0，门禁仅既有 `VSleep`/`VSleep2` 红 |
 | 2026-11-14 | [2026-11-14-engineering-baseline](sessions/2026-11-14-engineering-baseline/) | `P+R` | 0.9.160 ff-only 收编 main；冻结 jar/XML 基线；建立架构、变更契约、场景、上游规格与 UI 调查设计；工作区只列清单 |
@@ -103,6 +103,7 @@
 | **对齐真上游手感** | [upstream/SOURCE.md](upstream/SOURCE.md) / [BEHAVIOR.md](upstream/BEHAVIOR.md) / [DEVIATIONS.md](upstream/DEVIATIONS.md) | 66/117/105 | 2026-11-14，已核 |
 | 旧的 VS Code 侧调研（含血缘更正） | [design/UPSTREAM-TRUTH-VS-1.0.1.md](design/UPSTREAM-TRUTH-VS-1.0.1.md) | 389 | 2026-11-14，已核 |
 | 调查绘制 / 帧率瓶颈 | [design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md](design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md) | 167 | 2026-11-14，仅设计未执行 |
+| **采集插件内部帧数据** | [FRAME-TELEMETRY.md](FRAME-TELEMETRY.md) | 193 | 2026-11-15，已核（C1 测量层 T-1..T-12 守门） |
 | **上游 vs 我们各自做了什么** | [design/UPSTREAM-PITFALLS.md](design/UPSTREAM-PITFALLS.md) | 703 | 0.9.93（2026-10-28 补分工一节） |
 | 改颜色 / 渐变 / 彩虹 | [COLOR-STATE-DECISIONS.md](COLOR-STATE-DECISIONS.md) | 115 | 未核对 |
 | 优化性能（含已证伪方向） | [PERFORMANCE-FPS.md](PERFORMANCE-FPS.md) | 112 | 0.9.76，未核对 |

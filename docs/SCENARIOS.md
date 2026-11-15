@@ -12,6 +12,9 @@
 
 ## 0. 使用方式
 
+> **采集方法**：帧间隔、repaint→paint 配对与「TARGET / 隐藏编辑器」分类的测量步骤，
+> 见 [FRAME-TELEMETRY.md](FRAME-TELEMETRY.md)（C1 测量层，Ctrl+Shift+A 开停，默认关闭）。
+
 每个场景记录：
 
 ```

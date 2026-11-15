@@ -1,8 +1,8 @@
-# 当前架构（0.9.160 开发基线）
+# 当前架构（0.9.161 开发基线）
 
-> `@verified 2026-11-14`：本文基于已收编 0.9.160 的 main 源码核对。
-> 实测规模：生产代码 **38 个文件 / 22,804 行**（`wc -l`）；探针 **139 个文件 / 38,433 行**，
-> 其中 **124 个 `V*.java`、123 个注册进门禁**；已装 jar 内 `<version>0.9.160</version>`。
+> `@verified 2026-11-15`：本文基于 0.9.161（0.9.160 手感基线 + C1 测量层）的源码核对。
+> 实测规模（2026-11-15）：生产代码 **50 个文件 / 25,801 行**（`wc -l`）；探针 **140 个文件 / 39,215 行**，
+> 其中 **125 个 `V*.java`、124 个注册进门禁**；已装 jar 内 `<version>0.9.161</version>`。
 >
 > **本文管"现在真实长什么样"，不管"以后应该长什么样"。** 以后的模块边界见
 > [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md)；为什么这样决定见
@@ -177,6 +177,24 @@ if (animationLength <= dt || Math.abs(position) < 0.001) {
 `paintComponent` 自身耗时，不等于屏幕刷新。下一轮 UI 绘制调查必须先解决口径问题
 （见 [design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md](design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md)）。
 
+### 2.9 帧测量层（C1，0.9.161）
+
+`ui/telemetry/` 是**默认关闭、只测不改**的测量层（`behavior_change: none`）：
+
+| 项 | 现状 |
+|---|---|
+| 入口 | `plugin.xml` 两个 action（`NeovideCursor.FrameTelemetry.Start/Stop`），**无 `add-to-group`**，只能从 Ctrl+Shift+A 搜到；Tools 菜单仍 3 项 |
+| 状态 | 不保存任何状态；每次 IDE 启动都是关闭；不加 State 字段、不进设置面板 |
+| 分类 | 每次 tick 分 `TARGET` / `VISIBLE_UNFOCUSED` / `HIDDEN` / `STATIC`；只有 `TARGET` 进分布，其它单列汇总 |
+| 钩子 | `CaretAnimator.runTick`（tick 起止/到期/投递）、`tick()`（active）、`repaintRegion`（请求）、`caretPositionChanged`（事件）、`CaretTrailPanel.paintComponent`（paint） |
+| 热路径 | 关闭时每个钩子只读一次 static boolean；开启时只允许 `nanoTime` + 基本类型数组写入（零分配，`VFrameTelemetry` T-1/T-2 守） |
+| 数据 | 每类流预分配 32,768 条；写满或满 120 秒自动停止；停止后由后台线程统计 |
+| 输出 | `PathManager.getLogDir()/neovide-cursor-telemetry/`：一份汇总（≤64 KB）+ 一份 tick CSV（行数 ≤ 容量） |
+| 边界 | `core/**` 不 import `ui.telemetry`（T-10a）；旧 `CursorDiag` 的逐帧格式与上限常量不动（T-10b） |
+| 守门 | `VFrameTelemetry` T-1…T-12（48 条断言），见 [FRAME-TELEMETRY.md](FRAME-TELEMETRY.md) |
+
+**它不能证明屏幕呈现帧率**：屏幕呈现需要 PresentMon / 高速录屏（下一轮 C2）。
+
 ---
 
 ## 3. 模块边界：现状 vs 目标
@@ -190,7 +208,7 @@ if (animationLength <= dt || Math.abs(position) < 0.001) {
 | `animation` | 统一四角状态与弹簧；分类、rank、策略、显式 dt；**不 import IntelliJ/Swing/CursorDiag，不读系统时钟** | `core` 物理纯净；但 `TrailCorner` 直接 import `ui.CursorDiag`（`TrailCorner.java:3`） | `core → ui` 反向依赖；时长策略与诊断耦合 |
 | `render` | 消费不可变帧快照，画四边形/辉光；**不推进物理、不改物理状态** | `CaretTrailPanel` 接收四角坐标，但内部有残影/淡出状态与诊断调用 | 残影与淡出属于渲染状态，需与物理状态分离 |
 | `settings` | 字段表、持久化、迁移、预设作用域 | `SettingsField` 字段表已集中；`NeovideCursorSettings` 仍承担持久化 + 双向同步 + 迁移 | 模块边界存在，但设置页 4,600+ 行仍混合布局/预览/应用逻辑 |
-| `telemetry` | 统一事件 ID、时间戳、帧指标、场景报告；关闭时零行为影响 | `CursorDiag` 已集中大部分日志；`CaretAnimator`/`CaretTrailPanel`/`TrailCorner` 仍直接调用 | 诊断调用点散落；关闭时是否真正零开销需逐点核对 |
+| `telemetry` | 统一事件 ID、时间戳、帧指标、场景报告；关闭时零行为影响 | `CursorDiag` 仍集中旧日志；新增 `ui/telemetry`（C1：默认关闭、动作开停、定长缓冲、停止后统计/报告），`CaretAnimator`/`CaretTrailPanel` 只加钩子 | 旧诊断调用点仍散落；C1 只覆盖 tick/paint/repaint/caret，不含屏幕呈现 |
 
 **已知最大结构问题**（不是 bug，是后续重构对象）：
 
@@ -294,10 +312,12 @@ if (animationLength <= dt || Math.abs(position) < 0.001) {
 | main 已包含 0.9.160 的两个提交（ff-only，无 merge 提交） | `git log --oneline` |
 | `src/main/java` 与 `tools/settings-probe` 相对 0.9.160 基线零 diff | 本轮验证命令（见 REPORT） |
 | `core/NeovideConfig.java` 零 diff（D0） | 同上 |
-| 探针 124 个 `V*.java` / 139 个 `*.java` / 123 个注册 | 实测命令 |
+| 探针 125 个 `V*.java` / 140 个 `*.java` / 124 个注册 | 实测命令（2026-11-15） |
 | `MAX_DT = 1/30`、焦点吸附已删、`FOCUS_ACTIVE_FRAMES` 保留 | 源码 + 0.9.160 REPORT |
 | `TrailCorner` 仍 import `ui.CursorDiag` | `grep` |
 | `AnimationPreview` 仍有独立 `assignRanks` | `grep` + 源码注释 |
+| C1 帧测量层默认关闭、不改动画/调度/绘制 | `VFrameTelemetry` T-1/T-2/T-12；[FRAME-TELEMETRY.md](FRAME-TELEMETRY.md) |
+| 旧 `CursorDiag` 逐帧格式与上限常量未变 | `VFrameTelemetry` T-10b |
 
 ### 6.2 待验证（不得写成结论）
 

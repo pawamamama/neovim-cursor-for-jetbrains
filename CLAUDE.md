@@ -133,8 +133,8 @@ do not hold back on token usage.
 ## 规模（实测 · 2026-11-14，命令见本节末尾）
 
 ```
-生产代码   src/main/java/.../neovidecursor/    38 文件 / 22,804 行
-探针       tools/settings-probe/*.java        139 文件 / 38,433 行（124 个 V*.java）
+生产代码   src/main/java/.../neovidecursor/    50 文件 / 25,801 行
+探针       tools/settings-probe/*.java        140 文件 / 39,215 行（125 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
 
@@ -168,11 +168,10 @@ ui/         19 文件  绘制 + 帧调度 + Tools 菜单
    2026-11-04 与 2026-11-09 已两次因「重写状态块时顺手改了行格式」破契约，不要有第三次。
 
 ```
-版本         v0.9.160（0.9.160 是当前开发基线；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
-             @verified 2026-11-14：main 已 ff-only 收编 claude/maxdt-upstream-1over30-8c768b（无 merge 提交），
-             安装 jar 与分支 dist/neovide-cursor-0.9.160.jar 逐字节一致（SHA256 相同）。
-             内容：MAX_DT 1/30（真上游值）、删焦点吸附（保留 FOCUS_ACTIVE_FRAMES）、新增 VShapeGolden 形状金表。
-             用户 2026-11-14 验收："比之前好但整体不是最终目标" —— 0.9.160 是开发基线，不是终点。
+版本         v0.9.161（在 0.9.160 手感基线之上新增 C1 帧测量层；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
+             @verified 2026-11-15：新增默认关闭的帧测量层（Ctrl+Shift+A 开停），不保存状态、
+             不加设置字段、不改动画/调度/绘制；旧诊断日志格式不动（behavior_change: none）。
+             0.9.160 仍是手感开发基线；用户 2026-11-14 验收："比之前好但整体不是最终目标"。
              PyCharm 2025.2 装的是**上游 0.6.0**，用于对比，不是本地版 —— 见 docs/UPSTREAM-COMPARE-2026-11-02.md。
              git tag 停在 v0.9.127（0.9.128 起未打 tag）—— **不要用 tag 判断已装版本**。
 HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过期一次）
@@ -185,12 +184,9 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
 工作区       @verified 2026-11-14：主仓库在 main；worktree **7 个**（实测），清单与建议见
              `docs/sessions/2026-11-14-engineering-baseline/WORKSPACE-INVENTORY.md` —— **不要 reset / checkout / clean**
 D0 门禁      @verified 2026-11-14：core/NeovideConfig.java 零 diff（D0_EXIT=0）
-探针         124 个 V*.java / 139 个 *.java / 38 个源码 / **123 个注册探针**（2026-11-14 main 实测 @verified；
-             新增 `VShapeGolden`（0.9.160 形状金表），契约变更非缺陷）；
-             最近一次门禁（2026-11-14 文档轮）：VDocCheck 4/4 绿；**118/120 硬门禁通过**
-             （123 个注册探针，3 个 informational），`VSleep`/`VSleep2` **本次环境敏感失败**
-             （观测到部分档位被抬高；复跑结果相同；具体机制未查明，留待 UI/计时器调查；
-             与本轮文档改动无关，详见 REPORT）；
+探针         125 个 V*.java / 140 个 *.java / 50 个源码 / **124 个注册探针**（2026-11-15 本 worktree 实测 @verified；
+             新增 `VFrameTelemetry`（C1 测量层自检 T-1..T-12），契约变更非缺陷）；
+             最近一次门禁见 `docs/sessions/2026-11-15-frame-telemetry/REPORT.md`；
              `VRegr2` R-5/R-6 为 informational；**改动代码后必须重跑**，不要引用旧结果
 现状摘要     就是本块。`docs/CURRENT-STATE-2026-11-04.md` 已 @stale，只是 0.9.131~0.9.138 的历史快照；
              真实调用链见 `docs/ARCHITECTURE.md`，任务权限见 `docs/CHANGE-CONTRACT.md`
@@ -790,7 +786,7 @@ RGB 换成色相循环  -> 140 行死代码 + 功能与名字对不上
 | 文档 | 内容 | 行数 |
 |---|---|---|
 | **本文件** | 接手入口（顶部是执行摘要） | — |
-| `docs/ARCHITECTURE.md` | **当前真实调用链 / 模块边界 / MAX_DT 职责** | 337 |
+| `docs/ARCHITECTURE.md` | **当前真实调用链 / 模块边界 / MAX_DT 职责** | 357 |
 | `docs/CHANGE-CONTRACT.md` | **每轮任务的权限、必跑检查与停止条件** | 176 |
 | `docs/WORKFLOW.md` | **五步工作流**（每次按顺序做什么） | 129 |
 | `docs/SESSION-PROTOCOL.md` | **决策 / 执行会话**的交接协议与模板 | 170 |

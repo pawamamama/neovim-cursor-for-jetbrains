@@ -2,6 +2,7 @@ package com.github.yyyolo7a79.neovidecursor.ui;
 
 import com.github.yyyolo7a79.neovidecursor.core.NeovideConfig;
 import com.github.yyyolo7a79.neovidecursor.settings.NeovideCursorSettings;
+import com.github.yyyolo7a79.neovidecursor.ui.telemetry.FrameTelemetry;
 import com.intellij.openapi.application.Application;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.diagnostic.Logger;
@@ -1031,6 +1032,9 @@ public class NeovideCaretManager implements EditorFactoryListener {
      * <b>幂等</b>：平台退出时只会调一次，但探针/重复调用都不许抛。
      */
     public static void shutdownCleanup() {
+        // 【C1 帧测量】若正在测量，尽力出报告（停止原因 dispose）。IDE 关机时后台线程池
+        // 可能已拒绝任务，那时 FrameTelemetry 会 LOG.warn，不静默丢弃。本方法其余步骤不受影响。
+        FrameTelemetry.stopOnDispose();
         try {
             restoreNativeCaret();
         } catch (Throwable t) {

@@ -60,9 +60,34 @@
             id="com.pawamamama.neovidecursor.settings"
             displayName="Neovide Cursor"
             instance="com.github.yyyolo7a79.neovidecursor.ui.settings.NeovideCursorConfigurable"/>
+
+        <!--
+          【C1 帧测量】通知组（2026-11-15）。测量开始/完成/失败各弹一条；
+          isLogByDefault=false：通知内容不自动进 idea.log（C1 要求不写逐帧日志）。
+          扩展点属性已按 2026.1 平台 PlatformExtensions.xml 的声明核对。
+        -->
+        <notificationGroup id="NeovideCursor.FrameTelemetry"
+                           displayType="BALLOON"
+                           isLogByDefault="false"/>
     </extensions>
 
     <actions>
+        <!--
+          【C1 帧测量】只注册、不 add-to-group：
+          只能在 Ctrl+Shift+A（查找操作）里搜到，不进 Tools 菜单。
+          默认关闭、不保存任何状态；Tools 菜单仍只有 3 项（VFrameTelemetry T-12 守）。
+        -->
+        <action id="NeovideCursor.FrameTelemetry.Start"
+                class="com.github.yyyolo7a79.neovidecursor.ui.telemetry.StartFrameTelemetryAction"
+                text="Neovide 光标：开始帧测量"
+                description="选择场景后记录插件内部 tick/paint 指标（最长 120 秒；不保存状态）"/>
+
+        <action id="NeovideCursor.FrameTelemetry.Stop"
+                class="com.github.yyyolo7a79.neovidecursor.ui.telemetry.StopFrameTelemetryAction"
+                text="Neovide 光标：停止帧测量"
+                description="结束当前测量，写汇总与原始数据到日志目录"/>
+
+
         <!--
           【0.9.6 / M1】Tools 菜单只留 3 项：常驻刷新 + 动画预设 + 颜色预设。
 

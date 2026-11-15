@@ -2,6 +2,7 @@ package com.github.yyyolo7a79.neovidecursor.ui;
 
 import com.github.yyyolo7a79.neovidecursor.core.NeovideColors;
 import com.github.yyyolo7a79.neovidecursor.core.NeovideConfig;
+import com.github.yyyolo7a79.neovidecursor.ui.telemetry.FrameTelemetry;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.JComponent;
@@ -813,7 +814,11 @@ public class CaretTrailPanel extends JComponent {
         // 【BUG-007】诊断：本帧画了多少、花了多久。
         // 两次 nanoTime 约 50ns，144fps 下可忽略；关闭 diag 时只多这两个调用。
         long paintStart = System.nanoTime();
+        // 【C1 帧测量】paint 开始：记录裁剪区并消费尚未被画的 repaint 请求。
+        // 关闭测量时首句即返回（一次 static boolean 读取），不影响下面的绘制。
+        FrameTelemetry.onPaintStart(traceId, g, paintStart);
         if (quadCount <= 0 && !hasGhosts) {
+            FrameTelemetry.onPaintEnd(traceId, System.nanoTime());
             CursorDiag.paintTrace(traceId, quadCount, System.nanoTime() - paintStart, true, null);
             return;
         }
@@ -834,11 +839,13 @@ public class CaretTrailPanel extends JComponent {
             // 【BUG-007】绘制异常以前是【完全静默】的（Swing 只把它打到 stderr），
             // 而它的后果恰恰就是「光标消失」—— 先留一行证据，再按原样抛出，
             // 不改变既有行为（不吞异常）。
+            FrameTelemetry.onPaintEnd(traceId, System.nanoTime());
             CursorDiag.paintTrace(traceId, quadCount, System.nanoTime() - paintStart, false, e);
             throw e;
         } finally {
             g2.dispose();
         }
+        FrameTelemetry.onPaintEnd(traceId, System.nanoTime());
         CursorDiag.paintTrace(traceId, quadCount, System.nanoTime() - paintStart, false, null);
     }
 

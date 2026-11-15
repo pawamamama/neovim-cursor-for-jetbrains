@@ -4,6 +4,7 @@ import com.github.yyyolo7a79.neovidecursor.core.AfterimageTrail;
 import com.github.yyyolo7a79.neovidecursor.core.GlowIntensity;
 import com.github.yyyolo7a79.neovidecursor.core.NeovideConfig;
 import com.github.yyyolo7a79.neovidecursor.core.TrailCorner;
+import com.github.yyyolo7a79.neovidecursor.ui.telemetry.FrameTelemetry;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.diagnostic.Logger;
@@ -539,6 +540,15 @@ public class CaretAnimator implements Disposable, CaretListener {
      * 每帧把四角直接吸附到目标位置（等价于画一个矩形），且不绘制辉光。
      */
     private final boolean staticCaret;
+
+    /**
+     * 测量层用的编辑器种类序号（{@code EditorKind.ordinal()}）。
+     *
+     * <p>-1 = 尚未读取；-2 = 读取失败（避免每帧重试平台读取）。
+     * 只在测量开启时由 {@link #telemetryKindOrdinal()} 懒加载；
+     * 测量关闭时这个字段永远不被读写 —— C1 要求关闭时热路径零平台读取。
+     */
+    private int telemetryKind = -1;
 
     // ===== 残影模型（trailMode = AFTERIMAGE 时使用）=====
 
@@ -1254,6 +1264,26 @@ public class CaretAnimator implements Disposable, CaretListener {
         return new IllegalStateException("CaretAnimator 初始化失败（已逆序摘除已登记的资源）", t);
     }
 
+    /**
+     * 测量层用的编辑器种类序号（缓存一次）。
+     *
+     * <p>只在 {@code FrameTelemetry.isEnabled()} 为真时被调用，因此关闭测量时
+     * 不产生任何平台读取。读不到时返回 -1，报告里记为 UNKNOWN。
+     */
+    private int telemetryKindOrdinal() {
+        if (telemetryKind == -1) {
+            try {
+                // 平台 252：getEditorKind() 是编辑器读取，必须在 read action 内（同 safeEditorKind）。
+                EditorKind kind = readEditor(() -> editor.getEditorKind());
+                telemetryKind = kind == null ? -2 : kind.ordinal();
+            } catch (Throwable t) {
+                telemetryKind = -2;
+                LOG.warn("neovide-cursor telemetry: 读取编辑器种类失败，报告记为 UNKNOWN", t);
+            }
+        }
+        return telemetryKind >= 0 ? telemetryKind : -1;
+    }
+
     /** 编辑器类型名；取不到时退化为 UNKNOWN（诊断代码绝不允许自己抛异常）。 */
     private String safeEditorKind() {
         try {
@@ -1340,7 +1370,14 @@ public class CaretAnimator implements Disposable, CaretListener {
         if (disposed) {
             return;
         }
+        // 【C1 帧测量】关闭时只多一次 static boolean 读取；开启时由 FrameTelemetry
+        // 记录本帧的开始时刻、到期时刻与投递两段延迟。不改变任何既有分支。
+        final boolean telemetryOn = FrameTelemetry.isEnabled();
+        final long telemetryStartNs = telemetryOn ? System.nanoTime() : 0L;
         try {
+            if (telemetryOn) {
+                telemetryBeginTick(telemetryStartNs);
+            }
             tick();
             // 【M-2】成功一次就打平：计数反映「当前是否还坏着」，不是终身累计。
             // 与 refreshFailureCount 同一语义（四-J 判据 2）——否则偶发 tick 异常
@@ -1362,7 +1399,38 @@ public class CaretAnimator implements Disposable, CaretListener {
                 }
             }
         } finally {
+            // 【C1 帧测量】tick 结束时刻在这里取，覆盖 tick() 的所有提前 return；
+            // 关闭测量时 endTick 首句即返回。测量层抛异常也必须继续 scheduleNextDue，
+            // 否则会落入「framePending=false 且 lastDispatchedDueNanos==nextDue」的活锁。
+            if (telemetryOn) {
+                telemetryEndTick(System.nanoTime());
+            }
             scheduleNextDue();
+        }
+    }
+
+    /**
+     * C1 测量层：beginTick 的保护壳。
+     *
+     * <p>只测不改的层不允许有能力卡死生产调度（陷阱 9 同类）。任何异常都只 warn，
+     * 不向外抛；本帧测量丢弃，动画与调度照常。
+     */
+    private void telemetryBeginTick(long startNs) {
+        try {
+            FrameTelemetry.beginTick(traceId, telemetryKindOrdinal(), content.isShowing(),
+                    isEditorFocused(), staticCaret, lastDispatchedDueNanos,
+                    lastPostedNanos, startNs, content);
+        } catch (Throwable t) {
+            LOG.warn("neovide-cursor telemetry: beginTick 失败（本帧测量丢弃）", t);
+        }
+    }
+
+    /** C1 测量层：endTick 的保护壳（同上）。 */
+    private void telemetryEndTick(long endNs) {
+        try {
+            FrameTelemetry.endTick(traceId, endNs, currentDelayNs);
+        } catch (Throwable t) {
+            LOG.warn("neovide-cursor telemetry: endTick 失败（本帧测量丢弃）", t);
         }
     }
 
@@ -1543,6 +1611,9 @@ public class CaretAnimator implements Disposable, CaretListener {
 
     @Override
     public void caretPositionChanged(@NotNull CaretEvent event) {
+        // 【C1 帧测量】记下事件时刻，供「事件 → 第一次 paint 结束」的跟手指标使用。
+        // 只记 TARGET 编辑器；关闭测量时首句即返回。
+        FrameTelemetry.onCaretPositionChanged(traceId);
         // 【F1-a / 批次2】让坐标缓存立即失效。
         //
         // 为什么需要：CaretAnimator 依赖「每帧主动读光标位置」，但 refreshTarget()
@@ -1775,6 +1846,9 @@ public class CaretAnimator implements Disposable, CaretListener {
         currentDelayMs = (int) (currentDelayNs / 1_000_000L);
         lastFrameActive = frameActive;
 
+        // 【C1 帧测量】把与 recordFrameStats 完全相同的 active 值交给测量层。
+        // 关闭测量时 markFrameActive 首句即返回（一次 static boolean 读取）。
+        FrameTelemetry.markFrameActive(frameActive);
         recordFrameStats(now, frameActive);
 
         traceTick(rawDtNs, dt, recovery, true, activeTrails.size(), panel.quadCount(),
@@ -1953,6 +2027,9 @@ public class CaretAnimator implements Disposable, CaretListener {
             //   repaint           → 峰值 105.6 fps
             //   paintImmediately  → 峰值仅 36.9 fps，且重绘面积只有 1680px 时仍低至 8.9 fps
             panel.repaint(x1, y1, x2 - x1, y2 - y1);
+            // 【C1 帧测量】记录真实发出的 repaint 请求（时刻 / 面积 / 序号）。
+            // 只记 TARGET 面板；关闭测量时首句即返回。
+            FrameTelemetry.onRepaintRequest(traceId, x1, y1, x2 - x1, y2 - y1);
         }
     }
 

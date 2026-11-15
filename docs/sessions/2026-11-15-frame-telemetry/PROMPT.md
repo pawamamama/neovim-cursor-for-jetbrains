@@ -1,6 +1,6 @@
 # PROMPT · 2026-11-15 · C1 帧测量层（可关闭、只测不改）
 
-> 状态：待执行
+> 状态：已执行（见同目录 REPORT.md，2026-11-15）
 > 角色：执行会话。按本任务书实现、验证、安装并写 REPORT。
 > 仓库：`D:\deepseekwork\neovim-cursor-pr`
 > 分支：先在 `main` 做 §2.2 的 docs 提交，再在新分支 `feat/frame-telemetry-c1` 上开发（见 §2.3）

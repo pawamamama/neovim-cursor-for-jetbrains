@@ -752,8 +752,11 @@ eovide-cursor-diag.log}
         // 口径干净且天然按 animator 隔离。这里只负责打印。
         // 同时打出两个数：
         //   fps  = recordFrameStats 的「活动期」帧率（只统计有动画的帧）
-        //   real = 本次采样区间内的真实帧率（含静止帧，是无争议的实测值）
-        // 两者不一致时以 real 为准 —— 它就是「屏幕上每秒刷新多少次」。
+        //   real = frameSeq 差 ÷ 时间差（目标刷新的慢路径帧率，含静止帧）
+        // 两者不一致时以 real 为准 —— 但它【不是】tick 频率，也不是屏幕刷新率：
+        // frameSeq 只在 refreshTarget 的慢路径自增，快速路径（目标未变）直接返回。
+        // @verified 2026-11-15：按源码改正。旧注释称「屏幕上每秒刷新多少次」，与实现矛盾
+        // （C1 只测不改：这里仅改注释，格式与输出一字未动）。
         StringBuilder fpsText = new StringBuilder();
         if (realFps > 0) {
             fpsText.append(String.format(" fps=%.1f", realFps));
