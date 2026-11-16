@@ -2086,12 +2086,8 @@ public class CaretAnimator implements Disposable, CaretListener {
         final double maxX = acc[2];
         final double maxY = acc[3];
 
-        int pad = glowPadding;
-        out.setBounds(
-                (int) Math.floor(minX) - pad,
-                (int) Math.floor(minY) - pad,
-                (int) Math.ceil(maxX - minX) + pad * 2,
-                (int) Math.ceil(maxY - minY) + pad * 2);
+        // 算式与改动前逐字相同，抽成 SpringTrail.repaintRect 只是为了让探针与生产共用同一份。
+        SpringTrail.repaintRect(minX, minY, maxX, maxY, glowPadding, out);
     }
 
     /**

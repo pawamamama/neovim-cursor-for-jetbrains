@@ -354,17 +354,24 @@ final class SpringTrail {
      *       只能画「上一次完整画出的几何」，否则同一块像素会一半新一半旧（撕裂）。</li>
      * </ul>
      *
-     * <p>「完整覆盖」判定先把「包围盒 ± pad」与面板范围求交：请求的重绘区在
-     * {@code CaretAnimator.repaintRegion} 里被裁剪到面板内，光标贴着面板边缘时
-     * 包围盒会伸到面板外，不求交就永远「不完整」。
+     * <p>「完整覆盖」判定先把「需要覆盖的区域」与 {@code paintable}（组件<b>真正能被画到</b>
+     * 的范围）求交：
+     * <ul>
+     *   <li>请求的重绘区在 {@code CaretAnimator.repaintRegion} 里被裁剪到面板内；</li>
+     *   <li>面板挂在编辑器的 {@code JViewport} 里，Swing 传给 {@code paintComponent} 的裁剪区
+     *       还会被视口的可见范围截断（审查 H1）。</li>
+     * </ul>
+     * 光标贴着面板边缘或可视区上下沿时，「包围盒 ± pad」会伸到这个范围之外，
+     * 不求交就永远判「不完整」：R2 会撑满 50ms 兜底，之后一直画旧几何。
      *
-     * @param clip 本次 paint 的裁剪区（{@code null} = 没有裁剪，视为完整）
-     * @param outX 输出：要画的四角 x（长度 ≥ 4）
-     * @param outY 输出：要画的四角 y
+     * @param clip      本次 paint 的裁剪区（{@code null} = 没有裁剪，视为完整）
+     * @param paintable 组件能被画到的范围（生产 = {@code computeVisibleRect}；非 null）
+     * @param outX      输出：要画的四角 x（长度 ≥ 4）
+     * @param outY      输出：要画的四角 y
      * @return true = 本次画出的是完整覆盖的新几何
      */
     boolean resolvePaintGeometry(long paintStartNanos, double maxDt, int pad,
-                                 java.awt.Rectangle clip, int panelWidth, int panelHeight,
+                                 java.awt.Rectangle clip, java.awt.Rectangle paintable,
                                  double[] outX, double[] outY) {
         final boolean clocked = clock.isActive();
         final double delta = clocked ? clock.paintDelta(paintStartNanos, maxDt) : 0.0;
@@ -377,7 +384,7 @@ final class SpringTrail {
                 candidateY[i] = corners[i].getCurrentY();
             }
         }
-        final boolean full = coversCandidate(clip, pad, panelWidth, panelHeight);
+        final boolean full = coversCandidate(clip, pad, paintable);
         if (full) {
             System.arraycopy(candidateX, 0, paintedX, 0, 4);
             System.arraycopy(candidateY, 0, paintedY, 0, 4);
@@ -401,8 +408,32 @@ final class SpringTrail {
         return false;
     }
 
-    /** 候选几何的「包围盒 ± pad ∩ 面板」是否被 clip 完整包住。 */
-    private boolean coversCandidate(java.awt.Rectangle clip, int pad, int panelWidth, int panelHeight) {
+    /**
+     * 重绘矩形公式（含辉光余量）：生产 {@code CaretAnimator.computeTrailBounds} 与探针共用，
+     * 算式与改动前逐字相同，只是从方法里抽了出来。
+     */
+    static void repaintRect(double minX, double minY, double maxX, double maxY, int pad,
+                            java.awt.Rectangle out) {
+        out.setBounds(
+                (int) Math.floor(minX) - pad,
+                (int) Math.floor(minY) - pad,
+                (int) Math.ceil(maxX - minX) + pad * 2,
+                (int) Math.ceil(maxY - minY) + pad * 2);
+    }
+
+    /** 覆盖判定的容差（像素）：见 {@link #coversCandidate}。 */
+    private static final int COVER_TOLERANCE_PX = 1;
+
+    /**
+     * 候选几何的「需要覆盖的区域 ∩ paintable」是否被 clip 完整包住。
+     *
+     * <p>需要覆盖的区域取整数化的 {@code [floor(min) − pad, ceil(max) + pad]}，而我们请求的重绘区
+     * （{@link #repaintRect}）右 / 下边是 {@code floor(min) + ceil(max − min) + pad}，
+     * 两者最多差 1px（审查 M1）。所以判定带 {@link #COVER_TOLERANCE_PX} 的容差：
+     * 辉光余量 {@code pad} 自带 4px 富余，1px 的差不会留下旧像素，却能保证
+     * 「我们自己请求的重绘」一定被判完整，不会因取整而永远等不到首次完整 paint。
+     */
+    private boolean coversCandidate(java.awt.Rectangle clip, int pad, java.awt.Rectangle paintable) {
         if (clip == null) {
             return true;
         }
@@ -416,15 +447,21 @@ final class SpringTrail {
             minY = Math.min(minY, candidateY[i]);
             maxY = Math.max(maxY, candidateY[i]);
         }
-        double needX1 = Math.max(0.0, minX - pad);
-        double needY1 = Math.max(0.0, minY - pad);
-        double needX2 = Math.min((double) panelWidth, maxX + pad);
-        double needY2 = Math.min((double) panelHeight, maxY + pad);
+        double needX1 = Math.max((double) paintable.x, Math.floor(minX) - pad);
+        double needY1 = Math.max((double) paintable.y, Math.floor(minY) - pad);
+        double needX2 = Math.min((double) (paintable.x + paintable.width), Math.ceil(maxX) + pad);
+        double needY2 = Math.min((double) (paintable.y + paintable.height), Math.ceil(maxY) + pad);
         if (!(needX2 > needX1) || !(needY2 > needY1)) {
-            return true;    // 需要覆盖的区域在面板外 / 非有限值：没有「撕裂」可言，交给原绘制路径
+            return true;    // 需要覆盖的区域在可画范围外 / 非有限值：没有「撕裂」可言，交给原绘制路径
         }
-        return clip.x <= needX1 && clip.y <= needY1
-                && clip.x + clip.width >= needX2 && clip.y + clip.height >= needY2;
+        final int tol = COVER_TOLERANCE_PX;
+        return clip.x - tol <= needX1 && clip.y - tol <= needY1
+                && clip.x + clip.width + tol >= needX2 && clip.y + clip.height + tol >= needY2;
+    }
+
+    /** L1（审查）：面板清空 / 光标隐藏后，屏幕上已经没有「上一次画出的几何」了，别再拿它回退。 */
+    void forgetPainted() {
+        hasPainted = false;
     }
 
     /**

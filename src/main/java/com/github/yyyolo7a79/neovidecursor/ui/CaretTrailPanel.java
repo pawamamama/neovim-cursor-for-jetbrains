@@ -109,6 +109,7 @@ public class CaretTrailPanel extends JComponent {
 
     /** paint 时取裁剪区 / 解析几何的复用对象（零分配）。 */
     private final java.awt.Rectangle clipScratch = new java.awt.Rectangle();
+    private final java.awt.Rectangle visibleScratch = new java.awt.Rectangle();
     private final double[] paintGeomX = new double[4];
     private final double[] paintGeomY = new double[4];
 
@@ -671,13 +672,17 @@ public class CaretTrailPanel extends JComponent {
      */
     private void resolveQuadGeometry(long paintStart, Graphics g) {
         java.awt.Rectangle clip = g.getClipBounds(clipScratch);
+        // 【审查 H1】面板挂在编辑器的 JViewport 里：Swing 传来的裁剪区已被视口可见范围截断。
+        // 「需要覆盖的区域」必须与「组件真正能被画到的范围」求交，否则光标靠近可视区
+        // 上下沿时永远判不完整。computeVisibleRect 在 EDT 上取，不分配（写入复用对象）。
+        computeVisibleRect(visibleScratch);
         for (int i = 0; i < quadCount; i++) {
             SpringTrail trail = quadTrails[i];
             if (trail == null) {
                 continue;
             }
             trail.resolvePaintGeometry(paintStart, coverageMaxDt, coveragePad,
-                    clip, getWidth(), getHeight(), paintGeomX, paintGeomY);
+                    clip, visibleScratch, paintGeomX, paintGeomY);
             int base = i * QUAD_STRIDE;
             for (int j = 0; j < 4; j++) {
                 quads[base + j * 2] = paintGeomX[j];
@@ -865,6 +870,14 @@ public class CaretTrailPanel extends JComponent {
     /** 清除全部绘制数据（光标不可见 / 模式切换时调用） */
     public void clearCorners() {
         hasGhosts = false;
+        // 【2026-11-16 审查 L1】清空 = 屏幕上不再有我们画的东西。让各 trail 忘掉
+        // 「上一次画出的几何」，否则重新显示后第一次 paint 若不完整，会回退去画很久以前的旧几何。
+        for (int i = 0; i < quadCount; i++) {
+            if (quadTrails[i] != null) {
+                quadTrails[i].forgetPainted();
+                quadTrails[i] = null;
+            }
+        }
         // 【审查修正】必须一并清 quadCount —— 绘制循环看的是 quadCount，
         // 只清 quadCount 的话下一帧仍会把旧四边形画出来（清不干净）。
         quadCount = 0;

@@ -91,10 +91,53 @@ public final class FirstFrameClockProbe {
      */
     public static boolean resolvePaintGeometry(Object trail, long paintStartNanos, double maxDtSeconds,
                                                int pad, java.awt.Rectangle clip,
-                                               int panelWidth, int panelHeight,
+                                               java.awt.Rectangle paintable,
                                                double[] outX, double[] outY) {
         return ((SpringTrail) trail).resolvePaintGeometry(paintStartNanos, maxDtSeconds, pad,
-                clip, panelWidth, panelHeight, outX, outY);
+                clip, paintable, outX, outY);
+    }
+
+    /**
+     * 生产会请求重绘的矩形：{@code accumulateRepaintBounds} 之后套 {@code SpringTrail.repaintRect}
+     * （与 {@code CaretAnimator.computeTrailBounds} 同一份公式）。单 trail。
+     */
+    public static java.awt.Rectangle repaintRectFor(Object trail, double maxDtSeconds, int pad) {
+        double[] acc = {Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
+        ((SpringTrail) trail).accumulateRepaintBounds(acc, maxDtSeconds);
+        java.awt.Rectangle r = new java.awt.Rectangle();
+        SpringTrail.repaintRect(acc[0], acc[1], acc[2], acc[3], pad, r);
+        return r;
+    }
+
+    /** 面板清空时 trail 是否「忘掉上一次画出的几何」（审查 L1）。 */
+    public static void forgetPainted(Object trail) {
+        ((SpringTrail) trail).forgetPainted();
+    }
+
+    /**
+     * 经过真实面板验证 L1：先 {@code addTrailQuad} 登记，再 {@code clearCorners()}，
+     * 再登记，然后用<b>不完整</b>的裁剪区 paint，读回槽位。
+     * 面板清空时 trail 会忘掉旧几何，所以槽位应是新的候选几何，而不是清空前画过的那一份。
+     */
+    public static void paintAfterClear(NeovideConfig config, Object trail, double[] tickX,
+                                       double[] tickY, int coveragePad, double maxDt,
+                                       int panelW, int panelH, double[] outXY) {
+        CaretTrailPanel panel = new CaretTrailPanel(config);
+        panel.setBounds(0, 0, panelW, panelH);
+        panel.setPaintCoverage(coveragePad, maxDt);
+        panel.beginQuads();
+        panel.addTrailQuad((SpringTrail) trail, tickX, tickY, 0f);
+        panel.clearCorners();
+        panel.beginQuads();
+        panel.addTrailQuad((SpringTrail) trail, tickX, tickY, 0f);
+        java.awt.Graphics2D g = scratchImage(panelW, panelH).createGraphics();
+        try {
+            g.setClip(new java.awt.Rectangle(0, 0, 10, 10));
+            panel.paint(g);
+        } finally {
+            g.dispose();
+        }
+        System.arraycopy(panel.quadForProbe(0), 0, outXY, 0, 8);
     }
 
     /**
@@ -104,6 +147,52 @@ public final class FirstFrameClockProbe {
      */
     public static void accumulateRepaintBounds(Object trail, double maxDtSeconds, double[] acc) {
         ((SpringTrail) trail).accumulateRepaintBounds(acc, maxDtSeconds);
+    }
+
+    /**
+     * 经过真实 {@code CaretTrailPanel.paintComponent} 走一遍 R3/R4 接线（headless，不显示）。
+     *
+     * <p>做的事与生产 tick 一致：{@code beginQuads → addTrailQuad(tick 几何)}（trail 非 null）
+     * 或 {@code addQuad}（trail 为 null，旧接口），然后在 {@code clip} 之内调用 {@code paint}，
+     * 最后读回槽位 0 的 8 个坐标。
+     *
+     * @param trail 登记来源的 trail；{@code null} = 走旧的 {@code addQuad}
+     * @param outXY 长度 ≥ 8：x0,y0,…,x3,y3（画之后槽位里的几何）
+     */
+    public static void paintThroughPanel(NeovideConfig config, Object trail, double[] tickX,
+                                         double[] tickY, int coveragePad, double maxDt,
+                                         java.awt.Rectangle clip, int panelW, int panelH,
+                                         double[] outXY) {
+        CaretTrailPanel panel = new CaretTrailPanel(config);
+        panel.setBounds(0, 0, panelW, panelH);
+        panel.setPaintCoverage(coveragePad, maxDt);
+        panel.beginQuads();
+        if (trail == null) {
+            panel.addQuad(tickX, tickY, 0f);
+        } else {
+            panel.addTrailQuad((SpringTrail) trail, tickX, tickY, 0f);
+        }
+        java.awt.Graphics2D g = scratchImage(panelW, panelH).createGraphics();
+        try {
+            if (clip != null) {
+                g.setClip(clip);
+            }
+            panel.paint(g);
+        } finally {
+            g.dispose();
+        }
+        double[] q = panel.quadForProbe(0);
+        System.arraycopy(q, 0, outXY, 0, 8);
+    }
+
+    private static java.awt.image.BufferedImage cachedImage;
+
+    /** 复用同一张画布：每次新建几 MB 的图会把「两次 paint 之间的真实时间」拉得不可控。 */
+    private static java.awt.image.BufferedImage scratchImage(int w, int h) {
+        if (cachedImage == null || cachedImage.getWidth() != w || cachedImage.getHeight() != h) {
+            cachedImage = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        }
+        return cachedImage;
     }
 
     /** R2 兜底时长（纳秒）。 */

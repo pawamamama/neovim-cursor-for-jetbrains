@@ -195,6 +195,7 @@ public final class VFirstFrameClock {
     /** 面板尺寸：只影响「包围盒 ∩ 面板」的求交；录制里的裁剪区都远小于它或不依赖它。 */
     private static final int PANEL_W = 1920;
     private static final int PANEL_H = 1200;
+    private static final java.awt.Rectangle PAINTABLE = new java.awt.Rectangle(0, 0, PANEL_W, PANEL_H);
 
     private static List<Frame> replay(Ev e, int mode, double peak) {
         double[][] ticks = parseTicks(e.ticks);
@@ -232,7 +233,7 @@ public final class VFirstFrameClock {
                             : new java.awt.Rectangle((int) p[2], (int) p[3], (int) p[4], (int) p[5]);
                     long paintNs = BASE_NS + Math.round(p[0] * 1e6);
                     boolean fullPaint = FirstFrameClockProbe.resolvePaintGeometry(trail, paintNs,
-                            MAX_DT, PAD, clip, PANEL_W, PANEL_H, x, y);
+                            MAX_DT, PAD, clip, PAINTABLE, x, y);
                     if (fullPaint) {
                         frames.add(new Frame(p[0], area(x, y) / peak, x.clone(), y.clone()));
                     }
@@ -375,6 +376,7 @@ public final class VFirstFrameClock {
 
         r6();
         r5();
+        r7();
 
         System.out.println();
         System.out.printf("=== V-FIRST-FRAME-CLOCK 结果：PASS %d，FAIL %d ===%n", pass, fail);
@@ -476,12 +478,12 @@ public final class VFirstFrameClock {
         FirstFrameClockProbe.clockedTick(t, 0.00798, BASE_NS, NOMINAL_DT, MAX_DT, false);
         FirstFrameClockProbe.legacyTick(ctl, NOMINAL_DT);              // R1：跳变帧 = 一个标称帧
         long t1 = BASE_NS + 2_370_000L;
-        FirstFrameClockProbe.resolvePaintGeometry(t, t1, MAX_DT, PAD, null, PANEL_W, PANEL_H, gx, gy);
+        FirstFrameClockProbe.resolvePaintGeometry(t, t1, MAX_DT, PAD, null, PAINTABLE, gx, gy);
         FirstFrameClockProbe.tickGeometry(ctl, cx, cy);
         check("AC-5a 首次完整 paint（Δ=0）画的是 tick 几何", near8(gx, gy, cx, cy, EPS), "");
         long t2 = t1 + 5_000_000L;
         boolean full2 = FirstFrameClockProbe.resolvePaintGeometry(t, t2, MAX_DT, PAD, null,
-                PANEL_W, PANEL_H, gx, gy);
+                PAINTABLE, gx, gy);
         FirstFrameClockProbe.legacyTick(ctl, 0.005);
         FirstFrameClockProbe.tickGeometry(ctl, cx, cy);
         check("AC-5a paint 外推 5ms 的几何 ≡ 弹簧真实多推进 5ms（差 ≤ 1e-6 px）",
@@ -504,7 +506,7 @@ public final class VFirstFrameClock {
         double[] post1x = new double[4], post1y = new double[4];
         FirstFrameClockProbe.tickGeometry(t, pre1x, pre1y);
         FirstFrameClockProbe.resolvePaintGeometry(t, tk + 3_000_000L, MAX_DT, PAD, null,
-                PANEL_W, PANEL_H, gx, gy);
+                PAINTABLE, gx, gy);
         FirstFrameClockProbe.tickGeometry(t, post1x, post1y);
         check("AC-5b resolve 前后 tick 几何逐位相同（外推没写回弹簧 / 角点）",
                 near8(pre1x, pre1y, post1x, post1y, 0.0) && !near8(gx, gy, post1x, post1y, 0.0), "");
@@ -528,7 +530,7 @@ public final class VFirstFrameClock {
                             : new java.awt.Rectangle((int) p[2], (int) p[3], (int) p[4], (int) p[5]);
                     if (pi > 0 && FirstFrameClockProbe.clockActive(tr)) {
                         FirstFrameClockProbe.resolvePaintGeometry(tr, BASE_NS + Math.round(p[0] * 1e6),
-                                MAX_DT, PAD, clip, PANEL_W, PANEL_H, ox, oy);
+                                MAX_DT, PAD, clip, PAINTABLE, ox, oy);
                     }
                 }
                 FirstFrameClockProbe.clockedTick(tr, tick[1] / 1000.0, tickNs, NOMINAL_DT, MAX_DT, false);
@@ -539,7 +541,7 @@ public final class VFirstFrameClock {
                 FirstFrameClockProbe.accumulateRepaintBounds(tr, MAX_DT, acc);
                 for (double dMs : new double[]{0, 1, 3, 7, 12, 20, 30, 33.3, 50}) {
                     FirstFrameClockProbe.resolvePaintGeometry(tr, tickNs + Math.round(dMs * 1e6),
-                            MAX_DT, PAD, null, PANEL_W, PANEL_H, ox, oy);
+                            MAX_DT, PAD, null, PAINTABLE, ox, oy);
                     for (int i = 0; i < 4; i++) {
                         samples++;
                         if (ox[i] < acc[0] - EPS || ox[i] > acc[2] + EPS
@@ -561,25 +563,25 @@ public final class VFirstFrameClock {
         Object u = newJumpedTrail(e);
         FirstFrameClockProbe.clockedTick(u, 0.00798, BASE_NS, NOMINAL_DT, MAX_DT, false);
         long u1 = BASE_NS + 2_370_000L;
-        FirstFrameClockProbe.resolvePaintGeometry(u, u1, MAX_DT, PAD, null, PANEL_W, PANEL_H, gx, gy);
+        FirstFrameClockProbe.resolvePaintGeometry(u, u1, MAX_DT, PAD, null, PAINTABLE, gx, gy);
         long u2 = u1 + 4_000_000L;
-        FirstFrameClockProbe.resolvePaintGeometry(u, u2, MAX_DT, PAD, null, PANEL_W, PANEL_H, gx, gy);
+        FirstFrameClockProbe.resolvePaintGeometry(u, u2, MAX_DT, PAD, null, PAINTABLE, gx, gy);
         double[] lastX = gx.clone(), lastY = gy.clone();
         long u3 = u2 + 2_000_000L;
         boolean partial = FirstFrameClockProbe.resolvePaintGeometry(u, u3, MAX_DT, PAD,
-                new java.awt.Rectangle(0, 0, 10, 10), PANEL_W, PANEL_H, gx, gy);
+                new java.awt.Rectangle(0, 0, 10, 10), PAINTABLE, gx, gy);
         check("AC-5d 裁剪区不完整：返回「非完整」且画上一次完整几何（逐位相同）",
                 !partial && sameArr(gx, lastX) && sameArr(gy, lastY), "");
         long u4 = u3 + 2_000_000L;
         boolean full4 = FirstFrameClockProbe.resolvePaintGeometry(u, u4, MAX_DT, PAD, null,
-                PANEL_W, PANEL_H, gx, gy);
+                PAINTABLE, gx, gy);
         check("AC-5d 之后一次完整覆盖的 paint 画出新的外推几何",
                 full4 && !sameArr(gx, lastX), "");
         // 不完整的 paint 不能结束 R2 暂停
         Object w = newJumpedTrail(e);
         FirstFrameClockProbe.clockedTick(w, 0.00798, BASE_NS, NOMINAL_DT, MAX_DT, false);
         FirstFrameClockProbe.resolvePaintGeometry(w, BASE_NS + 1_000_000L, MAX_DT, PAD,
-                new java.awt.Rectangle(0, 0, 10, 10), PANEL_W, PANEL_H, gx, gy);
+                new java.awt.Rectangle(0, 0, 10, 10), PAINTABLE, gx, gy);
         check("AC-5d 不完整的 paint 不结束 R2 暂停", FirstFrameClockProbe.clockAwaiting(w), "");
 
         // ---- 5e：光标贴面板边缘时，包围盒伸出面板外不应让覆盖永远判不完整 ----
@@ -588,15 +590,175 @@ public final class VFirstFrameClock {
         FirstFrameClockProbe.moveTo(edge, Integer.MAX_VALUE, 1.0, 160.0, W, H);
         FirstFrameClockProbe.clockedTick(edge, 0.0069, BASE_NS, NOMINAL_DT, MAX_DT, false);
         boolean edgeCovered = FirstFrameClockProbe.resolvePaintGeometry(edge, BASE_NS + 300_000L,
-                MAX_DT, PAD, new java.awt.Rectangle(0, 0, 60, 400), 400, 400, gx, gy);
+                MAX_DT, PAD, new java.awt.Rectangle(0, 0, 60, 400), new java.awt.Rectangle(0, 0, 400, 400), gx, gy);
         check("AC-5e 光标贴面板左边缘：裁剪区覆盖面板内可见部分即算完整", edgeCovered, "");
         Object edge2 = FirstFrameClockProbe.newTrail(config());
         FirstFrameClockProbe.place(edge2, 1.0, 100.0, W, H);
         FirstFrameClockProbe.moveTo(edge2, Integer.MAX_VALUE, 1.0, 160.0, W, H);
         FirstFrameClockProbe.clockedTick(edge2, 0.0069, BASE_NS, NOMINAL_DT, MAX_DT, false);
         boolean edgeNot = FirstFrameClockProbe.resolvePaintGeometry(edge2, BASE_NS + 300_000L,
-                MAX_DT, PAD, new java.awt.Rectangle(5, 0, 60, 400), 400, 400, gx, gy);
+                MAX_DT, PAD, new java.awt.Rectangle(5, 0, 60, 400), new java.awt.Rectangle(0, 0, 400, 400), gx, gy);
         check("AC-5e 裁剪区漏掉面板内可见部分：判不完整", !edgeNot, "");
+
+        // ---- 5f（审查 H1）：裁剪区被视口截断。面板挂在 JViewport 里，Swing 传来的裁剪区
+        //      只有视口可见范围；光标贴着可视区上沿时「包围盒 ± pad」伸出视口，
+        //      必须与「可画范围 = 视口」求交，否则永远判不完整。
+        java.awt.Rectangle viewport = new java.awt.Rectangle(0, 100, 1000, 300);
+        Object vp = FirstFrameClockProbe.newTrail(config());
+        FirstFrameClockProbe.place(vp, 300.0, 110.0, W, H);
+        FirstFrameClockProbe.moveTo(vp, Integer.MAX_VALUE, 300.0, 165.0, W, H);
+        FirstFrameClockProbe.clockedTick(vp, 0.0069, BASE_NS, NOMINAL_DT, MAX_DT, false);
+        boolean vpFull = FirstFrameClockProbe.resolvePaintGeometry(vp, BASE_NS + 300_000L, MAX_DT, PAD,
+                new java.awt.Rectangle(viewport), viewport, gx, gy);
+        check("AC-5f 光标贴视口上沿、裁剪区 = 视口：判完整（不被视口截断卡死）", vpFull, "");
+        Object vp2 = FirstFrameClockProbe.newTrail(config());
+        FirstFrameClockProbe.place(vp2, 300.0, 110.0, W, H);
+        FirstFrameClockProbe.moveTo(vp2, Integer.MAX_VALUE, 300.0, 165.0, W, H);
+        FirstFrameClockProbe.clockedTick(vp2, 0.0069, BASE_NS, NOMINAL_DT, MAX_DT, false);
+        boolean vpNot = FirstFrameClockProbe.resolvePaintGeometry(vp2, BASE_NS + 300_000L, MAX_DT, PAD,
+                new java.awt.Rectangle(0, 120, 1000, 280), viewport, gx, gy);
+        check("AC-5f 裁剪区漏掉视口上缘 20px：判不完整", !vpNot, "");
+
+        // ---- 5g（审查 M1）：带小数的光标坐标下，「我们自己请求的重绘区」一定被判完整。
+        //      请求区右 / 下边 = floor(min)+ceil(max−min)+pad，需求区 = ceil(max)+pad，
+        //      最多差 1px；判定带 1px 容差。样本覆盖小数部分 0 ~ 0.99 的多种组合。
+        int coverSamples = 0;
+        int coverFails = 0;
+        String coverFirstFail = "";
+        double[] fracs = {0.0, 0.13, 0.37, 0.5, 0.77, 0.99};
+        for (double fx : fracs) {
+            for (double fy : fracs) {
+                Object c = FirstFrameClockProbe.newTrail(config());
+                FirstFrameClockProbe.place(c, 100.0 + fx, 200.0 + fy, W, H);
+                FirstFrameClockProbe.moveTo(c, Integer.MAX_VALUE, 100.0 + fx, 260.0 + fy, W, H);
+                long base = BASE_NS;
+                FirstFrameClockProbe.clockedTick(c, 0.0069, base, NOMINAL_DT, MAX_DT, false);
+                // 用生产公式算出「我们请求的重绘区」，裁剪区 = 它 ∩ 可画范围
+                java.awt.Rectangle req = FirstFrameClockProbe.repaintRectFor(c, MAX_DT, PAD)
+                        .intersection(PAINTABLE);
+                for (double dMs : new double[]{0, 2, 5, 10, 20}) {
+                    boolean ok = FirstFrameClockProbe.resolvePaintGeometry(c, base + Math.round(dMs * 1e6),
+                            MAX_DT, PAD, req, PAINTABLE, gx, gy);
+                    coverSamples++;
+                    if (!ok) {
+                        coverFails++;
+                        if (coverFirstFail.isEmpty()) {
+                            coverFirstFail = "fx=" + fx + " fy=" + fy + " Δ=" + dMs + "ms req=" + req;
+                        }
+                    }
+                }
+            }
+        }
+        check("AC-5g 小数坐标下，生产请求的重绘区一律被判完整（样本 " + coverSamples + "）",
+                coverSamples > 100 && coverFails == 0, coverFirstFail);
+    }
+
+    // ==================== AC-7：经过真实 CaretTrailPanel.paintComponent ====================
+
+    /**
+     * 前面的断言都直接驱动 SpringTrail；这一组让真实的 {@code paintComponent} 走一遍，
+     * 证明「面板接线」本身：登记了来源的四边形在 paint 时被外推并写回槽位、
+     * 裁剪区不完整时画上一次的几何、旧 {@code addQuad} 接口一概不外推。
+     * 面板在 headless 下直接构造，画到内存里的 BufferedImage，不显示任何窗口。
+     */
+    /** AC-7 整段序列允许的最长真实耗时（毫秒）：必须明显小于 MAX_DT（33.3ms），否则外推量被钳平。 */
+    private static final long R7_WINDOW_MS = 25;
+    private static final int R7_ATTEMPTS = 5;
+
+    /**
+     * AC-7 依赖<b>真实时间</b>（paintComponent 内部用 System.nanoTime()，外推量上限是 MAX_DT）。
+     * 第一次画面板要加载 Swing / AWT 类，可能耗掉几十毫秒，使两次 paint 的外推量都被钳到
+     * MAX_DT、几何逐位相同 —— 这会让「不应相同」的断言偶发误报。
+     * 所以：先预热一次；整段序列耗时 &lt; {@link #R7_WINDOW_MS} 才判定，否则重试；
+     * {@link #R7_ATTEMPTS} 次都超时就明确 FAIL，<b>不静默放过</b>。
+     */
+    private static void r7() {
+        NeovideConfig cfg = config();
+        warmUpPanel(cfg);
+        for (int attempt = 1; attempt <= R7_ATTEMPTS; attempt++) {
+            if (r7Attempt(cfg)) {
+                return;
+            }
+        }
+        check("AC-7 时间窗口：" + R7_ATTEMPTS + " 次尝试整段都超过 " + R7_WINDOW_MS + "ms，无法可靠判定",
+                false, "机器太忙或 AWT 初始化异常慢");
+    }
+
+    private static void warmUpPanel(NeovideConfig cfg) {
+        Object w = newJumpedTrail(EVENTS[0]);
+        FirstFrameClockProbe.clockedTick(w, 0.00798, System.nanoTime(), NOMINAL_DT, MAX_DT, false);
+        double[] x = new double[4], y = new double[4], out = new double[8];
+        FirstFrameClockProbe.tickGeometry(w, x, y);
+        FirstFrameClockProbe.paintThroughPanel(cfg, w, x, y, PAD, MAX_DT, null, PANEL_W, PANEL_H, out);
+        FirstFrameClockProbe.paintAfterClear(cfg, w, x, y, PAD, MAX_DT, PANEL_W, PANEL_H, out);
+        FirstFrameClockProbe.paintThroughPanel(cfg, null, x, y, PAD, MAX_DT, null, PANEL_W, PANEL_H, out);
+    }
+
+    /** @return true = 这次尝试在时间窗口内、断言已记录；false = 超时，调用方应重试 */
+    private static boolean r7Attempt(NeovideConfig cfg) {
+        Ev e = EVENTS[0];
+        Object trail = newJumpedTrail(e);
+        long tick = System.nanoTime();
+        FirstFrameClockProbe.clockedTick(trail, 0.00798, tick, NOMINAL_DT, MAX_DT, false);
+        double[] tx = new double[4], ty = new double[4];
+        FirstFrameClockProbe.tickGeometry(trail, tx, ty);
+        double[] slot = new double[8];
+
+        FirstFrameClockProbe.paintThroughPanel(cfg, trail, tx, ty, PAD, MAX_DT, null,
+                PANEL_W, PANEL_H, slot);
+        boolean a = slotEquals(slot, tx, ty) && !FirstFrameClockProbe.clockAwaiting(trail);
+
+        sleepMs(4);
+        double[] second = new double[8];
+        FirstFrameClockProbe.paintThroughPanel(cfg, trail, tx, ty, PAD, MAX_DT, null,
+                PANEL_W, PANEL_H, second);
+        boolean b = !slotEquals(second, tx, ty);
+
+        double[] third = new double[8];
+        FirstFrameClockProbe.paintThroughPanel(cfg, trail, tx, ty, PAD, MAX_DT,
+                new java.awt.Rectangle(0, 0, 10, 10), PANEL_W, PANEL_H, third);
+        boolean c = java.util.Arrays.equals(third, second);
+
+        double[] legacy = new double[8];
+        FirstFrameClockProbe.paintThroughPanel(cfg, null, tx, ty, PAD, MAX_DT, null,
+                PANEL_W, PANEL_H, legacy);
+        boolean d = slotEquals(legacy, tx, ty);
+
+        // 审查 L1：面板清空后，trail 不应再拿「清空前画过的几何」回退。
+        sleepMs(4);
+        double[] afterClear = new double[8];
+        FirstFrameClockProbe.paintAfterClear(cfg, trail, tx, ty, PAD, MAX_DT, PANEL_W, PANEL_H, afterClear);
+        boolean f = !java.util.Arrays.equals(afterClear, second);
+
+        long elapsedMs = (System.nanoTime() - tick) / 1_000_000L;
+        if (elapsedMs >= R7_WINDOW_MS) {
+            return false;       // 外推量可能被 MAX_DT 钳平，这次的结果不可信，重试
+        }
+        check("AC-7a 首次完整 paint 经面板：槽位 = tick 几何（Δ=0），并结束 R2 暂停", a, "");
+        check("AC-7b 之后的完整 paint 经面板：槽位被写成外推几何（≠ tick 几何）", b, "");
+        check("AC-7c 裁剪区不完整经面板：槽位 = 上一次完整画出的几何（逐位相同）", c, "");
+        check("AC-7d 旧 addQuad 接口经面板：槽位 = 存入的坐标，不外推", d, "");
+        check("AC-7e 面板 clearCorners 之后用不完整裁剪区 paint：不回退到清空前画过的旧几何", f,
+                "整段耗时 " + elapsedMs + "ms");
+        return true;
+    }
+
+    private static void sleepMs(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("探针被中断", ie);
+        }
+    }
+
+    private static boolean slotEquals(double[] slot, double[] x, double[] y) {
+        for (int i = 0; i < 4; i++) {
+            if (slot[i * 2] != x[i] || slot[i * 2 + 1] != y[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean near8(double[] x1, double[] y1, double[] x2, double[] y2, double eps) {
