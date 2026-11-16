@@ -92,6 +92,26 @@ public class CaretTrailPanel extends JComponent {
     /** 本帧实际写入的四边形个数 */
     private int quadCount = 0;
 
+    // ===== 【2026-11-16】R3/R4：paint 时刻取状态 =====
+
+    /**
+     * 与 {@link #quads} 同序的「几何来源」：非 null = 弹簧模式的 trail，paint 时向它要
+     * 这一刻该画的四角；null = {@link #addQuad} 旧接口写入的固定几何（预览 / 探针 / 静态光标），
+     * 画的就是存下来的坐标，行为不变。
+     */
+    private SpringTrail[] quadTrails = new SpringTrail[4];
+
+    /** 判断「裁剪区是否完整覆盖」用的辉光余量，与 CaretAnimator.computeTrailBounds 同源。 */
+    private int coveragePad;
+
+    /** paint 外推的单步上限（秒）= CaretAnimator.MAX_DT。 */
+    private double coverageMaxDt = 1.0 / 30;
+
+    /** paint 时取裁剪区 / 解析几何的复用对象（零分配）。 */
+    private final java.awt.Rectangle clipScratch = new java.awt.Rectangle();
+    private final double[] paintGeomX = new double[4];
+    private final double[] paintGeomY = new double[4];
+
     /**
      * 【BUG-007】诊断追踪 id（由 {@link CaretAnimator} 构造时写入）。
      *
@@ -600,10 +620,28 @@ public class CaretTrailPanel extends JComponent {
      * @param glow 该光标自己的辉光强度（0~1），静止时为 0
      */
     public void addQuad(double[] xs, double[] ys, float glow) {
+        appendQuad(xs, ys, glow, null);
+    }
+
+    /**
+     * 【2026-11-16 R3】追加一个弹簧模式的四边形，并登记它的 {@link SpringTrail}。
+     *
+     * <p>存下来的坐标仍是 tick 时刻的几何（与 {@link #addQuad} 完全一样，遥测读的就是它）；
+     * 区别只在 paint 时刻：{@code paintComponent} 会向 {@code trail} 要「这一刻该画的几何」，
+     * 并用它覆盖本槽位再画。旧接口 {@link #addQuad} 不登记来源，行为不变。
+     */
+    void addTrailQuad(SpringTrail trail, double[] xs, double[] ys, float glow) {
+        appendQuad(xs, ys, glow, trail);
+    }
+
+    private void appendQuad(double[] xs, double[] ys, float glow, SpringTrail trail) {
         int need = (quadCount + 1) * QUAD_STRIDE;
         if (need > quads.length) {
             // 按 2 倍扩容，避免逐个 addQuad 反复复制
             quads = java.util.Arrays.copyOf(quads, Math.max(need, quads.length * 2));
+        }
+        if (quadCount >= quadTrails.length) {
+            quadTrails = java.util.Arrays.copyOf(quadTrails, quadTrails.length * 2);
         }
         int base = quadCount * QUAD_STRIDE;
         for (int j = 0; j < 4; j++) {
@@ -611,8 +649,41 @@ public class CaretTrailPanel extends JComponent {
             quads[base + j * 2 + 1] = ys[j];
         }
         quads[base + 8] = glow < 0f ? 0f : Math.min(glow, 1f);
+        quadTrails[quadCount] = trail;
         quadCount++;
         hasGhosts = false;
+    }
+
+    /**
+     * 【2026-11-16 R4】设置「裁剪区是否完整覆盖」的判定参数。必须与
+     * {@code CaretAnimator.computeTrailBounds} 用同一个辉光余量，否则我们自己请求的重绘
+     * 会被误判为「不完整」。
+     */
+    void setPaintCoverage(int glowPad, double maxDtSeconds) {
+        this.coveragePad = glowPad;
+        this.coverageMaxDt = maxDtSeconds;
+    }
+
+    /**
+     * paint 之前：对登记了来源的四边形，向 {@link SpringTrail} 要这一刻该画的几何
+     * （R3 外推 / R4 不完整时画上一次完整的几何），写回本槽位的坐标再交给原绘制路径。
+     * 没登记来源的（旧接口写入的）一律不碰。
+     */
+    private void resolveQuadGeometry(long paintStart, Graphics g) {
+        java.awt.Rectangle clip = g.getClipBounds(clipScratch);
+        for (int i = 0; i < quadCount; i++) {
+            SpringTrail trail = quadTrails[i];
+            if (trail == null) {
+                continue;
+            }
+            trail.resolvePaintGeometry(paintStart, coverageMaxDt, coveragePad,
+                    clip, getWidth(), getHeight(), paintGeomX, paintGeomY);
+            int base = i * QUAD_STRIDE;
+            for (int j = 0; j < 4; j++) {
+                quads[base + j * 2] = paintGeomX[j];
+                quads[base + j * 2 + 1] = paintGeomY[j];
+            }
+        }
     }
 
     /** 本帧写入的四边形个数（探针与重绘区域计算用） */
@@ -839,8 +910,11 @@ public class CaretTrailPanel extends JComponent {
             return;
         }
 
+        // 【2026-11-16 R3/R4】先把「这一刻该画的几何」写进槽位。放在 try 之前不行（异常要走
+        // 下面统一的 paintEnd 记录），放进 try 之后、画之前即可。
         Graphics2D g2 = (Graphics2D) g.create();
         try {
+            resolveQuadGeometry(paintStart, g);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
 

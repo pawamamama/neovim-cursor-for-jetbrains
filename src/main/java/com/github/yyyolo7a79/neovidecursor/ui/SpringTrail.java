@@ -331,6 +331,136 @@ final class SpringTrail {
         return maxOffset;
     }
 
+    // ==================== 【2026-11-16】R3 / R4：paint 时刻取状态 ====================
+
+    /** 上一次「完整覆盖」的 paint 画出的几何（屏幕上此刻留着的就是它）。 */
+    private final double[] paintedX = new double[4];
+    private final double[] paintedY = new double[4];
+    private boolean hasPainted;
+
+    /** 本次 paint 的候选几何暂存（复用，热路径零分配）。 */
+    private final double[] candidateX = new double[4];
+    private final double[] candidateY = new double[4];
+
+    /**
+     * paint 时刻应当画哪一组四角（R3 + R4）。<b>不修改任何弹簧状态。</b>
+     *
+     * <ul>
+     *   <li>本 trail 不在跨行首帧时钟里：候选 = tick 时刻的四角（与旧逻辑逐位一致）。</li>
+     *   <li>在时钟里：候选 = 「最近一次 tick 后的弹簧状态」按闭式解再推进
+     *       {@link TrailClock#paintDelta}（暂停期间为 0）。公式与 {@code DampedSpring.update}
+     *       共用 {@code DampedSpring.advance}。</li>
+     *   <li><b>R4</b>：裁剪区没有完整覆盖候选的包围盒 + 辉光余量时，不能出新状态，
+     *       只能画「上一次完整画出的几何」，否则同一块像素会一半新一半旧（撕裂）。</li>
+     * </ul>
+     *
+     * <p>「完整覆盖」判定先把「包围盒 ± pad」与面板范围求交：请求的重绘区在
+     * {@code CaretAnimator.repaintRegion} 里被裁剪到面板内，光标贴着面板边缘时
+     * 包围盒会伸到面板外，不求交就永远「不完整」。
+     *
+     * @param clip 本次 paint 的裁剪区（{@code null} = 没有裁剪，视为完整）
+     * @param outX 输出：要画的四角 x（长度 ≥ 4）
+     * @param outY 输出：要画的四角 y
+     * @return true = 本次画出的是完整覆盖的新几何
+     */
+    boolean resolvePaintGeometry(long paintStartNanos, double maxDt, int pad,
+                                 java.awt.Rectangle clip, int panelWidth, int panelHeight,
+                                 double[] outX, double[] outY) {
+        final boolean clocked = clock.isActive();
+        final double delta = clocked ? clock.paintDelta(paintStartNanos, maxDt) : 0.0;
+        for (int i = 0; i < 4; i++) {
+            if (clocked) {
+                candidateX[i] = corners[i].extrapolatedX(delta);
+                candidateY[i] = corners[i].extrapolatedY(delta);
+            } else {
+                candidateX[i] = corners[i].getCurrentX();
+                candidateY[i] = corners[i].getCurrentY();
+            }
+        }
+        final boolean full = coversCandidate(clip, pad, panelWidth, panelHeight);
+        if (full) {
+            System.arraycopy(candidateX, 0, paintedX, 0, 4);
+            System.arraycopy(candidateY, 0, paintedY, 0, 4);
+            hasPainted = true;
+            if (clocked) {
+                clock.onFullPaint(paintStartNanos);
+            }
+            System.arraycopy(candidateX, 0, outX, 0, 4);
+            System.arraycopy(candidateY, 0, outY, 0, 4);
+            return true;
+        }
+        if (clocked && hasPainted) {
+            // R4：不完整的 paint 画「上一次完整画出的几何」，与屏幕上已有的像素一致。
+            System.arraycopy(paintedX, 0, outX, 0, 4);
+            System.arraycopy(paintedY, 0, outY, 0, 4);
+        } else {
+            // 没在时钟里（旧逻辑原样）或从没完整画过：画 tick 几何。
+            System.arraycopy(candidateX, 0, outX, 0, 4);
+            System.arraycopy(candidateY, 0, outY, 0, 4);
+        }
+        return false;
+    }
+
+    /** 候选几何的「包围盒 ± pad ∩ 面板」是否被 clip 完整包住。 */
+    private boolean coversCandidate(java.awt.Rectangle clip, int pad, int panelWidth, int panelHeight) {
+        if (clip == null) {
+            return true;
+        }
+        double minX = candidateX[0];
+        double maxX = candidateX[0];
+        double minY = candidateY[0];
+        double maxY = candidateY[0];
+        for (int i = 1; i < 4; i++) {
+            minX = Math.min(minX, candidateX[i]);
+            maxX = Math.max(maxX, candidateX[i]);
+            minY = Math.min(minY, candidateY[i]);
+            maxY = Math.max(maxY, candidateY[i]);
+        }
+        double needX1 = Math.max(0.0, minX - pad);
+        double needY1 = Math.max(0.0, minY - pad);
+        double needX2 = Math.min((double) panelWidth, maxX + pad);
+        double needY2 = Math.min((double) panelHeight, maxY + pad);
+        if (!(needX2 > needX1) || !(needY2 > needY1)) {
+            return true;    // 需要覆盖的区域在面板外 / 非有限值：没有「撕裂」可言，交给原绘制路径
+        }
+        return clip.x <= needX1 && clip.y <= needY1
+                && clip.x + clip.width >= needX2 && clip.y + clip.height >= needY2;
+    }
+
+    /**
+     * R4：把本 trail 的「重绘范围」并入 {@code acc}（{@code [minX, minY, maxX, maxY]}）。
+     *
+     * <p>不在时钟里：只并入当前四角（与旧逻辑逐位一致）。
+     * 在时钟里：再并入「目标四角」与「外推 {@code maxDt} 之后的四角」——
+     * paint 时刻外推出的几何必然落在「当前 ∪ 目标 ∪ 外推上限」之内，
+     * 我们自己请求的重绘因此一定完整覆盖它。
+     */
+    void accumulateRepaintBounds(double[] acc, double maxDt) {
+        final boolean clocked = clock.isActive();
+        for (TrailCorner corner : corners) {
+            include(acc, corner.getCurrentX(), corner.getCurrentY());
+            if (clocked) {
+                include(acc, corner.getTargetX(), corner.getTargetY());
+                include(acc, corner.extrapolatedX(maxDt), corner.extrapolatedY(maxDt));
+            }
+        }
+    }
+
+    private static void include(double[] acc, double x, double y) {
+        if (x < acc[0]) {
+            acc[0] = x;
+        }
+        if (y < acc[1]) {
+            acc[1] = y;
+        }
+        if (x > acc[2]) {
+            acc[2] = x;
+        }
+        if (y > acc[3]) {
+            acc[3] = y;
+        }
+    }
+
     /**
      * {@link #assignRanks()} 的对齐度暂存数组（复用，避免每次调用分配数组）。
      *

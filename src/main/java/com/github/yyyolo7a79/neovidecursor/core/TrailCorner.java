@@ -808,6 +808,16 @@ public class TrailCorner {
         return previousDestY - clampPosition(springY.extrapolatedPosition(dt));
     }
 
+    /** 本角点当前锁定的目标 x（= 最近一次 {@link #update} 用的目标；首次 update 之前无意义）。 */
+    public double getTargetX() {
+        return previousDestX;
+    }
+
+    /** @see #getTargetX */
+    public double getTargetY() {
+        return previousDestY;
+    }
+
     private double clampPosition(double p) {
         double max = lastMaxDistance;
         return p > max ? max : (p < -max ? -max : p);

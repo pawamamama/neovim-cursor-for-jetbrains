@@ -83,6 +83,29 @@ public final class FirstFrameClockProbe {
         ((SpringTrail) trail).clock.onFullPaint(paintStartNanos);
     }
 
+    /**
+     * R3 / R4：paint 时刻应当画哪一组四角（转发 {@code SpringTrail.resolvePaintGeometry}）。
+     * 不修改弹簧状态；返回 true = 本次画出的是完整覆盖的新几何。
+     *
+     * @param clip 本次 paint 的裁剪区；{@code null} = 无裁剪（视为完整覆盖）
+     */
+    public static boolean resolvePaintGeometry(Object trail, long paintStartNanos, double maxDtSeconds,
+                                               int pad, java.awt.Rectangle clip,
+                                               int panelWidth, int panelHeight,
+                                               double[] outX, double[] outY) {
+        return ((SpringTrail) trail).resolvePaintGeometry(paintStartNanos, maxDtSeconds, pad,
+                clip, panelWidth, panelHeight, outX, outY);
+    }
+
+    /**
+     * R4：本 trail 的重绘范围累积（转发 {@code SpringTrail.accumulateRepaintBounds}）。
+     *
+     * @param acc 长度 4：{@code [minX, minY, maxX, maxY]}，调用方先初始化为 (+MAX, +MAX, −MAX, −MAX)
+     */
+    public static void accumulateRepaintBounds(Object trail, double maxDtSeconds, double[] acc) {
+        ((SpringTrail) trail).accumulateRepaintBounds(acc, maxDtSeconds);
+    }
+
     /** R2 兜底时长（纳秒）。 */
     public static long fallbackNanos() {
         return TrailClock.FALLBACK_NANOS;

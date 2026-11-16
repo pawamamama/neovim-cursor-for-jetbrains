@@ -2070,27 +2070,21 @@ public class CaretAnimator implements Disposable, CaretListener {
      * 非主光标的拖尾，表现为「其他光标留下残影」。
      */
     private void computeTrailBounds(Rectangle out) {
-        double minX = Double.MAX_VALUE;
-        double minY = Double.MAX_VALUE;
-        double maxX = -Double.MAX_VALUE;
-        double maxY = -Double.MAX_VALUE;
-
-        for (TrailCorner corner : allCorners()) {
-            double x = corner.getCurrentX();
-            double y = corner.getCurrentY();
-            if (x < minX) {
-                minX = x;
-            }
-            if (x > maxX) {
-                maxX = x;
-            }
-            if (y < minY) {
-                minY = y;
-            }
-            if (y > maxY) {
-                maxY = y;
-            }
+        // 【2026-11-16 R4】按 trail 累积：不在首帧时钟里的 trail 只并入当前四角（与旧逻辑
+        // 逐位一致）；跨行动画期间再并入「目标四角」与「外推 MAX_DT 之后的四角」，
+        // 保证 paint 时刻外推出的几何一定落在我们自己请求的重绘区内。
+        final double[] acc = boundsScratch;
+        acc[0] = Double.MAX_VALUE;
+        acc[1] = Double.MAX_VALUE;
+        acc[2] = -Double.MAX_VALUE;
+        acc[3] = -Double.MAX_VALUE;
+        for (SpringTrail trail : activeTrails) {
+            trail.accumulateRepaintBounds(acc, MAX_DT);
         }
+        final double minX = acc[0];
+        final double minY = acc[1];
+        final double maxX = acc[2];
+        final double maxY = acc[3];
 
         int pad = glowPadding;
         out.setBounds(
@@ -3402,6 +3396,8 @@ public class CaretAnimator implements Disposable, CaretListener {
         // 不再写 static 字段（那会让多个 animator 的 layers= 串台）。
 
         panel.beginQuads();
+        // 【2026-11-16 R4】面板判断「裁剪区是否完整覆盖」要用与 computeTrailBounds 同一个余量。
+        panel.setPaintCoverage(glowPadding, MAX_DT);
         // [trail] 的行数上限按 animator 分桶（见 CursorDiag.TRAIL_MAX_LINES）。
         // 键与下面 frameSummary 用的完全相同：identityHashCode(this)，
         // 这样多编辑器各算各的额度，不会互相吃掉。
@@ -3419,7 +3415,9 @@ public class CaretAnimator implements Disposable, CaretListener {
             // 【U-M-2】复用中转数组（addQuad 立即拷贝，调用方不保留引用）
             fillQuadXs(quadScratchX, trail.corners);
             fillQuadYs(quadScratchY, trail.corners);
-            panel.addQuad(quadScratchX, quadScratchY, trailGlow);
+            // 【2026-11-16 R3】弹簧模式的四边形带上它的 SpringTrail：面板在 paint 时刻
+            // 向它要「这一刻该画的几何」。面板里存的坐标仍是 tick 时刻几何（遥测读的就是它）。
+            panel.addTrailQuad(trail, quadScratchX, quadScratchY, trailGlow);
             // 【C1.1】读完面板实际槽位再算「本帧画了什么」，不重读 SpringTrail。
             if (detailOn) {
                 FrameTelemetry.detailQuadAdded(diagIdx, panel);
@@ -3707,23 +3705,13 @@ public class CaretAnimator implements Disposable, CaretListener {
         wakeUp();
     }
 
-    /** 全部活跃拖尾的角点（供包围盒计算，不分配数组 —— 由调用方遍历 map） */
-    private java.util.List<TrailCorner> allCornersScratch = new java.util.ArrayList<>();
-
     /**
-     * 收集全部活跃光标的角点，供 {@code for (TrailCorner c : allCorners())} 使用。
+     * {@link #computeTrailBounds} 的累积暂存 {@code [minX, minY, maxX, maxY]}（复用，零分配）。
      *
-     * <p>返回的是内部复用列表（每帧 clear 再填），调用方不得持有引用。
+     * <p>【2026-11-16】取代原来的 {@code allCorners()} 复用列表：包围盒现在按 trail 累积
+     * （见 {@code SpringTrail.accumulateRepaintBounds}），那个列表随之无调用方，已删除。
      */
-    private java.util.List<TrailCorner> allCorners() {
-        allCornersScratch.clear();
-        for (SpringTrail trail : activeTrails) {
-            for (TrailCorner corner : trail.corners) {
-                allCornersScratch.add(corner);
-            }
-        }
-        return allCornersScratch;
-    }
+    private final double[] boundsScratch = new double[4];
 
     // 【0.9.88 删除 glowStrengthFor(SpringTrail, float, float, boolean)】
     //
