@@ -1861,6 +1861,9 @@ public class CaretAnimator implements Disposable, CaretListener {
             if (FrameTelemetry.isEnabled()) {
                 FrameTelemetry.detailTickSpringBegin(activeTrails.size(), panel.quadCount());
             }
+            // 【2026-11-16 首帧时钟】把「本帧是否走了恢复检测分支」交给 tickSpring：
+            // 恢复帧沿用既有 dt 语义（8ms 展开 / 一次性归位），不进入首帧时钟规则。
+            tickRecovery = recovery;
             anyAnimating = tickSpring(dt, now);
         }
 
@@ -3256,6 +3259,9 @@ public class CaretAnimator implements Disposable, CaretListener {
         return false;
     }
 
+    /** 本帧是否走了恢复检测分支（{@link #tick()} 在调用 {@link #tickSpring} 前写入；仅 EDT）。 */
+    private boolean tickRecovery;
+
     /** 弹簧模式的一帧：推动物理模拟并绘制四边形 */
     private boolean tickSpring(double dt, long now) {
         // 多光标：逐光标推进物理
@@ -3273,7 +3279,11 @@ public class CaretAnimator implements Disposable, CaretListener {
                         trail.cornersForTelemetry(), trail.isJumpedForTelemetry());
             }
             try {
-                if (trail.update(dt)) {
+                // 【2026-11-16 首帧时钟 R1/R2】跨行跳变的 tick：步长由 TrailClock 决定
+                // （跳变帧最多一个标称帧；首次完整 paint 之前 dt = 0）。
+                // 短跳与恢复帧：updateClocked 与 update(dt) 逐位等价。
+                if (trail.updateClocked(dt, now, activeDelayNsForTarget() / 1_000_000_000.0,
+                        MAX_DT, tickRecovery)) {
                     anyAnimating = true;
                 }
             } finally {

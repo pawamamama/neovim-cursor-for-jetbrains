@@ -212,6 +212,7 @@ final class SpringTrail {
         initialized = true;
         jumped = false;
         maxOffset = 0;
+        clock.deactivate();     // 起飞 = 从别的光标形状重新开始，旧时钟作废
     }
 
     /**
@@ -246,6 +247,7 @@ final class SpringTrail {
         }
         jumped = false;
         maxOffset = 0;
+        clock.deactivate();     // 吸附 = 没有动画，首帧时钟随之停用
     }
 
     // 【2026-11-10 已删】targetDiffers(double,double,double,double) /
@@ -265,6 +267,52 @@ final class SpringTrail {
             assignRanks();
             jumped = false;
         }
+        return advanceCorners(dt);
+    }
+
+    /**
+     * 本 trail 的首帧时钟（只对跨行动画生效；见 {@link TrailClock}）。
+     * 预览 / 探针走旧的 {@link #update(double)}，不经过它。
+     */
+    final TrailClock clock = new TrailClock();
+
+    /**
+     * 带首帧时钟的一帧推进（生产 tick 用）。与 {@link #update(double)} 的区别只有一处：
+     * 若本 tick 发生了<b>跨行</b>跳变，物理步长由 {@link TrailClock} 决定（R1 / R2）。
+     *
+     * <p>短跳（打字 / 删除）与恢复检测帧：{@link TrailClock} 原样返回 {@code providedDt}，
+     * 本方法与 {@link #update(double)} 逐位等价。
+     *
+     * <p>跨行 / 短跳的判据<b>不另写</b>：取 {@code assignRanks()} 里 {@code jump()} 刚写下的
+     * {@link TrailCorner#lastJumpWasShort()}。
+     *
+     * @param providedDt 调用方原本要喂的 dt（秒，已含 MAX_DT 钳制与恢复检测分支）
+     * @param tickNanos  本 tick 开始时刻（{@link System#nanoTime()}）
+     * @param nominalDt  标称帧长（秒）= 1 / targetFps
+     * @param maxDt      单步上限（秒）= MAX_DT
+     * @param recovery   本帧是否走了恢复检测分支
+     */
+    boolean updateClocked(double providedDt, long tickNanos, double nominalDt,
+                          double maxDt, boolean recovery) {
+        final boolean jumpedNow = jumped;
+        if (jumped) {
+            assignRanks();
+            jumped = false;
+        }
+        final double dt;
+        if (jumpedNow) {
+            boolean cross = !corners[0].lastJumpWasShort();
+            dt = clock.onJump(cross && !recovery, providedDt, tickNanos, nominalDt);
+        } else {
+            dt = clock.tickDt(providedDt, tickNanos, maxDt, recovery);
+        }
+        boolean animating = advanceCorners(dt);
+        clock.afterTick(animating);
+        return animating;
+    }
+
+    /** {@link #update(double)} 去掉「分配 rank」之后的部分：推进四角并统计最大偏移。 */
+    private boolean advanceCorners(double dt) {
         boolean animating = false;
         maxOffset = 0;
         for (TrailCorner corner : corners) {

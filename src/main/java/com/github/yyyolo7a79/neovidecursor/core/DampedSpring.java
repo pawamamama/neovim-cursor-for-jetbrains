@@ -36,6 +36,9 @@ public class DampedSpring {
     /** 动画特征时长（秒）：越大衰减越慢、拖尾越长 */
     private double animationLength;
 
+    /** {@link #advance} 的输出暂存（位置, 速度）：复用，热路径零分配。仅 EDT 使用。 */
+    private final double[] stepOut = new double[2];
+
     public DampedSpring(double animationLength) {
         this.animationLength = animationLength;
     }
@@ -98,22 +101,18 @@ public class DampedSpring {
             return false;
         }
 
-        // 动画时长已短于时间步长，或位移已足够小 —— 直接归零，避免无意义的微小抖动
-        if (animationLength <= dt || Math.abs(position) < 0.001) {
+        // 【2026-11-16 首帧时钟】闭式解已抽成静态纯函数 advance()：update() 与
+        // 「paint 时刻取状态」（extrapolatedPosition）共用同一份公式，含
+        // 「animationLength <= dt 或 |position| < 0.001 → 归零」的短路。
+        // 抽取前后表达式逐字不变（同一组 o / c / a / b、同一运算顺序），结果逐位等价。
+        // advance 返回 false 表示命中短路：此时 stepOut 已是 (0, 0)，直接归零并报告静止。
+        if (!advance(position, velocity, animationLength, dt, stepOut)) {
             position = 0.0;
             velocity = 0.0;
             return false;
         }
-
-        // 阻尼系数：animationLength 越大，o 越小，衰减越慢（拖尾越长）
-        final double o = 4.0 / animationLength;
-        final double c = Math.exp(-o * dt);
-
-        final double a = position;
-        final double b = position * o + velocity;
-
-        double newPosition = (a + b * dt) * c;
-        double newVelocity = c * (-a * o - b * dt * o + b);
+        double newPosition = stepOut[0];
+        double newVelocity = stepOut[1];
 
         // 【不做单帧位移截断 —— 曾用 MAX_STEP_RATIO = 0.5，已移除】
         //
@@ -136,6 +135,56 @@ public class DampedSpring {
 
         // 位移仍大于 0.5 像素则视为"还在动"（原 JS 版用 0.01，此处按像素尺度说明）
         return Math.abs(position) >= 0.01;
+    }
+
+    /**
+     * 闭式解的唯一实现（静态纯函数，不读写任何弹簧状态）。
+     *
+     * <p>{@link #update} 与 {@link #extrapolatedPosition} 都调用它，保证「推进一步」
+     * 与「paint 时刻外推」用同一份公式、同一个短路条件，不会各写一份后慢慢分家。
+     *
+     * @param out 长度 ≥ 2：{@code out[0]} = 推进后的位置，{@code out[1]} = 推进后的速度
+     * @return true = 正常推进；false = 命中短路（{@code animationLength <= dt}
+     *         或 {@code |position| < 0.001}），此时 {@code out} 为 (0, 0)
+     */
+    public static boolean advance(double position, double velocity, double animationLength,
+                                  double dt, double[] out) {
+        // 动画时长已短于时间步长，或位移已足够小 —— 直接归零，避免无意义的微小抖动
+        if (animationLength <= dt || Math.abs(position) < 0.001) {
+            out[0] = 0.0;
+            out[1] = 0.0;
+            return false;
+        }
+
+        // 阻尼系数：animationLength 越大，o 越小，衰减越慢（拖尾越长）
+        final double o = 4.0 / animationLength;
+        final double c = Math.exp(-o * dt);
+
+        final double a = position;
+        final double b = position * o + velocity;
+
+        out[0] = (a + b * dt) * c;
+        out[1] = c * (-a * o - b * dt * o + b);
+        return true;
+    }
+
+    /**
+     * 「再过 dt 秒」的位置（相对目标的偏移）。<b>纯函数，不修改弹簧状态。</b>
+     *
+     * <p>给 paint 时刻取状态用：{@code dt = 0} 返回当前位置的闭式解结果；
+     * 非有限值与 {@link #update} 的自愈一致，按 0（已在目标上）处理。
+     * 与 {@link #update} 共用 {@link #advance}，含同一个短路。
+     *
+     * <p>内部借用实例的暂存数组，只在 EDT 上调用（与 {@code update} 同线程约束）。
+     */
+    public double extrapolatedPosition(double dt) {
+        if (!Double.isFinite(position) || !Double.isFinite(velocity)
+                || !Double.isFinite(animationLength)) {
+            return 0.0;     // 与 update() 的自愈结果一致
+        }
+        double step = dt >= 0.0 ? dt : 0.0;     // 负数 / NaN 按 0 处理，绝不倒推
+        advance(position, velocity, animationLength, step, stepOut);
+        return stepOut[0];
     }
 
     /** 立即停止运动并归零 */

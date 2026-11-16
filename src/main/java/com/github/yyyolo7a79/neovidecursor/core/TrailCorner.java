@@ -763,6 +763,8 @@ public class TrailCorner {
 
         // 限制最大偏移，防止跨屏跳转等极端情况产生夸张拉伸
         double maxDistance = Math.max(width, height) * config.maxTrailDistanceFactor;
+        // 【2026-11-16】记下本次用的上限，paint 时刻外推要套同一个钳制（见 extrapolatedX）。
+        lastMaxDistance = maxDistance;
         clampSpring(springX, maxDistance);
         clampSpring(springY, maxDistance);
 
@@ -770,6 +772,45 @@ public class TrailCorner {
         currentY = destY - springY.getPosition();
 
         return Math.abs(springX.getPosition()) > 0.5 || Math.abs(springY.getPosition()) > 0.5;
+    }
+
+    // ==================== 【2026-11-16】只读外推（paint 时刻取状态）====================
+
+    /**
+     * 最近一次 {@link #update} 用的弹簧位移上限（像素）。外推要套同一个钳制，
+     * 否则「paint 画出的」会比「下一个 tick 算出的」多走一段。初值 = 不钳制。
+     */
+    private double lastMaxDistance = Double.MAX_VALUE;
+
+    /**
+     * 最近一次 {@link #jump} 是否判成短跳（打字 / 删除）。
+     *
+     * <p>就是 {@code jump()} 里 {@code decided=true} 时写入的 {@code lastShortJump}，
+     * 不另写判据。零尺寸兜底那一帧保持上一帧值（见该字段说明）。
+     */
+    public boolean lastJumpWasShort() {
+        return lastShortJump;
+    }
+
+    /**
+     * 「再过 dt 秒」时本角点的 x。<b>纯读取，不改弹簧、不改 currentX。</b>
+     *
+     * <p>公式 = 目标 x − 钳制后的 {@link DampedSpring#extrapolatedPosition}，
+     * 与 {@link #update} 里「推进弹簧 → 钳制 → 目标 − 位移」同一条路径；
+     * {@code dt = 0} 时在弹簧未被钳制的常规情况下等于 {@link #getCurrentX}。
+     */
+    public double extrapolatedX(double dt) {
+        return previousDestX - clampPosition(springX.extrapolatedPosition(dt));
+    }
+
+    /** @see #extrapolatedX */
+    public double extrapolatedY(double dt) {
+        return previousDestY - clampPosition(springY.extrapolatedPosition(dt));
+    }
+
+    private double clampPosition(double p) {
+        double max = lastMaxDistance;
+        return p > max ? max : (p < -max ? -max : p);
     }
 
     /** 立即把角点摆到目标位置（初始化用） */

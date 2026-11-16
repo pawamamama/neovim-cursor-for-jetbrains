@@ -330,7 +330,11 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         # 【2026-11-15】E01 离线重放（R-1..R-7）：调用生产 SpringTrail 的证明 /
         # 合成事件与时长 / fixed-dt 墙钟对齐 / 容差与部分重放 / 面积与 masks /
         # 坏 CSV 显式失败 / headless 与不覆盖输出。
-        'VE01Replay')
+        'VE01Replay',
+        # 【2026-11-16】E01 跨行首帧时钟（R1 跳变帧不预支 / R2 首次上屏前时钟暂停 /
+        # R3 paint 时刻取状态 / R4 局部重绘不撕裂）：用四次实机 E01 的录制时间戳驱动
+        # 生产 SpringTrail，数大变形帧；旧语义复现 M0（4/1/2/4）证明夹具与录制一致。
+        'VFirstFrameClock')
         # ↑ 数组到此闭合（这个右括号 0.9.83 之后一直缺失，
         #   整份脚本从那时起就 ParseError，从未真正执行过 —— 详见审计报告）。
 # VSlopeMigration 锁 0.9.81 斜度默认值变更的迁移：

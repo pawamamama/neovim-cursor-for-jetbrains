@@ -59,6 +59,7 @@
 
 | 日期 | 目录 | 完整 | 一句话结论 |
 |---|---|---|---|
+| 2026-11-16 | [2026-11-16-e01-first-frame-clock](sessions/2026-11-16-e01-first-frame-clock/) | `仅 P` | E01 修复待执行（0.9.163）：跨行跳变帧不预支时间、首次上屏前时钟暂停、paint 时刻按闭式解取状态、局部重绘不撕裂；模拟大变形帧 4/1/2/4 → 5/5/8/7 |
 | 2026-11-15 | [2026-11-15-e01-frame-evidence](sessions/2026-11-15-e01-frame-evidence/) | `P+R` | C1.1 E01 逐帧取证交付 0.9.162：detail 六条流（schema=2）、MarkE01、离线重放；schema=1 不变；只测不改，根因未定位 |
 | 2026-11-15 | [2026-11-15-s01-s08-acceptance](sessions/2026-11-15-s01-s08-acceptance/) | `仅 R` | C1 的 S01–S08 实机验收：EDT 等待主导长间隔；E01 断带不是 tick 频率问题；C1 无逐帧几何 |
 | 2026-11-15 | [2026-11-15-frame-telemetry](sessions/2026-11-15-frame-telemetry/) | `P+R` | C1 帧测量层交付 0.9.161：Ctrl+Shift+A 开停、只测 TARGET、定长缓冲、停止后出汇总+CSV；关闭零开销、开启零分配；未改手感 |

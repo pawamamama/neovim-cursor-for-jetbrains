@@ -133,8 +133,8 @@ do not hold back on token usage.
 ## 规模（实测 · 2026-11-15，命令见本节末尾）
 
 ```
-生产代码   src/main/java/.../neovidecursor/    54 文件 / 27,783 行
-探针       tools/settings-probe/*.java        142 文件 / 40,263 行（127 个 V*.java）
+生产代码   src/main/java/.../neovidecursor/    56 文件 / 28,277 行
+探针       tools/settings-probe/*.java        143 文件 / 40,716 行（128 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
 
@@ -168,10 +168,13 @@ ui/         19 文件  绘制 + 帧调度 + Tools 菜单
    2026-11-04 与 2026-11-09 已两次因「重写状态块时顺手改了行格式」破契约，不要有第三次。
 
 ```
-版本         v0.9.162（在 0.9.161 的 C1 帧测量层之上新增 E01 逐帧取证 detail 层；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
-             @verified 2026-11-15：新增默认关闭的 C1.1 detail 六条流（detail-ticks/trails/quads/
+版本         v0.9.163（在 0.9.162 的 C1.1 取证层之上新增 E01 跨行「首帧时钟」；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
+             2026-11-16：跨行动画从「新位置第一次完整画上屏」那一帧起计时，paint 画自己那一刻的弹簧
+             状态（behavior_change：仅跨行；打字 / 删除不变）。**模拟与离线重放已验证，实机观感待用户验收**
+             （见 docs/sessions/2026-11-16-e01-first-frame-clock/REPORT.md）。
+             0.9.162 的 @verified 2026-11-15：默认关闭的 C1.1 detail 六条流（detail-ticks/trails/quads/
              repaints/paints/events，schema=2）与离线重放 tools/e01-replay；schema=1 的 frames.csv
-             14 列不变；不保存状态、不加设置字段、不改动画/调度/绘制（behavior_change: none）。
+             14 列不变；0.9.163 起 detail-quads 记录的是 tick 时刻几何，不再等于 paint 实际画出的几何。
              0.9.160 仍是手感开发基线；用户 2026-11-14 验收："比之前好但整体不是最终目标"。
              PyCharm 2025.2 装的是**上游 0.6.0**，用于对比，不是本地版 —— 见 docs/UPSTREAM-COMPARE-2026-11-02.md。
              git tag 停在 v0.9.127（0.9.128 起未打 tag）—— **不要用 tag 判断已装版本**。
@@ -185,9 +188,8 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
 工作区       @verified 2026-11-14：主仓库在 main；worktree **7 个**（实测），清单与建议见
              `docs/sessions/2026-11-14-engineering-baseline/WORKSPACE-INVENTORY.md` —— **不要 reset / checkout / clean**
 D0 门禁      @verified 2026-11-14：core/NeovideConfig.java 零 diff（D0_EXIT=0）
-探针         127 个 V*.java / 142 个 *.java / 54 个源码 / **126 个注册探针**（2026-11-15 本 worktree 实测 @verified；
-             新增 `VFrameDetailTelemetry`（C1.1 detail 层 D-1..D-14）与 `VE01Replay`
-             （离线重放 R-1..R-7），契约变更非缺陷）；
+探针         128 个 V*.java / 143 个 *.java / 56 个源码 / **127 个注册探针**（2026-11-16 本 worktree 实测 @verified；
+             新增 `VFirstFrameClock`（E01 首帧时钟，重放四组录制时间戳），契约变更非缺陷）；
              最近一次门禁见 `docs/sessions/2026-11-15-e01-frame-evidence/REPORT.md`；
              `VRegr2` R-5/R-6 为 informational；**改动代码后必须重跑**，不要引用旧结果
 现状摘要     就是本块。`docs/CURRENT-STATE-2026-11-04.md` 已 @stale，只是 0.9.131~0.9.138 的历史快照；
