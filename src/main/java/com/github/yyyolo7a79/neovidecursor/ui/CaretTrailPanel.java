@@ -608,6 +608,10 @@ public class CaretTrailPanel extends JComponent {
     public void beginQuads() {
         quadCount = 0;
         hasGhosts = false;
+        // 【2026-11-17 detail-painted / 审查 H-1】新帧开始：作废「槽位→quad 行」映射，
+        // 防止 paint 行静默关联到旧 tick（见 FrameDetailTelemetry.paintedFrameBegin）。
+        // 关闭测量时首句返回，零额外工作。
+        FrameDetailTelemetry.paintedFrameBegin();
     }
 
     /**
@@ -1133,10 +1137,12 @@ public class CaretTrailPanel extends JComponent {
         }
         int layers = 0;
         float radius = 0f;
-        // 与 drawQuadGlow 的早退判据同式：任何一条不满足都没画辉光。
-        float peak = config.glowOpacity * (glowColor.getAlpha() / 255f) * glow * glowFade;
+        // 与 drawQuadGlow 的早退判据同式（含顺序：先挡非有限，再算 peak）：
+        // 任何一条不满足都没画辉光。
         if (Float.isFinite(glow) && isFiniteQuad() && config.useShadow
-                && currentGlowLayers() > 0 && glowWidth > 0.5f && peak > 0f) {
+                && currentGlowLayers() > 0 && glowWidth > 0.5f
+                && config.glowOpacity * (glowColor.getAlpha() / 255f) * glow * glowFade > 0f) {
+            float peak = config.glowOpacity * (glowColor.getAlpha() / 255f) * glow * glowFade;
             double layerAlpha = 1.0 - Math.pow(1.0 - peak, 1.0 / currentGlowLayers());
             if (Math.round(layerAlpha * 255) >= 1) {
                 layers = currentGlowLayers();

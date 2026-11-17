@@ -689,6 +689,28 @@ public final class FrameDetailTelemetry {
     // ==================== painted（2026-11-17 第七条流） ====================
 
     /**
+     * 一次 {@code panel.beginQuads()}（新 tick 的几何写入开始）：把「槽位 → quad 行」
+     * 映射整表作废。
+     *
+     * <p><b>为什么必须清</b>（java-reviewer H-1，2026-11-17）：paint 是独立 EDT 事件，
+     * 与 tick 不一一对应。不清的话，非 TARGET tick / 收缩后的槽位会留着旧映射，
+     * 之后的 paint 行会<b>静默</b>关联到几个 tick 之前的 quad 行 —— 恰好污染
+     * EDT 卡顿 + 多光标这些最需要可信数据的场景。清掉后，只有「本 tick 真的
+     * quadAdded 过」的槽位才有映射；关联不上的 painted 行 tick_seq 写空单元格，
+     * 错误从静默变显式。成本 O(64) 数组填充，只在测量开启时执行。
+     */
+    public static void paintedFrameBegin() {
+        if (!enabled) {
+            return;
+        }
+        try {
+            java.util.Arrays.fill(PAINTED_QUAD_ROW, -1);
+        } catch (Throwable t) {
+            warnHook("paintedFrameBegin", t);
+        }
+    }
+
+    /**
      * 一次主体四边形 {@code fill} 完成（含辉光耗时）后由 {@code CaretTrailPanel.paintQuad}
      * 调用：记录「实际画出去的四角」与含辉光外扩的涂色包围盒。
      *

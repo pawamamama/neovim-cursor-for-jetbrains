@@ -28,13 +28,13 @@ import java.util.Locale;
  * 而既有 detail-quads 只记 tick 时刻几何 —— 「算到了但没画」「画出去没被擦掉」
  * 两个问题都没有数据可查。本探针守新流：
  * <ul>
- *   <li>P-1 表头 21 列、列名与文档一致；</li>
+ *   <li>P-1 表头 22 列、列名与文档一致；</li>
  *   <li>P-2 关闭零分配（观测钩子本身）；</li>
  *   <li>P-3 生产入口分别构造出 tick / extrapolated / fallback-old / fixed 四种来源，
  *       且 extrapolated 的坐标 ≠ tick 坐标、fallback-old 的坐标 = 上一次完整画出的坐标；</li>
  *   <li>P-4 paint_seq 与 detail-paints 同号；tick_seq / trail_ordinal 与 detail-quads 对齐；</li>
  *   <li>P-5 辉光开时涂色包围盒严格大于四角包围盒、关时相等；glow_layers 如实；</li>
- *   <li>P-6 写盘 21 列、来源文本正确；</li>
+ *   <li>P-6 写盘 22 列、来源文本正确；</li>
  *   <li>P-7 既有六条流的表头逐字不变。</li>
  * </ul>
  *
@@ -74,7 +74,8 @@ public final class VPaintedTelemetry {
             done = p3to6();
         }
         if (!done) {
-            check("P-3..P-6 时间窗口：5 次尝试都超窗，无法可靠判定", false, "机器太忙");
+            check("P-3..P-6 时间窗口：5 次尝试外推都被 MAX_DT 钳平，无法可靠判定", false,
+                    "tick→paint 间隔持续过长（机器太忙或计时异常）");
         }
         finish();
     }
@@ -260,9 +261,13 @@ public final class VPaintedTelemetry {
             paintOnce(panel, img, null);
             FrameTelemetry.onPaintEnd(TRACE, System.nanoTime());
 
-            long elapsedMs = (System.nanoTime() - t0) / 1_000_000L;
-            if (elapsedMs >= 25) {
-                return false;   // 外推量可能被钳平 / 时序不可信，重试
+            // 【审查 M-2】时间窗判据不用墙钟 25ms 代理（本机 Thread.sleep 粒度 15.6ms，
+            // 三次 sleep 常态超窗 → 假红）。直接判「外推量是否被 MAX_DT 钳平」：
+            // paint2 的外推时长达到上限说明 tick→paint 间隔过长、几何差被压平，
+            // 「extrapolated ≠ tick」的断言不可信，重试。
+            if (b.paintedCount() >= 2
+                    && b.paintedExtrapolateDtNs[1] >= Math.round(MAX_DT * 1_000_000_000.0)) {
+                return false;   // 外推被钳平，本次结果不可信，重试
             }
             if (b.paintedCount() < 4) {
                 check("P-3a 四次 paint 各产生一行 painted（共 " + b.paintedCount() + " 行）",
@@ -301,6 +306,13 @@ public final class VPaintedTelemetry {
                             && b.paintedTickSeq[1] == b.quadTickSeq[1]
                             && b.paintedTrailOrdinal[0] == 0,
                     "tickSeq=" + b.paintedTickSeq[0] + "/" + b.paintedTickSeq[1]);
+            // P-4c（审查 H-1/M-3）：beginQuads 作废映射后的关联契约。
+            // paint3（fallback-old）：paint2 之后没有 beginQuads/quadAdded，映射仍指 tick2 行；
+            //   画的确是 tick2 写入的几何，关联 tick2 是【正确】语义。
+            // paint4（fixed）：beginQuads 已清映射且旧接口不 quadAdded → tick_seq 必须为 -1（空）。
+            check("P-4c fallback-old 关联写入该几何的 tick；fixed 行映射已清 → tick_seq=-1",
+                    b.paintedTickSeq[2] == b.quadTickSeq[1] && b.paintedTickSeq[3] == -1,
+                    "tickSeq2=" + b.paintedTickSeq[2] + " tickSeq3=" + b.paintedTickSeq[3]);
             // P-5：辉光包围盒（config 默认 useShadow=true, glowLayers=8, glowOpacity=0.55）
             double quadMinX = Math.min(Math.min(b.paintedX0[0], b.paintedX1[0]),
                     Math.min(b.paintedX2[0], b.paintedX3[0]));
@@ -333,7 +345,7 @@ public final class VPaintedTelemetry {
                     "bbox=" + b.paintedMinX[last] + "," + b.paintedMinY[last]
                             + " → " + b.paintedMaxX[last] + "," + b.paintedMaxY[last]);
 
-            // P-6：写盘 + 列数一致（21 列）
+            // P-6：写盘 + 列数一致（22 列）
             Path dir = Files.createTempDirectory("painted-probe-");
             try {
                 TelemetryDetailWriter.DetailWriteResult r =

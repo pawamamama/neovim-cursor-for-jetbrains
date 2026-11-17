@@ -24,7 +24,13 @@ import java.util.Locale;
  *   <li>TC-5 paint 外推与 tick 用同一个上限（extrapolatedX 同样夹到 2000）。</li>
  * </ul>
  *
- * <p><b>变异测试</b>（REPORT 记录）：把常量改回 60 → TC-1/TC-2/TC-3/TC-5 红。
+ * <p><b>变异测试</b>（REPORT 记录；审查 H-2 修正过措辞）：
+ * <ul>
+ *   <li>M3 常量改回 60 → TC-1/TC-2/TC-3 红（TC-5 不会红：tick 与外推读同一个
+ *       lastMaxDistance，常量整体变化两侧一起变，恒等式仍成立 —— 这是数学事实）；</li>
+ *   <li>M4 外推侧钳制单独改坏（clampPosition 不夹）→ TC-5 红
+ *       （extrapolatedX(0) 回到未钳制位移，≠ getCurrentX）。</li>
+ * </ul>
  * 探针驱动生产 SpringTrail / TrailCorner，不复刻弹簧与钳制算法。
  */
 public final class VTrailClamp {
@@ -103,6 +109,29 @@ public final class VTrailClamp {
         check("TC-5a paint 外推与 tick 同一个钳制上限",
                 Math.abs(ex - corner.getCurrentX()) < 1e-9,
                 "extrapolatedX(0)=" + ex + " currentX=" + corner.getCurrentX());
+        // TC-5b（审查 H-2 补强）：dt=0 的恒等式在「两侧一起不钳制」时也成立，
+        // 单靠 TC-5a 抓不住；小 dt 外推又天然落在上限内。构造「速度向外」的弹簧：
+        // 位移已夹在 2000、velocity 为负（远离目标）→ 短 dt 外推的原始位移 > 2000，
+        // 外推侧必须仍夹在 2000（extrapolatedX = 99 − 2000 = −1901）。
+        // 外推钳制被删时原始位移 ≈ 2000 + |v|×dt > 2000 → 本断言红。
+        try {
+            java.lang.reflect.Field sf = TrailCorner.class.getDeclaredField("springX");
+            sf.setAccessible(true);
+            com.github.yyyolo7a79.neovidecursor.core.DampedSpring sx =
+                    (com.github.yyyolo7a79.neovidecursor.core.DampedSpring) sf.get(corner);
+            // 闭式解 (a+b·dt)·e^(−o·dt)：a=2000、v=−2e6、o=4/0.1=40（jump 后时长 0.1）。
+            // dt=0.001：b=2000×40−2e6=−1.92e6，(2000−1920)×e^−0.04≈76.9 —— 不行，
+            // 必须让 a+b·dt 为正且放大：取 v=+2e6（速度指向目标反方向即位移增大方向），
+            // b=80000+2e6=2.08e6，dt=0.001 → (2000+2080)×e^−0.04≈3920 > 2000。
+            // 钳制必须夹回 2000（extrapolatedX = 99 − 2000 = −1901）。
+            sx.setVelocityForProbe(2_000_000.0);
+            double exOut = corner.extrapolatedX(0.001);
+            check("TC-5b 外推原始位移超上限时仍夹在 2000（外推侧钳制独立守门）",
+                    Math.abs(exOut - (-1901.0)) < 1e-6,
+                    "extrapolatedX(0.001)=" + exOut);
+        } catch (ReflectiveOperationException e) {
+            check("TC-5b 反射取 springX 失败", false, e.toString());
+        }
     }
 
     // ==================== 生产驱动 ====================
