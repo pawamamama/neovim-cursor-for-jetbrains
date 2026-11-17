@@ -325,6 +325,50 @@ public final class VPaintedTelemetry {
             check("P-4d beginQuads 后无 quadAdded 的 paint → tick_seq=-1（H-1 核心场景）",
                     b.paintedCount() >= 5 && b.paintedTickSeq[4] == -1,
                     "tickSeq4=" + (b.paintedCount() >= 5 ? b.paintedTickSeq[4] : -99));
+            // P-4e（santa 第二轮复核 C 守门缺口）：映射按面板归属。
+            // ① 面板 A（panel）tick 登记后，面板 B beginQuads 不许清 A 的表：
+            //    先重建 A 的 tick+quadAdded，再让 B beginQuads，A paint 必须仍关联。
+            // ② B 成为 TARGET 并 quadAdded（归属切换）后，A paint 必须 tick_seq=-1。
+            FrameTelemetry.beginTick(TRACE, 3, true, true, false, 0L, 0L,
+                    System.nanoTime(), null);
+            FrameDetailTelemetry.tickSpringBegin(1, 0);
+            FrameDetailTelemetry.trailBegin(0, 42, 1, 440, 360, W, H, corners, false);
+            updateClocked(trail, 0.004, System.nanoTime(), NOMINAL_DT, MAX_DT, false);
+            FrameDetailTelemetry.trailEnd();
+            tickGeometry(trail, tx, ty);
+            panel.beginQuads();
+            addTrailQuad(panel, trail, tx, ty, 1f);
+            FrameDetailTelemetry.quadAdded(0, panel);
+            int quadRowA = b.quadCount() - 1;
+            FrameTelemetry.endTick(TRACE, System.nanoTime(), 4_000_000L);
+            // 面板 B（另一个实例，同 TRACE 也不影响：归属按面板对象判）
+            CaretTrailPanel other = new CaretTrailPanel(cfg);
+            other.setBounds(0, 0, PANEL_W, PANEL_H);
+            other.setTraceId(TRACE);
+            other.beginQuads();   // ← 不许清 A 的映射
+            other.addQuad(new double[]{1, 3, 3, 1}, new double[]{1, 1, 3, 3}, 0f);
+            long p6 = System.nanoTime();
+            FrameTelemetry.onPaintStart(TRACE, graphics(img, null), p6);
+            paintOnce(panel, img, null);   // A 的 paint：必须仍关联 quadRowA
+            FrameTelemetry.onPaintEnd(TRACE, System.nanoTime());
+            int rowA = b.paintedCount() - 1;
+            check("P-4e① 他面板 beginQuads 不清本面板映射（A paint 仍关联）",
+                    b.paintedTickSeq[rowA] == b.quadTickSeq[quadRowA],
+                    "tickSeq=" + b.paintedTickSeq[rowA] + " 期望=" + b.quadTickSeq[quadRowA]);
+            // ② B 成为 TARGET：tick + quadAdded 切换归属 → A paint 必须 -1
+            FrameTelemetry.beginTick(TRACE, 4, true, true, false, 0L, 0L,
+                    System.nanoTime(), null);
+            FrameDetailTelemetry.tickSpringBegin(1, 0);
+            FrameDetailTelemetry.quadAdded(0, other);
+            FrameTelemetry.endTick(TRACE, System.nanoTime(), 4_000_000L);
+            long p7 = System.nanoTime();
+            FrameTelemetry.onPaintStart(TRACE, graphics(img, null), p7);
+            paintOnce(panel, img, null);   // A 的 paint：归属已切 B → -1
+            FrameTelemetry.onPaintEnd(TRACE, System.nanoTime());
+            int rowA2 = b.paintedCount() - 1;
+            check("P-4e② 归属切换后旧面板 paint → tick_seq=-1",
+                    b.paintedTickSeq[rowA2] == -1,
+                    "tickSeq=" + b.paintedTickSeq[rowA2]);
             // P-5：辉光包围盒（config 默认 useShadow=true, glowLayers=8, glowOpacity=0.55）
             double quadMinX = Math.min(Math.min(b.paintedX0[0], b.paintedX1[0]),
                     Math.min(b.paintedX2[0], b.paintedX3[0]));

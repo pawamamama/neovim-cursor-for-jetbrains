@@ -26,6 +26,8 @@ import java.util.Locale;
  *
  * <p><b>变异测试</b>（REPORT 记录；审查 H-2 修正过措辞）：
  * <ul>
+ *   <li>M6 常量改成 1（上限 20px）→ TC-4c/TC-4d 红（自然拉伸峰值被压到
+ *       ≤20√2≈28.3 < 40；正常 Enter 峰值 167 / 拖选 104 远超 40）；</li>
  *   <li>M3 常量改回 60 → TC-1/TC-2/TC-3 红（TC-5 不会红：tick 与外推读同一个
  *       lastMaxDistance，常量整体变化两侧一起变，恒等式仍成立 —— 这是数学事实）；</li>
  *   <li>M4 外推侧钳制单独改坏（clampPosition 不夹）→ <b>TC-5b</b> 红
@@ -215,31 +217,6 @@ public final class VTrailClamp {
         applyChars(trail, Integer.MAX_VALUE);
         setTarget(trail, 232, 320, 2, 20);
         return sample(trail, 60);
-    }
-
-    /** 拖选：每帧向下 0.28 行 + 列抖动（G1 形状，确定性种子），返回坐标序列。 */
-    private static double[] runDrag(float factor) throws Exception {
-        Object trail = newTrail(factor);
-        setTarget(trail, 400, 300, 2, 20);
-        java.util.List<Double> all = new java.util.ArrayList<>();
-        java.util.Random r = new java.util.Random(20261117L);
-        for (int i = 0; i < 120; i++) {
-            if (i < 72) {
-                double line = (i + 1) * (20.0 / 72.0);
-                double col = 20 + (r.nextInt(7) - 3);
-                applyChars(trail, Integer.MAX_VALUE);
-                setTarget(trail, 200 + col * 8 + 1, 200 + line * 20 + 10, 2, 20);
-            }
-            update(trail, 1.0 / 240);
-            for (double v : coords(trail)) {
-                all.add(v);
-            }
-        }
-        double[] out = new double[all.size()];
-        for (int i = 0; i < out.length; i++) {
-            out[i] = all.get(i);
-        }
-        return out;
     }
 
     private static double[] sample(Object trail, int frames) throws Exception {

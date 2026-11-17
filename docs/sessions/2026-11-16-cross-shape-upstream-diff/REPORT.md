@@ -50,7 +50,7 @@ T-B − T-A 最大差 0.0009px（理想化 EDT 零等待）。X4 在合成场景
 | `ui/CaretTrailPanel.java` | paintQuad 后记录实际四角/来源/辉光包围盒；resolveQuadGeometry 只读观测来源；beginQuads 通知遥测作废映射；recordPaintedQuad 异常保护+复用数组+计时点在观测前 | 阶段 A 测量缺口（「算到了但没画」「画出去没被擦掉」无数据）；审查 H-1/M-2/L-2 与 santa 建议修复 |
 | `ui/SpringTrail.java` | 只读 `hasPaintedForTelemetry()` | 区分 R4 回退与首次候选（零行为变化） |
 | `ui/telemetry/` 五件 | 第七条流 detail-painted（22 列）；映射按 panel 归属；estimatedBytes 修正 | 既有六条流列与语义零改动 |
-| `tools/settings-probe/VPaintedTelemetry.java` | 新探针 23 断言（含 P-4c/P-4d 映射契约） | 守新流；变异 M1/M2/M5 验证 |
+| `tools/settings-probe/VPaintedTelemetry.java` | 新探针 25 断言（含 P-4c/P-4d/P-4e 映射与归属契约） | 守新流；变异 M1/M2/M5/M7 验证 |
 | `tools/settings-probe/VTrailClamp.java` | 新探针 9 断言（TC-4 改真断言 + TC-5b 外推独立守门） | 守钳制；变异 M3/M4b/M6 验证 |
 | `tools/cross-shape-diff/` | CrossShapeDiff.java / upstream-oracle.mjs / compare.mjs / residue-check.mjs / 一键脚本 / README | 阶段 B 对照 + 阶段 A 残影检测 |
 | `docs/E01-FRAME-EVIDENCE.md` | §4.7 detail-painted 字段定义 | 文档同源 |
@@ -86,6 +86,7 @@ VDocCheck 4/4（版本 0.9.165 三处一致、探针 130 个 V* 与磁盘实测�
 | M4b | 外推钳制单独删 | TC-5b | 红（-3821≠-1901）→ 还原绿 |
 | M5 | beginQuads 不清映射 | P-4c | 红（tickSeq3=1≠-1）→ 还原绿 |
 | M6 | 钳制常量 100→1 | TC-4c/4d | 红（峰值 28.1/28.3 < 40）→ 还原绿 |
+| M7 | 删 paintedMapOwner 归属核对 | P-4e①② | 红（tickSeq=-1≠2 / 3≠-1）→ 还原绿 |
 
 **TC-5a 恒真说明**（审查 H-2）：dt=0 外推读的是 tick 已钳的 position，常量整体变化两侧一起变，恒等式不可能红——守「外推侧单独改坏」的只有 TC-5b（速度向外构造原始位移 3920>2000）。javadoc 已如实写明。
 
@@ -123,7 +124,12 @@ X4 分支混合 0 次。**理想化 EDT 零等待下时钟贡献极小**；实�
 - **santa-method 双独立复核**（同量规 R1–R7，互不可见）：
   - 第一轮 B=PASS / C=FAIL → NAUGHTY。C 阻断项：TC-4 恒真（config 两臂同代码）、REPORT 未落盘。
   - 修复：TC-4 改「峰值 ∈ (40, 1200)」可证伪断言（M6 验证红绿）；映射按 panel 归属；recordPaintedQuad 异常保护+复用数组+计时点修正；estimatedBytes 8B 高估修正；访问器界检查；P-4d 补 H-1 核心场景断言；本 REPORT 落盘。
-  - 第二轮复核：待跑（修复提交后由新代理执行，结果补记）。
+  - 第二轮复核（全新代理、同量规）：**B=PASS / C=PASS → NICE**。
+    C 留一条 HIGH 级守门建议（paintedMapOwner 无变异覆盖），当场补 P-4e 双面板断言
+    并做变异 M7（删归属核对）→ P-4e①② 双红（tickSeq=-1≠2 / tickSeq=3≠-1），还原绿。
+    同轮清理：runDrag 死代码删除、注册注释/javadoc 措辞与实现对齐、
+    recordPaintedQuad 的 warn 再包一层自保护（catch 体不许抛）。
+    最终单跑：VPaintedTelemetry 25/25、VTrailClamp 9/9。
 
 ## 5. 门禁数字
 
@@ -139,7 +145,6 @@ X4 分支混合 0 次。**理想化 EDT 零等待下时钟贡献极小**；实�
 - **阶段 C 全部**：实机 R1–R4 录制、AC-7 残留/来源占比/几何差/paint 耗时、AC-8 实机重放、AC-9 对照图、AC-12 用户指认——由独立会话对接中。
 - P1/P2/P3 的实机级结论（当前只有合成证据）。
 - X9 屏幕撕裂（遥测测不到，需手机慢动作录像，待问用户）。
-- santa-method 第二轮复核（修复后）。
 - 构建可复现性（bit-for-bit）未验证。
 
 ## 7. 遗留

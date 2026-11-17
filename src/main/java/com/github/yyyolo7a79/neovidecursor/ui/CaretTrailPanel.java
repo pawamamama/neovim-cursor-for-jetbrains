@@ -1121,8 +1121,9 @@ public class CaretTrailPanel extends JComponent {
      *
      * <p>辉光是否真的画了，用与 {@link #drawQuadGlow} 相同的早退判据核对
      * （非有限 / useShadow / 层数 / 半径 / peak）；没画时包围盒就是四角本身。
-     * 外扩方向复用生产 {@link #computeOffsetDirections}（经 {@link #glowDirectionsForProbe}），
-     * 不另写外扩算法。只在测量开启时被调用，允许分配（探针级频度，非热路径承诺范围）。
+     * 外扩方向直接调生产 {@link #computeOffsetDirections}（写入复用数组 paintedDirs），
+     * 不另写外扩算法。只在测量开启时被调用；<b>零分配</b>（santa 复核后已改复用数组，
+     * 测量期热路径与关闭路径同一承诺）。异常保护见外层 recordPaintedQuad。
      */
     private void recordPaintedQuad(int index, float glow, long quadStartNs) {
         // 【santa-method 复核 B/C】观测本体包进异常保护：未来改动引入可抛路径时
@@ -1137,9 +1138,14 @@ public class CaretTrailPanel extends JComponent {
             // 直接走平台 Logger，限流 warn，与 FrameDetailTelemetry.warnHook 同口径。
             paintedRecordErrors++;
             if (paintedRecordErrors <= 3 || (paintedRecordErrors % 1000L) == 0L) {
-                com.intellij.openapi.diagnostic.Logger.getInstance(CaretTrailPanel.class)
-                        .warn("neovide-cursor: painted 观测失败（累计 " + paintedRecordErrors
-                                + " 次；本行测量丢弃，绘制不受影响）", t);
+                try {
+                    com.intellij.openapi.diagnostic.Logger.getInstance(CaretTrailPanel.class)
+                            .warn("neovide-cursor: painted 观测失败（累计 " + paintedRecordErrors
+                                    + " 次；本行测量丢弃，绘制不受影响）", t);
+                } catch (Throwable logFailure) {
+                    // catch 体自己不许抛（santa 复核 C）：日志子系统故障时只降级 stderr 一次。
+                    System.err.println("[neovide-cursor] painted 观测 warn 失败: " + logFailure);
+                }
             }
         }
     }

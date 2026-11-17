@@ -342,8 +342,10 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
         'VPaintedTelemetry',
         # 【2026-11-17】X2 拉伸上限对齐上游 100（TC-1..TC-5）：常量=100 /
-        # L1 钳制精确 2000px / config 字段已无消费者 / Enter 与拖选 60vs100 逐位相同 /
-        # paint 外推同一上限。变异已验证：常量改回 60 → TC-1/2/3 红。
+        # L1 钳制精确 2000px / config 字段已无消费者 / Enter 与拖选自然位移峰值
+        # ∈(40,1200)（钳制不介入的可证伪夹逼）/ paint 外推同一上限（TC-5b 独立守门）。
+        # 变异已验证：常量改 60 → TC-1/2/3 红；常量改 1 → TC-4c/d 红；
+        # 外推钳制单独删 → TC-5b 红。
         # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
         'VTrailClamp')
         # ↑ 数组到此闭合（这个右括号 0.9.83 之后一直缺失，

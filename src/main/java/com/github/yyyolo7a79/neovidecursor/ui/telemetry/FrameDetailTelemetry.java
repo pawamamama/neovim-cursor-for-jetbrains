@@ -736,7 +736,7 @@ public final class FrameDetailTelemetry {
      *
      * <p>坐标语义：{@code qx/qy} 是本次 paint 真正喂给 {@code Path2D} 的四角
      * （R3 外推 / R4 回退之后），不是 tick 时刻的影子副本；包围盒 = 四角 ± 辉光实际外扩
-     * （外扩方向复用生产 {@code panel.glowDirectionsForProbe}，不另写外扩算法）。
+     * （外扩方向由调用方复用生产 {@code computeOffsetDirections} 算出，不另写外扩算法）。
      * 关闭时首句返回，零分配。
      *
      * @param ordinal      槽位号（= detail-quads.quad_ordinal / detail-trails.trail_ordinal）
