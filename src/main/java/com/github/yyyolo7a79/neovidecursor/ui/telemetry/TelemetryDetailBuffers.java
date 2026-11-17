@@ -6,7 +6,8 @@ package com.github.yyyolo7a79.neovidecursor.ui.telemetry;
  * <h2>与 C1 的关系</h2>
  *
  * <p>C1 的 {@link TelemetryBuffers} 保持 schema=1 的 tick 流不变；本类只装
- * {@code detail-*} 六条新流（ticks / trails / quads / repaints / paints / events）。
+ * {@code detail-*} 七条新流（ticks / trails / quads / repaints / paints / events /
+ * painted；painted 为 2026-11-17 新增，见 docs/E01-FRAME-EVIDENCE.md §4.7）。
  * 两者同一生命周期：{@code FrameTelemetry.start} 时一起创建，
  * {@code stop} 时一起摘给后台线程。
  *
@@ -134,6 +135,35 @@ public final class TelemetryDetailBuffers {
     public final int[] paintFlags;
     private int paintCount;
 
+    // ==================== detail-painted（2026-11-17 第七条流） ====================
+    //
+    // 「paint 实际画了哪个四边形」：在 CaretTrailPanel 主体 fill 完成处记录。
+    // 与 detail-paints 用 paint_seq 关联；与 detail-quads 用 (tick 行号, trail_ordinal) 关联。
+    // geometry_source：0=tick / 1=extrapolated / 2=fallback-old / 3=fixed（旧接口写入的固定几何）。
+
+    public final int[] paintedPaintSeq;
+    public final int[] paintedTickSeq;
+    public final int[] paintedTrailOrdinal;
+    public final double[] paintedX0;
+    public final double[] paintedY0;
+    public final double[] paintedX1;
+    public final double[] paintedY1;
+    public final double[] paintedX2;
+    public final double[] paintedY2;
+    public final double[] paintedX3;
+    public final double[] paintedY3;
+    public final byte[] paintedSource;
+    public final long[] paintedExtrapolateDtNs;
+    public final int[] paintedGlowLayers;
+    public final float[] paintedGlowWidthPx;
+    public final double[] paintedMinX;
+    public final double[] paintedMinY;
+    public final double[] paintedMaxX;
+    public final double[] paintedMaxY;
+    public final long[] paintedQuadPaintNs;
+    public final int[] paintedFlags;
+    private int paintedCount;
+
     // ==================== detail-events ====================
 
     public final int[] eventSeq;
@@ -250,6 +280,28 @@ public final class TelemetryDetailBuffers {
         eventKind = new byte[tickCapacity];
         eventTickSeq = new int[tickCapacity];
         eventFlags = new int[tickCapacity];
+
+        paintedPaintSeq = new int[rowCapacity];
+        paintedTickSeq = new int[rowCapacity];
+        paintedTrailOrdinal = new int[rowCapacity];
+        paintedX0 = new double[rowCapacity];
+        paintedY0 = new double[rowCapacity];
+        paintedX1 = new double[rowCapacity];
+        paintedY1 = new double[rowCapacity];
+        paintedX2 = new double[rowCapacity];
+        paintedY2 = new double[rowCapacity];
+        paintedX3 = new double[rowCapacity];
+        paintedY3 = new double[rowCapacity];
+        paintedSource = new byte[rowCapacity];
+        paintedExtrapolateDtNs = new long[rowCapacity];
+        paintedGlowLayers = new int[rowCapacity];
+        paintedGlowWidthPx = new float[rowCapacity];
+        paintedMinX = new double[rowCapacity];
+        paintedMinY = new double[rowCapacity];
+        paintedMaxX = new double[rowCapacity];
+        paintedMaxY = new double[rowCapacity];
+        paintedQuadPaintNs = new long[rowCapacity];
+        paintedFlags = new int[rowCapacity];
     }
 
     // ==================== tick 行 ====================
@@ -360,6 +412,19 @@ public final class TelemetryDetailBuffers {
         return i;
     }
 
+    public int paintedCount() {
+        return paintedCount;
+    }
+
+    public int appendPaintedRow() {
+        if (paintedCount >= rowCapacity) {
+            return -1;
+        }
+        int i = paintedCount;
+        paintedCount = i + 1;
+        return i;
+    }
+
     public int appendEventRow() {
         if (eventCount >= tickCapacity) {
             return -1;
@@ -377,6 +442,7 @@ public final class TelemetryDetailBuffers {
                 || repaintCount >= rowCapacity
                 || paintCount >= tickCapacity
                 || eventCount >= tickCapacity
+                || paintedCount >= rowCapacity
                 || pendingDropped > 0L;
     }
 
@@ -391,7 +457,9 @@ public final class TelemetryDetailBuffers {
         long repaint = (long) rowCapacity * (4L * 3 + 8L * 2 + 4L * 5);
         long paint = (long) tickCapacity * (4L * 8 + 8L * 6);
         long event = (long) tickCapacity * (4L * 4 + 8L + 1L);
-        return tick + trail + quad + repaint + paint + event;
+        // painted：12 个 double（四角 8 + 包围盒 4）+ 3 个 long + 5 个 int + 1 个 float + 1 个 byte。
+        long painted = (long) rowCapacity * (8L * 12 + 8L * 3 + 4L * 5 + 4L + 1L);
+        return tick + trail + quad + repaint + paint + event + painted;
     }
 
     /** data_flags 位定义（与 docs/E01-FRAME-EVIDENCE.md 逐位一致）。 */

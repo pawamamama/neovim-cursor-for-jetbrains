@@ -465,6 +465,17 @@ final class SpringTrail {
     }
 
     /**
+     * 【2026-11-17 detail-painted】只读：本 trail 是否有「上一次完整画出的几何」。
+     *
+     * <p>供 {@code CaretTrailPanel} 在测量开启时区分 R4 回退（fallback-old）与
+     * 「从没完整画过、仍画候选」两种不完整 paint。必须在 {@link #resolvePaintGeometry}
+     * 调用【前】读：调用内部可能把它置 true。不参与任何绘制决策，零行为变化。
+     */
+    boolean hasPaintedForTelemetry() {
+        return hasPainted;
+    }
+
+    /**
      * R4：把本 trail 的「重绘范围」并入 {@code acc}（{@code [minX, minY, maxX, maxY]}）。
      *
      * <p>不在时钟里：只并入当前四角（与旧逻辑逐位一致）。

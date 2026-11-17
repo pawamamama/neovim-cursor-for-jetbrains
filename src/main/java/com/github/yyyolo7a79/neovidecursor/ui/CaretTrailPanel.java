@@ -2,6 +2,7 @@ package com.github.yyyolo7a79.neovidecursor.ui;
 
 import com.github.yyyolo7a79.neovidecursor.core.NeovideColors;
 import com.github.yyyolo7a79.neovidecursor.core.NeovideConfig;
+import com.github.yyyolo7a79.neovidecursor.ui.telemetry.FrameDetailTelemetry;
 import com.github.yyyolo7a79.neovidecursor.ui.telemetry.FrameTelemetry;
 import org.jetbrains.annotations.NotNull;
 
@@ -643,6 +644,9 @@ public class CaretTrailPanel extends JComponent {
         }
         if (quadCount >= quadTrails.length) {
             quadTrails = java.util.Arrays.copyOf(quadTrails, quadTrails.length * 2);
+            // 【2026-11-17 detail-painted】观测数组与槽位同步扩容（冷路径，仅多光标增长时）。
+            quadGeomSource = java.util.Arrays.copyOf(quadGeomSource, quadTrails.length);
+            quadExtrapolateDtNs = java.util.Arrays.copyOf(quadExtrapolateDtNs, quadTrails.length);
         }
         int base = quadCount * QUAD_STRIDE;
         for (int j = 0; j < 4; j++) {
@@ -676,19 +680,89 @@ public class CaretTrailPanel extends JComponent {
         // 「需要覆盖的区域」必须与「组件真正能被画到的范围」求交，否则光标靠近可视区
         // 上下沿时永远判不完整。computeVisibleRect 在 EDT 上取，不分配（写入复用对象）。
         computeVisibleRect(visibleScratch);
+        // 【2026-11-17 detail-painted】只在测量开启时做几何来源观测；关闭时零额外工作。
+        boolean telemetryOn = FrameTelemetry.isPaintedTelemetryEnabled();
         for (int i = 0; i < quadCount; i++) {
             SpringTrail trail = quadTrails[i];
             if (trail == null) {
+                if (telemetryOn) {
+                    quadGeomSource[i] = GEOM_SOURCE_FIXED;
+                    quadExtrapolateDtNs[i] = 0L;
+                }
                 continue;
             }
-            trail.resolvePaintGeometry(paintStart, coverageMaxDt, coveragePad,
+            // 【2026-11-17】来源分类只读观测，不改 resolvePaintGeometry 的输入输出。
+            // 外推时长与「是否完整画过」必须在调用【前】读：resolvePaintGeometry 内部
+            // 会 onFullPaint（结束暂停）并把 hasPainted 置 true。delta 的判定式与
+            // SpringTrail.resolvePaintGeometry 的候选选择同式（clocked ? paintDelta : 0），
+            // 不另写外推算法（陷阱 3）。
+            boolean hadCompletePaint = false;
+            if (telemetryOn) {
+                long deltaNs = 0L;
+                if (trail.clock.isActive()) {
+                    deltaNs = Math.round(trail.clock.paintDelta(paintStart, coverageMaxDt)
+                            * 1_000_000_000.0);
+                }
+                hadCompletePaint = trail.hasPaintedForTelemetry();
+                quadExtrapolateDtNs[i] = deltaNs;
+                quadGeomSource[i] = GEOM_SOURCE_TICK;   // 先按 tick 记，覆盖判定后升级
+            }
+            boolean full = trail.resolvePaintGeometry(paintStart, coverageMaxDt, coveragePad,
                     clip, visibleScratch, paintGeomX, paintGeomY);
+            if (telemetryOn) {
+                if (!full && trail.clock.isActive() && hadCompletePaint) {
+                    // 不完整 + 在时钟里 + 有旧几何：resolvePaintGeometry 走 R4 回退分支。
+                    quadGeomSource[i] = GEOM_SOURCE_FALLBACK_OLD;
+                } else if (quadExtrapolateDtNs[i] > 0L) {
+                    // 完整（或从没完整画过）且外推量 > 0：画的是外推候选。
+                    quadGeomSource[i] = GEOM_SOURCE_EXTRAPOLATED;
+                }
+            }
             int base = i * QUAD_STRIDE;
             for (int j = 0; j < 4; j++) {
                 quads[base + j * 2] = paintGeomX[j];
                 quads[base + j * 2 + 1] = paintGeomY[j];
             }
         }
+    }
+
+    // ===== 【2026-11-17 detail-painted】几何来源观测（只测不改） =====
+
+    /** 与 {@code FrameDetailTelemetry} 的 painted 流 geometry_source 编码一致。 */
+    static final byte GEOM_SOURCE_TICK = 0;
+    static final byte GEOM_SOURCE_EXTRAPOLATED = 1;
+    static final byte GEOM_SOURCE_FALLBACK_OLD = 2;
+    /** 旧接口 addQuad 写入的固定几何（预览 / 探针 / 静态光标），无 trail 可问。 */
+    static final byte GEOM_SOURCE_FIXED = 3;
+
+    private byte[] quadGeomSource = new byte[4];
+    private long[] quadExtrapolateDtNs = new long[4];
+
+    /** 【detail-painted】第 i 个槽位本次 paint 的几何来源（只在测量开启时被写入）。 */
+    public byte paintedGeometrySource(int i) {
+        return quadGeomSource[i];
+    }
+
+    /** 【detail-painted】第 i 个槽位本次 paint 的外推时长（纳秒；tick / fixed 为 0）。 */
+    public long paintedExtrapolateDtNs(int i) {
+        return quadExtrapolateDtNs[i];
+    }
+
+    /** 【detail-painted】本帧生效的辉光层数（与 drawQuadGlow 用同一个 currentGlowLayers）。 */
+    public int paintedGlowLayers() {
+        return currentGlowLayers();
+    }
+
+    /**
+     * 【detail-painted】把第 i 个槽位【最近一次真实 paint】的几何来源 / 外推时长
+     * 拷进调用方数组（out[0]=source，out[1]=extrapolateNs）。不分配，供探针与观测使用。
+     */
+    public void copyPaintedObservation(int i, long[] out) {
+        if (i < 0 || i >= quadCount || out == null || out.length < 2) {
+            return;
+        }
+        out[0] = quadGeomSource[i];
+        out[1] = quadExtrapolateDtNs[i];
     }
 
     /** 本帧写入的四边形个数（探针与重绘区域计算用） */
@@ -955,6 +1029,9 @@ public class CaretTrailPanel extends JComponent {
     // ==================== 弹簧模式绘制 ====================
 
     private void paintQuad(Graphics2D g2, int index) {
+        // 【2026-11-17 detail-painted】只在测量开启时取起始时刻；关闭时零额外时钟读取。
+        boolean telemetryOn = FrameTelemetry.isPaintedTelemetryEnabled();
+        long quadStartNs = telemetryOn ? System.nanoTime() : 0L;
         // 把一个四边形从步长数组拷进中转数组，供辉光几何算式使用
         int base = index * QUAD_STRIDE;
         for (int j = 0; j < 4; j++) {
@@ -1027,6 +1104,61 @@ public class CaretTrailPanel extends JComponent {
             g2.setColor(fillColor);
         }
         g2.fill(path);
+
+        // 【2026-11-17 detail-painted】主体 fill 完成后记录「实际画出去的四边形」。
+        // 只读观测：不改画笔、不改路径、不影响后续四边形。关闭时一次 boolean 判断即返回。
+        if (telemetryOn) {
+            recordPaintedQuad(index, glow, quadStartNs);
+        }
+    }
+
+    /**
+     * 【detail-painted】把本次实际绘制的四角与含辉光的涂色包围盒交给测量层。
+     *
+     * <p>辉光是否真的画了，用与 {@link #drawQuadGlow} 相同的早退判据核对
+     * （非有限 / useShadow / 层数 / 半径 / peak）；没画时包围盒就是四角本身。
+     * 外扩方向复用生产 {@link #computeOffsetDirections}（经 {@link #glowDirectionsForProbe}），
+     * 不另写外扩算法。只在测量开启时被调用，允许分配（探针级频度，非热路径承诺范围）。
+     */
+    private void recordPaintedQuad(int index, float glow, long quadStartNs) {
+        double minX = quadX[0];
+        double maxX = quadX[0];
+        double minY = quadY[0];
+        double maxY = quadY[0];
+        for (int j = 1; j < 4; j++) {
+            minX = Math.min(minX, quadX[j]);
+            maxX = Math.max(maxX, quadX[j]);
+            minY = Math.min(minY, quadY[j]);
+            maxY = Math.max(maxY, quadY[j]);
+        }
+        int layers = 0;
+        float radius = 0f;
+        // 与 drawQuadGlow 的早退判据同式：任何一条不满足都没画辉光。
+        float peak = config.glowOpacity * (glowColor.getAlpha() / 255f) * glow * glowFade;
+        if (Float.isFinite(glow) && isFiniteQuad() && config.useShadow
+                && currentGlowLayers() > 0 && glowWidth > 0.5f && peak > 0f) {
+            double layerAlpha = 1.0 - Math.pow(1.0 - peak, 1.0 / currentGlowLayers());
+            if (Math.round(layerAlpha * 255) >= 1) {
+                layers = currentGlowLayers();
+                radius = glowWidth;
+                double[] dirs = glowDirectionsForProbe(index);
+                for (int j = 0; j < 4; j++) {
+                    // 最外层角点 = 四角 + 方向 × 半径（与 drawQuadGlow 的 i=layers 层同式）。
+                    double gx = quadX[j] + dirs[j] * radius;
+                    double gy = quadY[j] + dirs[4 + j] * radius;
+                    minX = Math.min(minX, gx);
+                    maxX = Math.max(maxX, gx);
+                    minY = Math.min(minY, gy);
+                    maxY = Math.max(maxY, gy);
+                }
+            }
+        }
+        FrameDetailTelemetry.quadPainted(index, this,
+                quadX[0], quadY[0], quadX[1], quadY[1],
+                quadX[2], quadY[2], quadX[3], quadY[3],
+                quadGeomSource[index], quadExtrapolateDtNs[index],
+                layers, radius, minX, minY, maxX, maxY,
+                System.nanoTime() - quadStartNs);
     }
 
     /**

@@ -115,6 +115,18 @@ public final class FrameTelemetry {
     }
 
     /**
+     * 【2026-11-17 detail-painted】绘制侧观测是否开启。
+     *
+     * <p>两层与门：C1 总开关 + detail 层已挂缓冲。TARGET 过滤不在这里做 ——
+     * 由 {@code FrameDetailTelemetry.quadPainted} 内部的 {@code paintRow >= 0}
+     * 保证（只有 TARGET paint 才会有 paintRow），本方法只负责让预览面板 /
+     * 关闭状态零额外工作。两次 static boolean 读取，无分配。
+     */
+    public static boolean isPaintedTelemetryEnabled() {
+        return enabled && FrameDetailTelemetry.isEnabled();
+    }
+
+    /**
      * 开始一次测量（EDT）。
      *
      * @return false 表示已经在测量中（不重开）。

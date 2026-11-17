@@ -58,6 +58,7 @@ C1（0.9.161）证明了「长间隔主要由 `dispatch.edtWait` 主导」，但
 <...>-detail-repaints.csv                  schema=2，每次真实 repaint 请求一行
 <...>-detail-paints.csv                    schema=2，每次 TARGET paint 一行
 <...>-detail-events.csv                    schema=2，caret / manual-e01 事件
+<...>-detail-painted.csv                   schema=2，每次主体四边形 fill 一行（2026-11-17 新增）
 ```
 
 行数由定长缓冲封顶（tick/paint/event 32,768；trail/quad/repaint 65,536），
@@ -165,6 +166,32 @@ schema,event_seq,trace_id,event_ns,event_kind,tick_seq,data_flags
 - **不记录键内容、文本或 Document 内容**；只记类型与时刻。
 - `manual-e01` 关联「最近一个 TARGET」的 trace/tick，不因查找弹窗拿走焦点而丢弃；
   标记时焦点不在编辑器 content 内则 `data_flags` 带 `FOCUS_IN_ACTION`。
+
+### 4.7 `detail-painted.csv`（22 列，2026-11-17 新增，守门 `VPaintedTelemetry`）
+
+```
+schema,paint_seq,trail_ordinal,x0,y0,x1,y1,x2,y2,x3,y3,geometry_source,
+extrapolate_dt_ns,glow_layers,glow_width_px,painted_min_x,painted_min_y,
+painted_max_x,painted_max_y,quad_paint_ns,tick_seq,data_flags
+```
+
+- 记录点：`CaretTrailPanel.paintQuad` 主体 `fill` 完成之后（`quad_paint_ns` 含辉光耗时）。
+  **它记录的是 paint 实际画出去的四角**（R3 外推 / R4 回退之后），不是 tick 时刻几何。
+- `paint_seq` 与 `detail-paints.paint_seq` 同号，可回查裁剪区。一次 `panel.paint(g)`
+  在 Swing 双缓冲下可能触发多次 `paintComponent`，两流同步多行，逐行同号。
+- `tick_seq` / `trail_ordinal` 经 detail-quads 的槽位映射对齐 `detail-trails`；
+  找不到对应 quad 行（测量中途开启等）时 `tick_seq` 为空单元格，不伪造 0。
+- `geometry_source`：`tick`（时钟未生效或外推量 0）/ `extrapolated`（R3 外推 > 0）/
+  `fallback-old`（R4：裁剪不完整，画上一次完整画出的几何）/ `fixed`
+  （旧 `addQuad` 接口写入的固定几何：静态光标 / 预览 / 探针，无 trail 可问）。
+- `extrapolate_dt_ns`：本次外推时长（`clock.paintDelta` 同一判据）；tick / fixed 为 0。
+- `glow_layers` / `glow_width_px`：本四边形**实际画了**的辉光层数与半径；
+  未画辉光（开关关 / 强度 0 / 早退）时为 0。
+- `painted_min_x..max_y`：含辉光最外层外扩后的实际涂色包围盒（外扩方向复用生产
+  `computeOffsetDirections`）。离线残影检测（`tools/cross-shape-diff/residue-check.mjs`）
+  用它与后续 paint 裁剪区求覆盖。
+- `data_flags`：bit0 `NON_FINITE`（同 §5）；其余位暂未使用。
+- 关闭测量时零分配（`FrameTelemetry.isPaintedTelemetryEnabled()` 首句返回）。
 
 ---
 

@@ -1,6 +1,6 @@
 # 开发档案 —— 从这里开始
 
-> **版本：v0.9.164**（0.9.163 E01 首帧时钟 + 目标帧率 240 档 · 最后更新：2026-11-16）
+> **版本：v0.9.165**（0.9.164 + detail-painted 遥测流 / 跨行对照取证 / 拉伸上限对齐上游 100 · 最后更新：2026-11-17）
 >
 > **这一页是导航页，不是状态真值。** 版本 / 探针数 / 工作区 / main 状态一律看 `CLAUDE.md` §二
 > （唯一状态源）。本页只保留 `VDocCheck` D-1/D-2 要求的版本号与探针数两行，其余数字不在此维护（防漂移）。
@@ -18,10 +18,10 @@
 **技术栈**：Java 21。日常用 `javac` 直接编译 + 手写 `plugin.xml`（快）；
 Gradle 也完整入库（`build.gradle.kts` / `gradlew` / `gradle/wrapper/`），需要平台构件时用它。**两条路径并存。**
 
-**规模**（2026-11-14 实测，`wc -l` 口径）：
+**规模**（2026-11-17 实测，`wc -l` 口径）：
 ```
-生产代码   src/main/java/.../neovidecursor/   56 文件 / 28,277 行
-探针       tools/settings-probe/*.java        143 文件 / 40,716 行（128 个 V*.java）
+生产代码   src/main/java/.../neovidecursor/   56 文件 / 29,131 行
+探针       tools/settings-probe/*.java        144 文件 / 42,028 行（129 个 V*.java）
 基准程序   tools/bench/Bench*.java            16 个
 ```
 

@@ -130,11 +130,11 @@ do not hold back on token usage.
 分支         main（2026-10-27 起；此前长期在 fix/f7-override-read）
 ```
 
-## 规模（实测 · 2026-11-15，命令见本节末尾）
+## 规模（实测 · 2026-11-17，命令见本节末尾）
 
 ```
-生产代码   src/main/java/.../neovidecursor/    56 文件 / 28,277 行
-探针       tools/settings-probe/*.java        143 文件 / 40,716 行（128 个 V*.java）
+生产代码   src/main/java/.../neovidecursor/    56 文件 / 29,131 行
+探针       tools/settings-probe/*.java        144 文件 / 42,028 行（129 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
 
@@ -168,7 +168,7 @@ ui/         19 文件  绘制 + 帧调度 + Tools 菜单
    2026-11-04 与 2026-11-09 已两次因「重写状态块时顺手改了行格式」破契约，不要有第三次。
 
 ```
-版本         v0.9.164（在 0.9.163 的 E01 首帧时钟之上新增「目标帧率 240 档」；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
+版本         v0.9.165（0.9.164 + detail-painted 第七条遥测流 / 跨行 A-like 对照取证 / 拉伸上限对齐上游 100；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
              2026-11-16：跨行动画从「新位置第一次完整画上屏」那一帧起计时，paint 画自己那一刻的弹簧
              状态（behavior_change：仅跨行；打字 / 删除不变）。**模拟与离线重放已验证，实机观感待用户验收**
              （见 docs/sessions/2026-11-16-e01-first-frame-clock/REPORT.md）。
@@ -188,10 +188,11 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
 工作区       @verified 2026-11-14：主仓库在 main；worktree **7 个**（实测），清单与建议见
              `docs/sessions/2026-11-14-engineering-baseline/WORKSPACE-INVENTORY.md` —— **不要 reset / checkout / clean**
 D0 门禁      @verified 2026-11-14：core/NeovideConfig.java 零 diff（D0_EXIT=0）
-探针         128 个 V*.java / 143 个 *.java / 56 个源码 / **127 个注册探针**（2026-11-16 本 worktree 实测 @verified；
-             新增 `VFirstFrameClock`（E01 首帧时钟，重放四组录制时间戳），契约变更非缺陷）；
-             最近一次门禁见 `docs/sessions/2026-11-15-e01-frame-evidence/REPORT.md`；
-             `VRegr2` R-5/R-6 为 informational；**改动代码后必须重跑**，不要引用旧结果
+探针         129 个 V*.java / 144 个 *.java / 56 个源码 / **128 个注册探针**（2026-11-17 本 worktree 实测 @verified；
+             新增 `VPaintedTelemetry`（detail-painted 第七条流守门），契约变更非缺陷）；
+             最近一次门禁见 `docs/sessions/2026-11-16-cross-shape-upstream-diff/REPORT.md`；
+             `VRegr2` R-5/R-6 为 informational；`VSleep`/`VSleep2` 环境敏感时红；
+             **改动代码后必须重跑**，不要引用旧结果
 现状摘要     就是本块。`docs/CURRENT-STATE-2026-11-04.md` 已 @stale，只是 0.9.131~0.9.138 的历史快照；
              真实调用链见 `docs/ARCHITECTURE.md`，任务权限见 `docs/CHANGE-CONTRACT.md`
 ```

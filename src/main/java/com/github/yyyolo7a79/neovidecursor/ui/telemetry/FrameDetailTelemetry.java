@@ -102,6 +102,16 @@ public final class FrameDetailTelemetry {
     private static long pendingCaretEventNs;
     private static int paintRow = -1;
 
+    // ==================== detail-painted 暂存（2026-11-17，EDT 单写者） ====================
+
+    /**
+     * 本次 paint 期间「槽位 i → detail-quads 行号」的映射（-1 = 该槽位没有 quad 行）。
+     * 由 {@link #quadAdded} 写入；painted 行经它找到 tick 行号与 trail_ordinal，
+     * 与 detail-quads / detail-trails 三方对齐。paint 是独立 EDT 事件，映射跨 tick 保留。
+     */
+    private static final int[] PAINTED_QUAD_ROW =
+            new int[TelemetryDetailBuffers.MAX_TRAILS_PER_TICK];
+
     private static long hookErrors;
 
     private FrameDetailTelemetry() {
@@ -186,6 +196,7 @@ public final class FrameDetailTelemetry {
         pendingCaretEventSeq = -1;
         pendingCaretEventNs = 0L;
         paintRow = -1;
+        java.util.Arrays.fill(PAINTED_QUAD_ROW, -1);
     }
 
     private static void warnHook(String hook, Throwable t) {
@@ -559,6 +570,10 @@ public final class FrameDetailTelemetry {
             b.quadY3[row] = QUAD_SCRATCH[7];
             b.quadGlow[row] = (float) QUAD_SCRATCH[8];
             tickQuadAfter = idx + 1;
+            // 【detail-painted】记住「槽位 → quad 行」，paint 时用它对齐三方流。
+            if (idx >= 0 && idx < PAINTED_QUAD_ROW.length) {
+                PAINTED_QUAD_ROW[idx] = row;
+            }
         } catch (Throwable t) {
             warnHook("quadAdded", t);
         }
@@ -668,6 +683,85 @@ public final class FrameDetailTelemetry {
             }
         } catch (Throwable t) {
             warnHook("paintEnd", t);
+        }
+    }
+
+    // ==================== painted（2026-11-17 第七条流） ====================
+
+    /**
+     * 一次主体四边形 {@code fill} 完成（含辉光耗时）后由 {@code CaretTrailPanel.paintQuad}
+     * 调用：记录「实际画出去的四角」与含辉光外扩的涂色包围盒。
+     *
+     * <p>坐标语义：{@code qx/qy} 是本次 paint 真正喂给 {@code Path2D} 的四角
+     * （R3 外推 / R4 回退之后），不是 tick 时刻的影子副本；包围盒 = 四角 ± 辉光实际外扩
+     * （外扩方向复用生产 {@code panel.glowDirectionsForProbe}，不另写外扩算法）。
+     * 关闭时首句返回，零分配。
+     *
+     * @param ordinal      槽位号（= detail-quads.quad_ordinal / detail-trails.trail_ordinal）
+     * @param source       几何来源（0=tick / 1=extrapolated / 2=fallback-old / 3=fixed）
+     * @param extrapolateNs 外推时长（纳秒；tick / fixed 为 0）
+     * @param glowLayers   本帧生效辉光层数（未画辉光时应传 0）
+     * @param glowWidthPx  辉光半径（未画辉光时应传 0）
+     * @param minX..maxY   含辉光外扩后的实际涂色包围盒
+     * @param quadPaintNs  本四边形「辉光 + 主体」的绘制耗时
+     */
+    public static void quadPainted(int ordinal, CaretTrailPanel panel,
+                                   double x0, double y0, double x1, double y1,
+                                   double x2, double y2, double x3, double y3,
+                                   byte source, long extrapolateNs,
+                                   int glowLayers, float glowWidthPx,
+                                   double minX, double minY, double maxX, double maxY,
+                                   long quadPaintNs) {
+        if (!enabled) {
+            return;
+        }
+        try {
+            TelemetryDetailBuffers b = buffers;
+            // paint 与 tick 是独立 EDT 事件：不要求 currentTick，用 paintRow 关联 detail-paints。
+            if (b == null || paintRow < 0 || panel == null) {
+                return;
+            }
+            int row = b.appendPaintedRow();
+            if (row < 0) {
+                b.markPendingDropped();
+                return;
+            }
+            int flags = 0;
+            if (!finite(x0) || !finite(y0) || !finite(x1) || !finite(y1)
+                    || !finite(x2) || !finite(y2) || !finite(x3) || !finite(y3)
+                    || !finite(minX) || !finite(minY) || !finite(maxX) || !finite(maxY)) {
+                flags |= TelemetryDetailBuffers.DetailFlags.NON_FINITE;
+            }
+            int tickSeq = -1;
+            if (ordinal >= 0 && ordinal < PAINTED_QUAD_ROW.length) {
+                int quadRow = PAINTED_QUAD_ROW[ordinal];
+                if (quadRow >= 0 && quadRow < b.quadCount()) {
+                    tickSeq = b.quadTickSeq[quadRow];
+                }
+            }
+            b.paintedPaintSeq[row] = paintRow;
+            b.paintedTickSeq[row] = tickSeq;
+            b.paintedTrailOrdinal[row] = ordinal;
+            b.paintedX0[row] = x0;
+            b.paintedY0[row] = y0;
+            b.paintedX1[row] = x1;
+            b.paintedY1[row] = y1;
+            b.paintedX2[row] = x2;
+            b.paintedY2[row] = y2;
+            b.paintedX3[row] = x3;
+            b.paintedY3[row] = y3;
+            b.paintedSource[row] = source;
+            b.paintedExtrapolateDtNs[row] = extrapolateNs;
+            b.paintedGlowLayers[row] = glowLayers;
+            b.paintedGlowWidthPx[row] = glowWidthPx;
+            b.paintedMinX[row] = minX;
+            b.paintedMinY[row] = minY;
+            b.paintedMaxX[row] = maxX;
+            b.paintedMaxY[row] = maxY;
+            b.paintedQuadPaintNs[row] = quadPaintNs;
+            b.paintedFlags[row] = flags;
+        } catch (Throwable t) {
+            warnHook("quadPainted", t);
         }
     }
 

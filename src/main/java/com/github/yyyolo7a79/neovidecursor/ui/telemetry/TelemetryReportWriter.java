@@ -13,11 +13,11 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 把一次测量写成 8 个文件（C1 的 2 份 + C1.1 detail 的 6 份）。
+ * 把一次测量写成 9 个文件（C1 的 2 份 + detail 的 7 份；2026-11-17 起含 detail-painted）。
  *
  * <p><b>不写逐帧文本行到 idea.log</b>：旧 {@code [dlag]} 曾每 tick 一行，
  * 178,089 行里 95.5% 是它，40 分钟撞上总闸后所有诊断一起停。逐帧数据只在内存里，
- * 停止后派生出一份小的 Markdown 汇总、一份 C1 CSV 与 6 份有界的 detail CSV。
+ * 停止后派生出一份小的 Markdown 汇总、一份 C1 CSV 与 7 份有界的 detail CSV。
  *
  * <p><b>上限</b>：汇总 ≤ 64 KB（超出按行截断并留标记）；CSV 行数 = TARGET tick 数
  * ≤ 缓冲容量（写满会自动停止，所以不会无限长）。
@@ -53,7 +53,7 @@ public final class TelemetryReportWriter {
         public final Path csvPath;
         public final long summaryBytes;
         public final long csvBytes;
-        /** C1.1 的六份 detail 文件；null = 本次没有 detail。 */
+        /** detail 的七份文件（含 detail-painted）；null = 本次没有 detail。 */
         public final TelemetryDetailWriter.DetailWriteResult detail;
         public final String error;
 
@@ -246,7 +246,8 @@ public final class TelemetryReportWriter {
                 "frames.csv %12d 字节（tick %d 行）", csvBytes, snap.buffers.tickCount()));
         if (detail != null) {
             row(sb, "detail 数据", detail.ok
-                    ? String.format(Locale.ROOT, "6 份 CSV，合计 %d 字节", detail.totalBytes)
+                    ? String.format(Locale.ROOT, "%d 份 CSV，合计 %d 字节",
+                            detail.paths.length, detail.totalBytes)
                     : "写文件失败：" + detail.error);
         } else {
             row(sb, "detail 数据", "本次没有 detail 层（旧探针构造的快照）");
@@ -354,7 +355,7 @@ public final class TelemetryReportWriter {
             sb.append("**写文件失败**：").append(detail.error).append("\n\n");
         }
         String[] names = {"detail-ticks", "detail-trails", "detail-quads",
-                "detail-repaints", "detail-paints", "detail-events"};
+                "detail-repaints", "detail-paints", "detail-events", "detail-painted"};
         for (int i = 0; i < detail.paths.length; i++) {
             sb.append("- ").append(names[i]).append(".csv：")
                     .append(detail.rowCounts[i]).append(" 行 / ")
@@ -365,7 +366,9 @@ public final class TelemetryReportWriter {
         sb.append("口径：`detail-ticks` 每 TARGET tick 一行；`detail-trails` 每 spring tick")
                 .append("每个 active trail 一行；`detail-quads` 读真实 `CaretTrailPanel.quads`；")
                 .append("`detail-repaints` 记录 `panel.repaint(...)` 调用前后时刻；")
-                .append("`detail-paints` 记录裁剪区与请求配对。字段定义见 docs/E01-FRAME-EVIDENCE.md。\n\n");
+                .append("`detail-paints` 记录裁剪区与请求配对；")
+                .append("`detail-painted` 记录 paint 实际画出的四角与含辉光涂色包围盒。")
+                .append("字段定义见 docs/E01-FRAME-EVIDENCE.md。\n\n");
         sb.append("**这些是插件内部几何与请求记录，不是屏幕呈现证据；**")
                 .append("断带是否可见只能由用户录屏裁决。\n\n");
     }

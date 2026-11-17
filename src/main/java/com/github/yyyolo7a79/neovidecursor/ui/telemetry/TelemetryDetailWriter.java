@@ -47,6 +47,12 @@ public final class TelemetryDetailWriter {
     public static final String EVENTS_HEADER =
             "schema=2,event_seq,trace_id,event_ns,event_kind,tick_seq,data_flags";
 
+    /** 2026-11-17 第七条流：paint 实际画出的几何。字段定义见 docs/E01-FRAME-EVIDENCE.md §4.7。 */
+    public static final String PAINTED_HEADER =
+            "schema=2,paint_seq,trail_ordinal,x0,y0,x1,y1,x2,y2,x3,y3,geometry_source,"
+                    + "extrapolate_dt_ns,glow_layers,glow_width_px,painted_min_x,painted_min_y,"
+                    + "painted_max_x,painted_max_y,quad_paint_ns,tick_seq,data_flags";
+
     private TelemetryDetailWriter() {
     }
 
@@ -71,14 +77,15 @@ public final class TelemetryDetailWriter {
     }
 
     /**
-     * 写六个 detail 文件。任一文件失败都会停止后续写入并返回错误（不静默）。
+     * 写七个 detail 文件（2026-11-17 起含 detail-painted）。
+     * 任一文件失败都会停止后续写入并返回错误（不静默）。
      */
     public static DetailWriteResult write(TelemetryDetailBuffers b, Path dir, String base) {
-        Path[] paths = new Path[6];
-        long[] bytes = new long[6];
-        int[] rows = new int[6];
+        Path[] paths = new Path[7];
+        long[] bytes = new long[7];
+        int[] rows = new int[7];
         String[] suffixes = {"detail-ticks", "detail-trails", "detail-quads",
-                "detail-repaints", "detail-paints", "detail-events"};
+                "detail-repaints", "detail-paints", "detail-events", "detail-painted"};
         for (int i = 0; i < paths.length; i++) {
             paths[i] = dir.resolve(base + "-" + suffixes[i] + ".csv");
         }
@@ -93,6 +100,7 @@ public final class TelemetryDetailWriter {
             rows[3] = writeRepaints(b, paths[3]);
             rows[4] = writePaints(b, paths[4]);
             rows[5] = writeEvents(b, paths[5]);
+            rows[6] = writePainted(b, paths[6]);
             long total = 0L;
             for (int i = 0; i < paths.length; i++) {
                 bytes[i] = Files.size(paths[i]);
@@ -408,6 +416,75 @@ public final class TelemetryDetailWriter {
             }
         }
         return b.eventCount();
+    }
+
+    // ==================== detail-painted（2026-11-17） ====================
+
+    private static int writePainted(TelemetryDetailBuffers b, Path path) throws IOException {
+        try (BufferedWriter w = new BufferedWriter(Files.newBufferedWriter(path, StandardCharsets.UTF_8))) {
+            w.write(PAINTED_HEADER);
+            w.newLine();
+            for (int i = 0; i < b.paintedCount(); i++) {
+                w.write("2,");
+                w.write(Integer.toString(b.paintedPaintSeq[i]));
+                w.write(',');
+                w.write(Integer.toString(b.paintedTrailOrdinal[i]));
+                w.write(',');
+                writeDouble(w, b.paintedX0[i]);
+                w.write(',');
+                writeDouble(w, b.paintedY0[i]);
+                w.write(',');
+                writeDouble(w, b.paintedX1[i]);
+                w.write(',');
+                writeDouble(w, b.paintedY1[i]);
+                w.write(',');
+                writeDouble(w, b.paintedX2[i]);
+                w.write(',');
+                writeDouble(w, b.paintedY2[i]);
+                w.write(',');
+                writeDouble(w, b.paintedX3[i]);
+                w.write(',');
+                writeDouble(w, b.paintedY3[i]);
+                w.write(',');
+                w.write(sourceName(b.paintedSource[i]));
+                w.write(',');
+                w.write(Long.toString(b.paintedExtrapolateDtNs[i]));
+                w.write(',');
+                w.write(Integer.toString(b.paintedGlowLayers[i]));
+                w.write(',');
+                w.write(Float.toString(b.paintedGlowWidthPx[i]));
+                w.write(',');
+                writeDouble(w, b.paintedMinX[i]);
+                w.write(',');
+                writeDouble(w, b.paintedMinY[i]);
+                w.write(',');
+                writeDouble(w, b.paintedMaxX[i]);
+                w.write(',');
+                writeDouble(w, b.paintedMaxY[i]);
+                w.write(',');
+                w.write(Long.toString(b.paintedQuadPaintNs[i]));
+                w.write(',');
+                if (b.paintedTickSeq[i] < 0) {
+                    // 没有可关联的 quad 行（如测量中途开启）：空单元格，不伪造 0。
+                } else {
+                    w.write(Integer.toString(b.paintedTickSeq[i]));
+                }
+                w.write(',');
+                w.write(Integer.toString(b.paintedFlags[i]));
+                w.newLine();
+            }
+        }
+        return b.paintedCount();
+    }
+
+    private static String sourceName(byte source) {
+        switch (source) {
+            case 0: return "tick";
+            case 1: return "extrapolated";
+            case 2: return "fallback-old";
+            case 3: return "fixed";
+            default: return "unknown-" + source;
+        }
     }
 
     // ==================== 工具 ====================
