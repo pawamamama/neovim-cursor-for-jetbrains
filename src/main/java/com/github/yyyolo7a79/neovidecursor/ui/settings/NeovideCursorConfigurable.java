@@ -154,15 +154,12 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
     /**
      * 目标帧率的说明。
      *
-     * <p><b>为什么只有 125 / 144 两档</b>：实测（docs/PERFORMANCE-FPS.md）：
-     * <pre>
-     *   125fps (8.00ms) → 实测 124.5fps   精准
-     *   144fps (6.94ms) → 实测 143.5fps   精准
-     *   165fps (6.06ms) → 实测 129.9fps   达不到
-     *   240fps (4.17ms) → 实测  91.7fps   达不到
-     * </pre>
-     * 165 以上目标间隔小于 sleep 抖动，反而更不准。
-     * 给做不到的数字让用户选，是骗人。
+     * <p><b>2026-11-16 更正</b>：本文原写「为什么只有 125 / 144 两档」，引用 0.9.76 时代的实测
+     * （{@code docs/PERFORMANCE-FPS.md}：165 → 129.9fps、240 → 91.7fps，「达不到」）。
+     * 那组数字是在旧调度实现下测的；0.9.141 起动画帧走精确等待（{@code RenderScheduler.awaitUntil}），
+     * 前提已经变了，0.9.164 起提供 240 档；它的实机表现以
+     * {@code docs/sessions/2026-11-16-fps-240-tier/REPORT.md} 的对照为准，
+     * 未测之前不在这里写成结论。这里也不再引用旧数字、不替用户判定「做不到」。
      */
     private static final String W_TARGET_FPS =
             NeovideCursorBundle.message("settings.comment.targetFps");
@@ -183,10 +180,60 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
     private static final String W_SLOPE =
             NeovideCursorBundle.message("settings.comment.slope");
 
-    /** 目标帧率下拉项（List 而不是数组 —— row.comboBox 要求 Collection） */
+    /**
+     * 目标帧率：值 → 下拉文案，<b>一张表就是唯一真相源</b>（顺序 = 面板显示顺序）。
+     *
+     * <p><b>为什么不是两张平行表</b>：审查 M2。第一版写成 {@code FPS_ITEMS}（文案）
+     * 与 {@code FPS_VALUES}（值）两张 list，只靠注释「顺序必须逐项相同」维持一致 ——
+     * 加第 4 档时只改其中一张，值就会静默指向错误的文案。现在值即键、文案即值，
+     * 没有第二份需要同步的顺序；下拉项也从同一张表派生。
+     */
+    private static final Map<Integer, String> FPS_ITEMS_BY_VALUE = buildFpsItemsByValue();
+
+    private static Map<Integer, String> buildFpsItemsByValue() {
+        Map<Integer, String> items = new LinkedHashMap<>();
+        items.put(NeovideCursorSettings.TARGET_FPS_125,
+                NeovideCursorBundle.message("settings.item.fps125"));
+        items.put(NeovideCursorSettings.TARGET_FPS_144,
+                NeovideCursorBundle.message("settings.item.fps144"));
+        items.put(NeovideCursorSettings.TARGET_FPS_240,
+                NeovideCursorBundle.message("settings.item.fps240"));
+        return items;
+    }
+
+    /** 下拉项（row.comboBox 要求 Collection）—— 从 {@link #FPS_ITEMS_BY_VALUE} 派生。 */
     private static final java.util.List<String> FPS_ITEMS =
-            Arrays.asList(NeovideCursorBundle.message("settings.item.fps125"),
-                    NeovideCursorBundle.message("settings.item.fps144"));
+            new ArrayList<>(FPS_ITEMS_BY_VALUE.values());
+
+    /**
+     * 值 → 下拉文案。非法值先经 {@link NeovideCursorSettings#normalizeTargetFps} 收敛到 125。
+     *
+     * <p>兜底：normalize 只可能返回表里的三个值；万一表被改坏，记 warn 并退回第一项
+     * （= 125 的文案），而不是抛异常把整页设置打不开。
+     */
+    private static String fpsItemFor(int fps) {
+        int normalized = NeovideCursorSettings.normalizeTargetFps(fps);
+        String label = FPS_ITEMS_BY_VALUE.get(normalized);
+        if (label != null) {
+            return label;
+        }
+        LOG.warn("neovide-cursor: 目标帧率表缺少档位 " + normalized + "，下拉回退到第一项");
+        return FPS_ITEMS_BY_VALUE.values().iterator().next();
+    }
+
+    /**
+     * 下拉文案 → 值。未知文案回落到 125（与白名单的回落规则一致），
+     * 保证写进 {@code pending} 的永远是合法档位。
+     */
+    private static int fpsValueOf(String item) {
+        for (Map.Entry<Integer, String> e : FPS_ITEMS_BY_VALUE.entrySet()) {
+            if (e.getValue().equals(item)) {
+                // 再过一次白名单函数：读、写两条路径都经过同一个判定入口（F1）。
+                return NeovideCursorSettings.normalizeTargetFps(e.getKey());
+            }
+        }
+        return NeovideCursorSettings.TARGET_FPS_125;
+    }
 
     private static final String W_GLOW_LAYERS =
             NeovideCursorBundle.message("settings.comment.glowLayers");
@@ -1362,18 +1409,20 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
 
             // 【0.9.78 新增：目标帧率】
             //
-            // 审查发现 targetFps 字段已加进 State / loadState / copyFrom / FIELDS，
-            // 也已接进 CaretAnimator.computeNextDelayNs，但**面板里没有控件** ——
-            // 用户根本没有入口选 144。字段通到底但 UI 断了，等于白做。
+            // 历史：0.9.76 时 targetFps 已加进 State / loadState / copyFrom / FIELDS，
+            // 也接进了 CaretAnimator.computeNextDelayNs，但面板里没有控件 —— 用户根本没有
+            // 入口选 144。0.9.78 补上了下面这个下拉；0.9.164 起加到 125/144/240 三项。
             g.row(NeovideCursorBundle.message("settings.row.targetFps"), row -> {
                 ComboBoxKt.bindItem(
                         row.comboBox(FPS_ITEMS, null),
                         new MutableProperty<String>() {
                             @Override public String get() {
-                                return pending.targetFps == 144 ? FPS_ITEMS.get(1) : FPS_ITEMS.get(0);
+                                // 按值映射（不是 get(1)/get(2) 的下标契约）：
+                                // 加档只改 FPS_ITEMS_BY_VALUE 这一张表，这里不动。
+                                return fpsItemFor(pending.targetFps);
                             }
                             @Override public void set(String v) {
-                                pending.targetFps = FPS_ITEMS.get(1).equals(v) ? 144 : 125;
+                                pending.targetFps = fpsValueOf(v);
                             }
                         });
                 row.rowComment(TAG_GLOBAL + W_TARGET_FPS, COMMENT, NO_LINK);

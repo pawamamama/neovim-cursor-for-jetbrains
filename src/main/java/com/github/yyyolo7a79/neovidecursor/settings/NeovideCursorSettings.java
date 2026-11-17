@@ -72,6 +72,44 @@ public final class NeovideCursorSettings implements PersistentStateComponent<Neo
     /** 迁移版本号。{@code 1} = 旧键已迁移完毕；{@code 0} = 尚未迁移（或本轮迁移未成功落盘）。 */
     public static final int STATE_VERSION_MIGRATED = 1;
 
+    // ==================== 目标帧率白名单（0.9.164 起：125 / 144 / 240）====================
+
+    /** 默认档位，也是所有非法输入的回落值。 */
+    public static final int TARGET_FPS_125 = 125;
+
+    /** 144 Hz 显示器档位。 */
+    public static final int TARGET_FPS_144 = 144;
+
+    /** 240 Hz 显示器档位（0.9.164 新增）。 */
+    public static final int TARGET_FPS_240 = 240;
+
+    /**
+     * 把任意输入收敛到合法档位：{@code 125 / 144 / 240}，其它一律 {@code 125}。
+     *
+     * <p><b>为什么必须是一个函数，而不是三处各写一遍三元表达式</b>：
+     * 这个白名单有三个写入入口 —— {@link SettingsField} 里 {@code targetFps} 的 setter
+     * （面板 apply / 预设还原 / Tools 菜单都走它）、{@link #loadState}
+     * （启动读盘，XML 可能是手改的）、设置页下拉的读写映射。0.9.76 起这三处各写了一份
+     * {@code (v == 144) ? 144 : 125}，加 240 时必须同时改三处，漏一处就出现
+     * 「面板能选 240、重启回 144」或反过来的静默不一致。
+     *
+     * <p><b>为什么非法值回落到 125 而不是夹到最近端点</b>：档位不是连续区间。
+     * 165 既不是「144 的近似」也不是「240 的近似」—— 它是这套调度没验证过的值。
+     * 回落到稳定的默认档比猜一个更安全（与 {@code slopeTicks} 这类连续量的夹取规则不同）。
+     *
+     * @param value 任意输入（可能来自手改 XML / 旧版本残留 / 负数）
+     * @return {@code 125}、{@code 144} 或 {@code 240}
+     */
+    public static int normalizeTargetFps(int value) {
+        if (value == TARGET_FPS_144) {
+            return TARGET_FPS_144;
+        }
+        if (value == TARGET_FPS_240) {
+            return TARGET_FPS_240;
+        }
+        return TARGET_FPS_125;
+    }
+
     // ==================== 动画时序的取值范围（契约 §7.1 / §7.2）====================
 
     /**
@@ -219,8 +257,9 @@ public final class NeovideCursorSettings implements PersistentStateComponent<Neo
         //   ① 字段声明  ② SettingsField.FIELDS  ③ State.copyFrom()  ④ 本方法 loadState
         // copyFrom 在 0.9.51 补过 diagLogging，而 loadState 从来没补过。
         // 探针 VDefaultFreeze 的 F-2 只查了 FIELDS 覆盖度，查不到这里 —— 现已补 VLoadState。
-        // 0.9.76 新增：目标帧率（只接受 125/144，其他值回落到 125）
-        target.targetFps = (from.targetFps == 144) ? 144 : 125;
+        // 0.9.76 新增：目标帧率。0.9.164 起白名单 = {125, 144, 240}，其它值回落 125。
+        // 判定只在这里调用一次 —— 白名单本体在 normalizeTargetFps，不在此处重复书写。
+        target.targetFps = normalizeTargetFps(from.targetFps);
         // ==================== 斜度迁移（0.9.80 → 0.9.81 → 0.9.91）====================
         //
         // 【历史】0.9.80 默认 82，0.9.81 公式变了后 100 才等于上游，故曾把 82 归到 100。
@@ -257,7 +296,7 @@ public final class NeovideCursorSettings implements PersistentStateComponent<Neo
         // 保留在上面、<b>不属于区间</b>的几处特殊语义：
         //   · trailMode 的 null 回落、两个预设下标越界回落（依赖数组长度，不是数值量程）；
         //   · slopeTicks == 82 的一次性迁移（历史常量）；
-        //   · targetFps 的白名单（setter 自带 125/144 校验，不是连续区间）。
+        //   · targetFps 的白名单（setter / loadState 都调 normalizeTargetFps，不是连续区间）。
         for (SettingsField f : SettingsField.FIELDS) {
             f.clampStateToRange(target);
         }
@@ -967,15 +1006,20 @@ public final class NeovideCursorSettings implements PersistentStateComponent<Neo
         /**
          * 4b. 目标帧率（仅「常驻刷新」开启时生效）。
          *
-         * <p><b>为什么加这个字段</b>：原来常驻刷新恒按 8ms（125fps）调度，
-         * 144Hz 屏用不满。实测（docs/PERFORMANCE-FPS.md）：
-         * <pre>
-         *   125fps (8.00ms) → 实测 124.5fps   精准
-         *   144fps (6.94ms) → 实测 143.5fps   精准
-         *   165fps (6.06ms) → 实测 129.9fps   达不到
-         *   240fps (4.17ms) → 实测  91.7fps   达不到
-         * </pre>
-         * 所以只提供 125 / 144 两档 —— 给做不到的数字让用户选，是骗人。
+         * <p><b>合法值 = {@link NeovideCursorSettings#normalizeTargetFps} 的白名单</b>：
+         * {@code 125 / 144 / 240}，其它一律回落 {@code 125}。三个写入入口
+         * （{@link SettingsField} 的 setter、{@code NeovideCursorSettings.loadState}、
+         * 设置页下拉）都调用同一个函数 —— 白名单只有一份定义。
+         *
+         * <p><b>为什么 0.9.164 加了 240</b>：上一轮 C1.1 录制显示 144 档已基本吃满
+         * 144 Hz 能给的帧（144 Hz 理想上限 5/5/8/8，实测 5/5/8/7）；240 Hz 显示器
+         * 要更多中间帧，只能提高刷新档。
+         *
+         * <p><b>旧的「240 实测 91.7fps」为什么不再作为拒绝理由</b>：那是 0.9.76 时代
+         * 在旧调度实现下测的（{@code docs/PERFORMANCE-FPS.md} §五）。0.9.141 起动画帧
+         * 走精确等待（{@code RenderScheduler.awaitUntil}），前提已变，必须重测。
+         * 240 档的实际表现以 {@code docs/sessions/2026-11-16-fps-240-tier/REPORT.md}
+         * 的实机对照为准，本轮不在这里写未测的数字。
          *
          * <p><b>默认 125</b>：与改动前的行为完全一致（8ms），升级不掉观感。
          */

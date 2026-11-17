@@ -117,7 +117,8 @@ public final class SettingsField {
      *   <li>{@code enabled} —— 快照里 {@code false} 时，点一下预设<b>把整个插件关掉</b>；
      *       反向则把已经关掉的插件点开</li>
      *   <li>{@code hideNativeCaret} —— 改写 IDEA 全局配色方案（不可逆、会落盘）</li>
-     *   <li>{@code targetFps} —— 带白名单 setter（只收 125 / 144），
+     *   <li>{@code targetFps} —— 带白名单 setter（只收 125 / 144 / 240，
+     *       见 {@link NeovideCursorSettings#normalizeTargetFps}），
      *       恢复时会把历史值静默改成 125</li>
      * </ul>
      * 内置预设路径（{@code applyAnimPresetFields}）从不碰这些字段，两条路径语义必须一致。
@@ -821,10 +822,12 @@ public final class SettingsField {
                 c -> c.hideNativeCaret, (c, v) -> c.hideNativeCaret = v, true));
         out.add(bools("alwaysHighFps", s -> s.alwaysHighFps, (s, v) -> s.alwaysHighFps = v,
                 c -> c.alwaysHighFps, (c, v) -> c.alwaysHighFps = v, true));
-        // 【0.9.76 新增 targetFps】只允许 125 / 144 两个值。
-        // 写入时做白名单校验，避免手改 XML 塞进 240（那个档位实测达不到）。
+        // 【0.9.76 新增 targetFps；0.9.164 加 240 档】合法值 = 125 / 144 / 240。
+        // 写入时做白名单校验，避免手改 XML 塞进 165 之类未验证的档位。
+        // 【为什么调函数而不是写三元表达式】白名单在 normalizeTargetFps 里只有一份；
+        // 这里再写一遍，加档时就必须同时改两处（0.9.76 起的真实病根）。
         out.add(ints("targetFps", s -> s.targetFps,
-                (s, v) -> s.targetFps = (v == 144) ? 144 : 125,
+                (s, v) -> s.targetFps = NeovideCursorSettings.normalizeTargetFps(v),
                 null, null, true));
         // 斜度（slopeTicks）：0..100。
         // 【2026-10-31 校验下沉】区间改由 .range(0, 100) 表达 —— 越界值的处置从

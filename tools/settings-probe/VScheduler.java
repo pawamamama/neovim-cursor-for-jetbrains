@@ -75,6 +75,21 @@ public final class VScheduler {
                 "  等待期间 CPU：%.1f%% 单核（cpu=%.0fms / wall=%.0fms）%n",
                 cpuNs * 100.0 / Math.max(1, wallNs), cpuNs / 1e6, wallNs / 1e6);
 
+        // ---------------- S-4：144fps / 240fps 档的等待误差与 CPU —— 只打印，不断言 ----------------
+        //
+        // 【为什么只打印】2026-11-16-fps-240-tier §6 AC-6：4.17ms 已经贴近本机
+        // sleep 粒度与环境抖动的量级（VSleep/VSleep2 就是为此时红时绿），
+        // 在这里加断言等于让门禁随机变红。本档的取舍由实机对照 + 用户裁决。
+        //
+        // 【为什么有 6.944ms 这一组】AC-6 原文写「与现有 6.944 ms 那组并排」，
+        // 但既有 S-2 用的是 8.333ms（120fps，见 TARGET_NS），并没有 6.944ms 那一组。
+        // 为了让 144 / 240 两档真的并排，这里补测 6.944ms。
+        //
+        // 【测法与 S-2 完全相同】同一生产实现 RenderSchedulerProbe.awaitUntil；
+        // 20 次预热 + 200 次采样，误差 = 实际返回时刻 − 目标时刻。
+        printWaitStats("144fps 档", 1_000_000_000L / 144, n, mx);
+        printWaitStats("240fps 档", 1_000_000_000L / 240, n, mx);
+
         // ---------------- S-3 非动画路径不得进入精确等待 ----------------
         Path repo = locateRepoRoot();
         check("S-3a 能找到仓库根", repo != null, String.valueOf(repo));
@@ -100,6 +115,47 @@ public final class VScheduler {
         if (fail > 0) {
             System.exit(1);
         }
+    }
+
+    /**
+     * 打印某一目标间隔下的等待误差分位与线程 CPU 占比（<b>不做断言</b>）。
+     *
+     * <p>测法与 S-2 逐字相同：20 次预热吞掉首次调用的类加载/JIT，再采 {@code n} 次，
+     * 每次 {@code due = now + targetNs}，误差 = 实际返回时刻 − due。
+     * CPU 占比 = 本线程 CPU 时间 ÷ 墙钟时间（单核百分比）。
+     *
+     * @param label    打印用的档位名（如「240fps 档」）
+     * @param targetNs 目标间隔（纳秒）
+     * @param n        采样次数
+     * @param mx       ThreadMXBean（复用调用方的实例）
+     */
+    private static void printWaitStats(String label, long targetNs, int n, ThreadMXBean mx)
+            throws InterruptedException {
+        for (int i = 0; i < 20; i++) {
+            RenderSchedulerProbe.awaitUntil(System.nanoTime() + targetNs);
+        }
+        long[] err = new long[n];
+        long cpu0 = mx.getCurrentThreadCpuTime();
+        long wall0 = System.nanoTime();
+        for (int i = 0; i < n; i++) {
+            long due = System.nanoTime() + targetNs;
+            RenderSchedulerProbe.awaitUntil(due);
+            err[i] = System.nanoTime() - due;
+        }
+        long wallNs = System.nanoTime() - wall0;
+        long cpuNs = mx.getCurrentThreadCpuTime() - cpu0;
+        long[] sorted = err.clone();
+        Arrays.sort(sorted);
+        long p50 = sorted[(int) (n * 0.50)];
+        long p90 = sorted[(int) (n * 0.90)];
+        long p99 = sorted[Math.min(n - 1, (int) (n * 0.99))];
+        long max = sorted[n - 1];
+        System.out.printf(Locale.ROOT,
+                "  %s等待误差：p50=%.3fms p90=%.3fms p99=%.3fms max=%.3fms（目标 %.3fms）%n",
+                label, p50 / 1e6, p90 / 1e6, p99 / 1e6, max / 1e6, targetNs / 1e6);
+        System.out.printf(Locale.ROOT,
+                "  %s等待期间 CPU：%.1f%% 单核（cpu=%.0fms / wall=%.0fms）%n",
+                label, cpuNs * 100.0 / Math.max(1, wallNs), cpuNs / 1e6, wallNs / 1e6);
     }
 
     private static Path locateRepoRoot() {

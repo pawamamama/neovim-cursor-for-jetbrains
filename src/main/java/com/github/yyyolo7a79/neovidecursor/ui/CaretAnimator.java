@@ -253,7 +253,7 @@ public class CaretAnimator implements Disposable, CaretListener {
      * <p>见 {@link #tick()} 里 recovery 分支的说明：
      * <ul>
      *   <li>≤ 本值：本帧 dt 取 8ms（一次赋值，不在分支内循环）；后续帧按
-     *       正常活跃档帧间隔推进（默认 targetFps=125 为 8ms，144 为 6.94ms），
+     *       正常活跃档帧间隔推进（默认 targetFps=125 为 8ms，144 为 6.94ms，240 为 4.17ms），
      *       直到动画自然收拢 —— 观感与常驻刷新一致，
      *       这是「不开常驻刷新也别卡」要解决的区间</li>
      *   <li>&gt; 本值：dt 取 rawDt，弹簧首句直接短路归位，不补放拖尾
@@ -751,18 +751,19 @@ public class CaretAnimator implements Disposable, CaretListener {
     private volatile int currentDelayMs = IDLE_DELAY_MS;
 
     /**
-     * 用户选择的目标帧率（125 / 144）。
+     * 用户选择的目标帧率（125 / 144 / 240，白名单见
+     * {@code NeovideCursorSettings.normalizeTargetFps}）。
      *
      * <p><b>【审查发现：0.9.76 加了这个字段却没接进调度】</b>
      * 它被声明、被持久化、被 SettingsField 白名单校验，但 {@link #computeNextDelayNs}
      * 读的是常量 {@link #ACTIVE_DELAY_NS} —— 用户选 144 完全没有效果，
      * 是纯死字段。探针 VLoadState 只验「往返不丢」，查不出「没人读」。
      *
-     * <p>现在接进 {@code computeNextDelayNs}：125 → 8.00ms，144 → 6.94ms。
+     * <p>现在接进 {@code computeNextDelayNs}：125 → 8.00ms，144 → 6.94ms，240 → 4.17ms。
      */
     private volatile int targetFps = 125;
 
-    /** 由 targetFps 换算的活跃档间隔（纳秒）。125fps=8ms / 144fps=6.944ms。 */
+    /** 由 targetFps 换算的活跃档间隔（纳秒）。125fps=8ms / 144fps=6.944ms / 240fps=4.167ms。 */
     private long activeDelayNsForTarget() {
         int fps = targetFps;
         if (fps <= 0) {
