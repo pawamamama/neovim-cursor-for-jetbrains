@@ -611,7 +611,7 @@ public class CaretTrailPanel extends JComponent {
         // 【2026-11-17 detail-painted / 审查 H-1】新帧开始：作废「槽位→quad 行」映射，
         // 防止 paint 行静默关联到旧 tick（见 FrameDetailTelemetry.paintedFrameBegin）。
         // 关闭测量时首句返回，零额外工作。
-        FrameDetailTelemetry.paintedFrameBegin();
+        FrameDetailTelemetry.paintedFrameBegin(this);
     }
 
     /**
@@ -744,12 +744,12 @@ public class CaretTrailPanel extends JComponent {
 
     /** 【detail-painted】第 i 个槽位本次 paint 的几何来源（只在测量开启时被写入）。 */
     public byte paintedGeometrySource(int i) {
-        return quadGeomSource[i];
+        return (i >= 0 && i < quadCount) ? quadGeomSource[i] : GEOM_SOURCE_FIXED;
     }
 
     /** 【detail-painted】第 i 个槽位本次 paint 的外推时长（纳秒；tick / fixed 为 0）。 */
     public long paintedExtrapolateDtNs(int i) {
-        return quadExtrapolateDtNs[i];
+        return (i >= 0 && i < quadCount) ? quadExtrapolateDtNs[i] : 0L;
     }
 
     /** 【detail-painted】本帧生效的辉光层数（与 drawQuadGlow 用同一个 currentGlowLayers）。 */
@@ -1125,6 +1125,32 @@ public class CaretTrailPanel extends JComponent {
      * 不另写外扩算法。只在测量开启时被调用，允许分配（探针级频度，非热路径承诺范围）。
      */
     private void recordPaintedQuad(int index, float glow, long quadStartNs) {
+        // 【santa-method 复核 B/C】观测本体包进异常保护：未来改动引入可抛路径时
+        // 只丢一行数据 + 限流 warn，绝不打断真实绘制（「只测不改」的结构保证）。
+        // 计时点在观测计算【之前】取：包围盒/方向重算是观察者开销，不许计入
+        // 被测的 quad_paint_ns（观察者效应）。
+        long quadEndNs = System.nanoTime();
+        try {
+            recordPaintedQuadInner(index, glow, quadStartNs, quadEndNs);
+        } catch (Throwable t) {
+            // 遥测异常不能依赖诊断开关（diagLogging 关时 CursorDiag 静默）——
+            // 直接走平台 Logger，限流 warn，与 FrameDetailTelemetry.warnHook 同口径。
+            paintedRecordErrors++;
+            if (paintedRecordErrors <= 3 || (paintedRecordErrors % 1000L) == 0L) {
+                com.intellij.openapi.diagnostic.Logger.getInstance(CaretTrailPanel.class)
+                        .warn("neovide-cursor: painted 观测失败（累计 " + paintedRecordErrors
+                                + " 次；本行测量丢弃，绘制不受影响）", t);
+            }
+        }
+    }
+
+    /** 观测异常计数（限流 warn 用；只在 EDT 写）。 */
+    private long paintedRecordErrors;
+
+    /** 观测用方向数组复用（避免每四边形 new double[8]，测量期热路径零分配）。 */
+    private final double[] paintedDirs = new double[8];
+
+    private void recordPaintedQuadInner(int index, float glow, long quadStartNs, long quadEndNs) {
         double minX = quadX[0];
         double maxX = quadX[0];
         double minY = quadY[0];
@@ -1147,11 +1173,17 @@ public class CaretTrailPanel extends JComponent {
             if (Math.round(layerAlpha * 255) >= 1) {
                 layers = currentGlowLayers();
                 radius = glowWidth;
-                double[] dirs = glowDirectionsForProbe(index);
+                // 方向复用生产 computeOffsetDirections（与 glowDirectionsForProbe
+                // 同一算式），写入复用数组，不分配。
+                computeOffsetDirections(quadX, quadY, dirX, dirY);
+                for (int j = 0; j < 4; j++) {
+                    paintedDirs[j] = dirX[j];
+                    paintedDirs[4 + j] = dirY[j];
+                }
                 for (int j = 0; j < 4; j++) {
                     // 最外层角点 = 四角 + 方向 × 半径（与 drawQuadGlow 的 i=layers 层同式）。
-                    double gx = quadX[j] + dirs[j] * radius;
-                    double gy = quadY[j] + dirs[4 + j] * radius;
+                    double gx = quadX[j] + paintedDirs[j] * radius;
+                    double gy = quadY[j] + paintedDirs[4 + j] * radius;
                     minX = Math.min(minX, gx);
                     maxX = Math.max(maxX, gx);
                     minY = Math.min(minY, gy);
@@ -1164,7 +1196,7 @@ public class CaretTrailPanel extends JComponent {
                 quadX[2], quadY[2], quadX[3], quadY[3],
                 quadGeomSource[index], quadExtrapolateDtNs[index],
                 layers, radius, minX, minY, maxX, maxY,
-                System.nanoTime() - quadStartNs);
+                quadEndNs - quadStartNs);
     }
 
     /**

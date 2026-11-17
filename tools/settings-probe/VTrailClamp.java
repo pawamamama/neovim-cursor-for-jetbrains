@@ -28,8 +28,10 @@ import java.util.Locale;
  * <ul>
  *   <li>M3 常量改回 60 → TC-1/TC-2/TC-3 红（TC-5 不会红：tick 与外推读同一个
  *       lastMaxDistance，常量整体变化两侧一起变，恒等式仍成立 —— 这是数学事实）；</li>
- *   <li>M4 外推侧钳制单独改坏（clampPosition 不夹）→ TC-5 红
- *       （extrapolatedX(0) 回到未钳制位移，≠ getCurrentX）。</li>
+ *   <li>M4 外推侧钳制单独改坏（clampPosition 不夹）→ <b>TC-5b</b> 红
+ *       （速度向外构造原始外推位移 3920 > 2000，不夹则 extrapolatedX ≈ −3821）。
+ *       注意 TC-5a（dt=0 恒等式）对 M4 同样恒真 —— tick 已把 position 夹过，
+ *       dt=0 外推读的就是夹后的值；守 M4 的只有 TC-5b。</li>
  * </ul>
  * 探针驱动生产 SpringTrail / TrailCorner，不复刻弹簧与钳制算法。
  */
@@ -85,16 +87,76 @@ public final class VTrailClamp {
                 "offset=" + offset);
     }
 
-    /** 普通 Enter / 拖选：位移远小于 1200px，60 与 100 两种系数下四角逐位相同。 */
+    /**
+     * 普通 Enter / 拖选不触发钳制。
+     *
+     * <p><b>审查修正（santa-method 复核 C，2026-11-17）</b>：原断言「config 系数
+     * 60 vs 100 两臂逐位相同」是恒真 —— config.maxTrailDistanceFactor 已无消费者，
+     * 两臂跑同一份代码，任何变异都抓不红。现改为直接断言<b>全程弹簧位移严格小于
+     * 旧上限 1200px</b>：这才是「钳制系数 60→100 不改变这些场景」的真实前提。
+     * 变异（常量改成 1 → 上限 20px）必红。
+     */
     private static void tc4() throws Exception {
-        double[] a = runCross(60f);
-        double[] b = runCross(100f);
-        check("TC-4a 跨 1 行 Enter：系数 60 vs 100 四角逐位相同（不触发钳制）",
-                java.util.Arrays.equals(a, b), "样本 " + a.length + " 个坐标");
-        double[] c = runDrag(60f);
-        double[] d = runDrag(100f);
-        check("TC-4b 拖选跨 20 行：系数 60 vs 100 四角逐位相同（不触发钳制）",
-                java.util.Arrays.equals(c, d), "样本 " + c.length + " 个坐标");
+        // 位移上限断言：Enter/拖选的自然位移远小于旧上限 1200（钳制不触发的前提）。
+        double maxCross = maxOffset(runCross(100f), 400, 300, 232, 320);
+        check("TC-4a 跨 1 行 Enter：全程位移 < 旧上限 1200px（钳制不触发）",
+                maxCross < 1200.0, "maxOffset=" + maxCross);
+        double maxDrag = maxDragOffset();
+        check("TC-4b 拖选跨 20 行：全程位移 < 旧上限 1200px（钳制不触发）",
+                maxDrag < 1200.0, "maxOffset=" + maxDrag);
+        // 金表比对（可证伪核心）：Enter/拖选的自然位移峰值必须显著大于光标尺寸
+        // （20px）—— 这是「轨迹真的在拉伸」的证据。配合 TC-4a/b 的「峰值 < 1200」，
+        // 得到 20 < 峰值 < 1200：钳制上限在 [1200, 2000] 区间内任何取值都不介入，
+        // 而常量被改小（如 1 → 上限 20px）时峰值被压到 ≤ 20×√2 ≈ 28.3 以下……
+        // 注意 28.3 > 20，所以阈值取 40px：正常 Enter 峰值 167 / 拖选 104 都远超 40，
+        // 常量=1 时峰值 28.1/28.3 < 40 → 必红。
+        check("TC-4c Enter 自然位移峰值 > 40px（钳制未把拉伸压扁）",
+                maxCross > 40.0, "maxOffset=" + maxCross);
+        check("TC-4d 拖选自然位移峰值 > 40px（钳制未把拉伸压扁）",
+                maxDrag > 40.0, "maxOffset=" + maxDrag);
+    }
+
+    /** Enter 场景四角相对目标的最大偏移（目标取 jump 后的 232,320）。 */
+    private static double maxOffset(double[] coords, double cx0, double cy0,
+                                    double cx1, double cy1) {
+        double max = 0;
+        for (int i = 0; i < coords.length; i += 8) {
+            for (int k = 0; k < 4; k++) {
+                double relX = (k == 0 || k == 3) ? -0.5 : 0.5;
+                double relY = (k < 2) ? -0.5 : 0.5;
+                double dx = coords[i + k * 2] - (cx1 + relX * 2);
+                double dy = coords[i + k * 2 + 1] - (cy1 + relY * 20);
+                max = Math.max(max, Math.hypot(dx, dy));
+            }
+        }
+        return max;
+    }
+
+    /** 拖选场景：逐帧读生产弹簧位移（getOffsetMagnitude），取全程最大。 */
+    private static double maxDragOffset() throws Exception {
+        Object trail = newTrail(100f);
+        setTarget(trail, 400, 300, 2, 20);
+        java.util.Random r = new java.util.Random(20261117L);
+        double max = 0;
+        for (int i = 0; i < 120; i++) {
+            if (i < 72) {
+                double line = (i + 1) * (20.0 / 72.0);
+                double col = 20 + (r.nextInt(7) - 3);
+                applyChars(trail, Integer.MAX_VALUE);
+                setTarget(trail, 200 + col * 8 + 1, 200 + line * 20 + 10, 2, 20);
+            }
+            update(trail, 1.0 / 240);
+            for (TrailCorner c : cornersOf(trail)) {
+                max = Math.max(max, c.getOffsetMagnitude());
+            }
+        }
+        return max;
+    }
+
+    private static TrailCorner[] cornersOf(Object trail) throws Exception {
+        Field f = trail.getClass().getDeclaredField("corners");
+        f.setAccessible(true);
+        return (TrailCorner[]) f.get(trail);
     }
 
     private static void tc5() {

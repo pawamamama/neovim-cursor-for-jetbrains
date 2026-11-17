@@ -112,6 +112,15 @@ public final class FrameDetailTelemetry {
     private static final int[] PAINTED_QUAD_ROW =
             new int[TelemetryDetailBuffers.MAX_TRAILS_PER_TICK];
 
+    /**
+     * 映射的归属面板（santa-method 复核 B/C 共同建议，2026-11-17）：
+     * PAINTED_QUAD_ROW 是全局单表，多编辑器同开时非目标面板的 beginQuads
+     * 也会清表，把目标面板本可关联的 painted 行打成空。记录归属后，
+     * 只有同一面板的 beginQuads 才清表；quadPainted 查表前也核对归属，
+     * 别的面板的槽位号绝不许查到本面板的映射。
+     */
+    private static CaretTrailPanel paintedMapOwner;
+
     private static long hookErrors;
 
     private FrameDetailTelemetry() {
@@ -197,6 +206,7 @@ public final class FrameDetailTelemetry {
         pendingCaretEventNs = 0L;
         paintRow = -1;
         java.util.Arrays.fill(PAINTED_QUAD_ROW, -1);
+        paintedMapOwner = null;
     }
 
     private static void warnHook(String hook, Throwable t) {
@@ -571,7 +581,13 @@ public final class FrameDetailTelemetry {
             b.quadGlow[row] = (float) QUAD_SCRATCH[8];
             tickQuadAfter = idx + 1;
             // 【detail-painted】记住「槽位 → quad 行」，paint 时用它对齐三方流。
+            // quadAdded 只发生在 TARGET tick（currentTick >= 0），此刻的面板就是
+            // 目标面板；登记归属，跨面板的 beginQuads / quadPainted 都不许动本表。
             if (idx >= 0 && idx < PAINTED_QUAD_ROW.length) {
+                if (paintedMapOwner != panel) {
+                    java.util.Arrays.fill(PAINTED_QUAD_ROW, -1);
+                    paintedMapOwner = panel;
+                }
                 PAINTED_QUAD_ROW[idx] = row;
             }
         } catch (Throwable t) {
@@ -699,12 +715,16 @@ public final class FrameDetailTelemetry {
      * quadAdded 过」的槽位才有映射；关联不上的 painted 行 tick_seq 写空单元格，
      * 错误从静默变显式。成本 O(64) 数组填充，只在测量开启时执行。
      */
-    public static void paintedFrameBegin() {
+    public static void paintedFrameBegin(CaretTrailPanel panel) {
         if (!enabled) {
             return;
         }
         try {
-            java.util.Arrays.fill(PAINTED_QUAD_ROW, -1);
+            // 只有映射归属面板（或首次登记）才清表；别的面板 beginQuads 不影响本表。
+            if (paintedMapOwner == null || paintedMapOwner == panel) {
+                java.util.Arrays.fill(PAINTED_QUAD_ROW, -1);
+                paintedMapOwner = panel;
+            }
         } catch (Throwable t) {
             warnHook("paintedFrameBegin", t);
         }
@@ -755,7 +775,7 @@ public final class FrameDetailTelemetry {
                 flags |= TelemetryDetailBuffers.DetailFlags.NON_FINITE;
             }
             int tickSeq = -1;
-            if (ordinal >= 0 && ordinal < PAINTED_QUAD_ROW.length) {
+            if (paintedMapOwner == panel && ordinal >= 0 && ordinal < PAINTED_QUAD_ROW.length) {
                 int quadRow = PAINTED_QUAD_ROW[ordinal];
                 if (quadRow >= 0 && quadRow < b.quadCount()) {
                     tickSeq = b.quadTickSeq[quadRow];

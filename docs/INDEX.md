@@ -59,7 +59,7 @@
 
 | 日期 | 目录 | 完整 | 一句话结论 |
 |---|---|---|---|
-| 2026-11-16 | [2026-11-16-cross-shape-upstream-diff](sessions/2026-11-16-cross-shape-upstream-diff/) | `仅 P` | v3 待执行（0.9.165，只做实验开）：加「实际绘制几何」遥测流 + 离线残影检测（查跨行中段断带残影）+ node 跑上游原文当对照器（Enter / 鼠标拖选）+ 拉伸上限 60→100；时序、擦除、辉光只出数据与修法候选 |
+| 2026-11-16 | [2026-11-16-cross-shape-upstream-diff](sessions/2026-11-16-cross-shape-upstream-diff/) | `P+R` | v3 执行中（0.9.165，只做实验开）：阶段 A/B/D 完成（detail-painted 流 + 残影检测 + 上游对照 + 拉伸上限 100），经 java-reviewer + santa-method 审查修复；合成证据：C1–C4 逐位一致，G1/G3 分叉=行内连续移动走短跳（X1）；阶段 C 实机录制由独立会话对接中 |
 | 2026-11-16 | [2026-11-16-fps-240-tier](sessions/2026-11-16-fps-240-tier/) | `P+R` | 0.9.164：240 档接入、白名单收敛为 `normalizeTargetFps`、`VFpsPersist` 28 条 + 变异；REPORT 写于安装前（四组实测与裁决未做）；之后用户已装 0.9.164，体感「丝滑、跨行不卡」；已提交 `feat/fps-240-tier`（未合并） |
 | 2026-11-16 | [2026-11-16-e01-first-frame-clock](sessions/2026-11-16-e01-first-frame-clock/) | `P+R` | 0.9.163 已装：跨行首帧不预支时间、首次上屏前时钟暂停、paint 时刻取状态、局部重绘不撕裂；录制重放大变形帧 4/1/2/4 → 5/5/8/7；实机跨行拖动明显改善但仍有断带 |
 | 2026-11-15 | [2026-11-15-e01-frame-evidence](sessions/2026-11-15-e01-frame-evidence/) | `P+R` | C1.1 E01 逐帧取证交付 0.9.162：detail 六条流（schema=2）、MarkE01、离线重放；schema=1 不变；只测不改，根因未定位 |

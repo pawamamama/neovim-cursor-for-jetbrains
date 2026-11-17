@@ -261,6 +261,15 @@ public final class VPaintedTelemetry {
             paintOnce(panel, img, null);
             FrameTelemetry.onPaintEnd(TRACE, System.nanoTime());
 
+            // ---- paint 5（P-4d，H-1 核心场景）：beginQuads + addTrailQuad 但【不】quadAdded
+            //      （模拟非 TARGET tick：几何写入面板但遥测没有 quad 行）→ tick_seq 必须 -1 ----
+            panel.beginQuads();
+            addTrailQuad(panel, trail, tx, ty, 1f);
+            long p5b = System.nanoTime();
+            FrameTelemetry.onPaintStart(TRACE, graphics(img, null), p5b);
+            paintOnce(panel, img, null);
+            FrameTelemetry.onPaintEnd(TRACE, System.nanoTime());
+
             // 【审查 M-2】时间窗判据不用墙钟 25ms 代理（本机 Thread.sleep 粒度 15.6ms，
             // 三次 sleep 常态超窗 → 假红）。直接判「外推量是否被 MAX_DT 钳平」：
             // paint2 的外推时长达到上限说明 tick→paint 间隔过长、几何差被压平，
@@ -274,7 +283,7 @@ public final class VPaintedTelemetry {
                         false, "paintedCount=" + b.paintedCount());
                 return true;
             }
-            check("P-3a 四次 paint 各产生一行 painted", b.paintedCount() == 4,
+            check("P-3a 五次 paint 各产生一行 painted（含 P-4d 场景）", b.paintedCount() == 5,
                     "rows=" + b.paintedCount());
             check("P-3b 来源序列 = tick / extrapolated / fallback-old / fixed",
                     b.paintedSource[0] == 0 && b.paintedSource[1] == 1
@@ -313,6 +322,9 @@ public final class VPaintedTelemetry {
             check("P-4c fallback-old 关联写入该几何的 tick；fixed 行映射已清 → tick_seq=-1",
                     b.paintedTickSeq[2] == b.quadTickSeq[1] && b.paintedTickSeq[3] == -1,
                     "tickSeq2=" + b.paintedTickSeq[2] + " tickSeq3=" + b.paintedTickSeq[3]);
+            check("P-4d beginQuads 后无 quadAdded 的 paint → tick_seq=-1（H-1 核心场景）",
+                    b.paintedCount() >= 5 && b.paintedTickSeq[4] == -1,
+                    "tickSeq4=" + (b.paintedCount() >= 5 ? b.paintedTickSeq[4] : -99));
             // P-5：辉光包围盒（config 默认 useShadow=true, glowLayers=8, glowOpacity=0.55）
             double quadMinX = Math.min(Math.min(b.paintedX0[0], b.paintedX1[0]),
                     Math.min(b.paintedX2[0], b.paintedX3[0]));

@@ -457,8 +457,9 @@ public final class TelemetryDetailBuffers {
         long repaint = (long) rowCapacity * (4L * 3 + 8L * 2 + 4L * 5);
         long paint = (long) tickCapacity * (4L * 8 + 8L * 6);
         long event = (long) tickCapacity * (4L * 4 + 8L + 1L);
-        // painted：12 个 double（四角 8 + 包围盒 4）+ 3 个 long + 5 个 int + 1 个 float + 1 个 byte。
-        long painted = (long) rowCapacity * (8L * 12 + 8L * 3 + 4L * 5 + 4L + 1L);
+        // painted：12 个 double（四角 8 + 包围盒 4）+ 2 个 long（extrapolateDtNs/quadPaintNs）
+        // + 5 个 int + 1 个 float + 1 个 byte。（审查修正：原写 3 个 long，高估 8B/行。）
+        long painted = (long) rowCapacity * (8L * 12 + 8L * 2 + 4L * 5 + 4L + 1L);
         return tick + trail + quad + repaint + paint + event + painted;
     }
 
