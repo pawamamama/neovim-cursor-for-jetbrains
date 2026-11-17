@@ -140,6 +140,23 @@ public class TrailCorner {
     private static final double A_LIKE_LEADING_ALIGNMENT_THRESHOLD = 0.5;
 
     /**
+     * 【2026-11-17 X2 对齐】弹簧位移的最大拉伸系数 = <b>100</b>，逐字取自真上游
+     * {@code neovide-cursor.js:58} 的 {@code maxTrailDistanceFactor = 100}
+     * （行号是当前版本刻度，哈希见 docs/upstream/SOURCE.md）。
+     *
+     * <p><b>为什么不改 {@link NeovideConfig#maxTrailDistanceFactor}</b>：该字段现值 60，
+     * 但 core/NeovideConfig.java 受 D0 零 diff 约束不能动。本常量成为唯一消费口径后，
+     * <b>config.maxTrailDistanceFactor 已无行为消费者</b>（tools/TrailParityTest.java:91
+     * 只打印它），受 D0 约束保留字段本身；删除需单独任务解除 D0 或迁移字段。
+     *
+     * <p>影响面：所有弹簧路径（生产 tick 与设置页预览共用本类）的钳制上限从
+     * {@code max(w,h)×60} 变为 {@code max(w,h)×100}（2×20 光标：1200px → 2000px）。
+     * 普通 Enter / 拖选的位移远小于该上限，行为逐位不变（守门探针 VTrailClamp 证明）。
+     * paint 时刻外推用的 {@link #lastMaxDistance} 在 {@link #update} 里随本常量一并更新。
+     */
+    public static final double UPSTREAM_MAX_TRAIL_DISTANCE_FACTOR = 100.0;
+
+    /**
      * A-like 实验路径的 velocity 复位阈值（秒），逐字取自 VS Code 1.0.1 的
      * {@code animationResetThreshold = 0.075}。
      *
@@ -761,8 +778,10 @@ public class TrailCorner {
         springX.update(dt);
         springY.update(dt);
 
-        // 限制最大偏移，防止跨屏跳转等极端情况产生夸张拉伸
-        double maxDistance = Math.max(width, height) * config.maxTrailDistanceFactor;
+        // 限制最大偏移，防止跨屏跳转等极端情况产生夸张拉伸。
+        // 【2026-11-17 X2】系数对齐真上游 100（原 config.maxTrailDistanceFactor=60）；
+        // 该 config 字段因此失去行为消费者，受 D0 约束保留，见常量 javadoc。
+        double maxDistance = Math.max(width, height) * UPSTREAM_MAX_TRAIL_DISTANCE_FACTOR;
         // 【2026-11-16】记下本次用的上限，paint 时刻外推要套同一个钳制（见 extrapolatedX）。
         lastMaxDistance = maxDistance;
         clampSpring(springX, maxDistance);

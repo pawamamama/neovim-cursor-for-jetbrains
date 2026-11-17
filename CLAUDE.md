@@ -133,8 +133,8 @@ do not hold back on token usage.
 ## 规模（实测 · 2026-11-17，命令见本节末尾）
 
 ```
-生产代码   src/main/java/.../neovidecursor/    56 文件 / 29,131 行
-探针       tools/settings-probe/*.java        144 文件 / 42,028 行（129 个 V*.java）
+生产代码   src/main/java/.../neovidecursor/    56 文件 / 29,150 行
+探针       tools/settings-probe/*.java        145 文件 / 42,253 行（130 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
 
@@ -188,8 +188,8 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
 工作区       @verified 2026-11-14：主仓库在 main；worktree **7 个**（实测），清单与建议见
              `docs/sessions/2026-11-14-engineering-baseline/WORKSPACE-INVENTORY.md` —— **不要 reset / checkout / clean**
 D0 门禁      @verified 2026-11-14：core/NeovideConfig.java 零 diff（D0_EXIT=0）
-探针         129 个 V*.java / 144 个 *.java / 56 个源码 / **128 个注册探针**（2026-11-17 本 worktree 实测 @verified；
-             新增 `VPaintedTelemetry`（detail-painted 第七条流守门），契约变更非缺陷）；
+探针         130 个 V*.java / 145 个 *.java / 56 个源码 / **129 个注册探针**（2026-11-17 本 worktree 实测 @verified；
+             新增 `VPaintedTelemetry`（detail-painted 流守门）与 `VTrailClamp`（拉伸上限 100），契约变更非缺陷）；
              最近一次门禁见 `docs/sessions/2026-11-16-cross-shape-upstream-diff/REPORT.md`；
              `VRegr2` R-5/R-6 为 informational；`VSleep`/`VSleep2` 环境敏感时红；
              **改动代码后必须重跑**，不要引用旧结果

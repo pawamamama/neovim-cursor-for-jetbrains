@@ -340,7 +340,12 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         # paint_seq 与 detail-paints 同号 / 辉光涂色包围盒 / 写盘 / 既有六条流表头不变。
         # 变异已验证：删记录调用 → P-3a 红；来源恒写 tick → P-3b/P-6b 红。
         # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
-        'VPaintedTelemetry')
+        'VPaintedTelemetry',
+        # 【2026-11-17】X2 拉伸上限对齐上游 100（TC-1..TC-5）：常量=100 /
+        # L1 钳制精确 2000px / config 字段已无消费者 / Enter 与拖选 60vs100 逐位相同 /
+        # paint 外推同一上限。变异已验证：常量改回 60 → TC-1/2/3 红。
+        # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
+        'VTrailClamp')
         # ↑ 数组到此闭合（这个右括号 0.9.83 之后一直缺失，
         #   整份脚本从那时起就 ParseError，从未真正执行过 —— 详见审计报告）。
 # VSlopeMigration 锁 0.9.81 斜度默认值变更的迁移：

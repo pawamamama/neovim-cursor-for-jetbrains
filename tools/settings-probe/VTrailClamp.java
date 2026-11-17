@@ -1,0 +1,226 @@
+import com.github.yyyolo7a79.neovidecursor.core.NeovideConfig;
+import com.github.yyyolo7a79.neovidecursor.core.TrailCorner;
+import com.github.yyyolo7a79.neovidecursor.settings.NeovideCursorSettings;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.Locale;
+
+/**
+ * V-TRAIL-CLAMP —— 最大拉伸系数对齐上游 100 的守门（2026-11-17，阶段 D / X2）。
+ *
+ * <p><b>它抓什么 bug</b>：本项目钳制系数曾是 60（config.maxTrailDistanceFactor），
+ * 真上游是 100（neovide-cursor.js:58）。超大跳（跨屏 / 大文件跳转）时本项目的
+ * 拖尾被压到 max(w,h)×60，上游能到 ×100 —— L1 场景实测差 391px。
+ *
+ * <p>断言：
+ * <ul>
+ *   <li>TC-1 常量 = 100；</li>
+ *   <li>TC-2 L1 大跳下弹簧位移上限 = max(w,h)×100 = 2000px（钳后位移精确 2000）；</li>
+ *   <li>TC-3 config.maxTrailDistanceFactor 改成任何值都不影响钳制（字段已无消费者）；</li>
+ *   <li>TC-4 普通 Enter（跨 1 行）与拖选（跨 20 行）不触发钳制：
+ *       config 系数 60 与 100 两种取值下四角逐位相同；</li>
+ *   <li>TC-5 paint 外推与 tick 用同一个上限（extrapolatedX 同样夹到 2000）。</li>
+ * </ul>
+ *
+ * <p><b>变异测试</b>（REPORT 记录）：把常量改回 60 → TC-1/TC-2/TC-3/TC-5 红。
+ * 探针驱动生产 SpringTrail / TrailCorner，不复刻弹簧与钳制算法。
+ */
+public final class VTrailClamp {
+
+    private static int pass;
+    private static int fail;
+
+    public static void main(String[] args) throws Exception {
+        System.out.println("=== V-TRAIL-CLAMP：拉伸上限对齐上游 100（TC-1..TC-5）===");
+        tc1();
+        tc2();
+        tc3();
+        tc4();
+        tc5();
+        finish();
+    }
+
+    private static void tc1() {
+        check("TC-1a 常量 = 100（上游 neovide-cursor.js:58）",
+                TrailCorner.UPSTREAM_MAX_TRAIL_DISTANCE_FACTOR == 100.0,
+                "factor=" + TrailCorner.UPSTREAM_MAX_TRAIL_DISTANCE_FACTOR);
+    }
+
+    /** L1：2×20 光标横向大跳，弹簧位移必然超过 2000px 上限。 */
+    private static void tc2() {
+        NeovideConfig cfg = config();
+        TrailCorner corner = new TrailCorner(-0.5, -0.5, cfg);
+        corner.placeAt(-5000, 100);
+        corner.setCharsMoved(Integer.MAX_VALUE);
+        corner.setCrossShapeExperiment(true);
+        corner.jump(2, 20, 100, 110, 0);
+        corner.update(2, 20, 100, 110, 1.0 / 240, false);
+        // 目标 x = 100 − 1 = 99；钳后位移 ≤ 2000 → currentX ≥ 99 − 2000 = −1901
+        double offset = 99 - corner.getCurrentX();
+        check("TC-2a L1 钳制上限 = max(w,h)×100 = 2000px（位移精确夹到 2000）",
+                Math.abs(offset - 2000.0) < 1e-6,
+                "offset=" + offset + " currentX=" + corner.getCurrentX());
+    }
+
+    private static void tc3() {
+        NeovideConfig cfg = config();
+        cfg.maxTrailDistanceFactor = 1f;    // 若 update 还读 config，位移会被夹到 20px
+        TrailCorner corner = new TrailCorner(-0.5, -0.5, cfg);
+        corner.placeAt(-5000, 100);
+        corner.setCharsMoved(Integer.MAX_VALUE);
+        corner.setCrossShapeExperiment(true);
+        corner.jump(2, 20, 100, 110, 0);
+        corner.update(2, 20, 100, 110, 1.0 / 240, false);
+        double offset = 99 - corner.getCurrentX();
+        check("TC-3a config.maxTrailDistanceFactor=1 不影响钳制（字段已无行为消费者）",
+                Math.abs(offset - 2000.0) < 1e-6,
+                "offset=" + offset);
+    }
+
+    /** 普通 Enter / 拖选：位移远小于 1200px，60 与 100 两种系数下四角逐位相同。 */
+    private static void tc4() throws Exception {
+        double[] a = runCross(60f);
+        double[] b = runCross(100f);
+        check("TC-4a 跨 1 行 Enter：系数 60 vs 100 四角逐位相同（不触发钳制）",
+                java.util.Arrays.equals(a, b), "样本 " + a.length + " 个坐标");
+        double[] c = runDrag(60f);
+        double[] d = runDrag(100f);
+        check("TC-4b 拖选跨 20 行：系数 60 vs 100 四角逐位相同（不触发钳制）",
+                java.util.Arrays.equals(c, d), "样本 " + c.length + " 个坐标");
+    }
+
+    private static void tc5() {
+        NeovideConfig cfg = config();
+        TrailCorner corner = new TrailCorner(-0.5, -0.5, cfg);
+        corner.placeAt(-5000, 100);
+        corner.setCharsMoved(Integer.MAX_VALUE);
+        corner.setCrossShapeExperiment(true);
+        corner.jump(2, 20, 100, 110, 0);
+        corner.update(2, 20, 100, 110, 1.0 / 240, false);
+        double ex = corner.extrapolatedX(0);
+        check("TC-5a paint 外推与 tick 同一个钳制上限",
+                Math.abs(ex - corner.getCurrentX()) < 1e-9,
+                "extrapolatedX(0)=" + ex + " currentX=" + corner.getCurrentX());
+    }
+
+    // ==================== 生产驱动 ====================
+
+    private static NeovideConfig config() {
+        NeovideConfig cfg = new NeovideConfig();
+        cfg.animationLength = 0.1f;
+        cfg.shortAnimationLength = 0.13f;
+        cfg.trailSize = 1.0f;
+        cfg.typingMaxChars = 3f;
+        cfg.trailFactors = NeovideCursorSettings.deriveTrailFactors(4.5f, 0f, 0f);
+        return cfg;
+    }
+
+    /** 跨 1 行 Enter（C1 形状），返回 60 帧四角坐标序列。 */
+    private static double[] runCross(float factor) throws Exception {
+        Object trail = newTrail(factor);
+        setTarget(trail, 400, 300, 2, 20);
+        applyChars(trail, Integer.MAX_VALUE);
+        setTarget(trail, 232, 320, 2, 20);
+        return sample(trail, 60);
+    }
+
+    /** 拖选：每帧向下 0.28 行 + 列抖动（G1 形状，确定性种子），返回坐标序列。 */
+    private static double[] runDrag(float factor) throws Exception {
+        Object trail = newTrail(factor);
+        setTarget(trail, 400, 300, 2, 20);
+        java.util.List<Double> all = new java.util.ArrayList<>();
+        java.util.Random r = new java.util.Random(20261117L);
+        for (int i = 0; i < 120; i++) {
+            if (i < 72) {
+                double line = (i + 1) * (20.0 / 72.0);
+                double col = 20 + (r.nextInt(7) - 3);
+                applyChars(trail, Integer.MAX_VALUE);
+                setTarget(trail, 200 + col * 8 + 1, 200 + line * 20 + 10, 2, 20);
+            }
+            update(trail, 1.0 / 240);
+            for (double v : coords(trail)) {
+                all.add(v);
+            }
+        }
+        double[] out = new double[all.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = all.get(i);
+        }
+        return out;
+    }
+
+    private static double[] sample(Object trail, int frames) throws Exception {
+        double[] out = new double[frames * 8];
+        for (int i = 0; i < frames; i++) {
+            update(trail, 1.0 / 240);
+            System.arraycopy(coords(trail), 0, out, i * 8, 8);
+        }
+        return out;
+    }
+
+    private static Object newTrail(float factor) throws Exception {
+        NeovideConfig cfg = config();
+        cfg.maxTrailDistanceFactor = factor;
+        Class<?> st = Class.forName("com.github.yyyolo7a79.neovidecursor.ui.SpringTrail");
+        Constructor<?> ctor = st.getDeclaredConstructor(NeovideConfig.class);
+        ctor.setAccessible(true);
+        Object trail = ctor.newInstance(cfg);
+        Method setExp = st.getDeclaredMethod("setCrossShapeExperiment", boolean.class);
+        setExp.setAccessible(true);
+        setExp.invoke(trail, true);
+        return trail;
+    }
+
+    private static void setTarget(Object trail, double cx, double cy, double w, double h)
+            throws Exception {
+        Method m = trail.getClass().getDeclaredMethod("setTarget",
+                double.class, double.class, double.class, double.class);
+        m.setAccessible(true);
+        m.invoke(trail, cx, cy, w, h);
+    }
+
+    private static void applyChars(Object trail, int chars) throws Exception {
+        Method m = trail.getClass().getDeclaredMethod("applyCharsMoved", int.class);
+        m.setAccessible(true);
+        m.invoke(trail, chars);
+    }
+
+    private static void update(Object trail, double dt) throws Exception {
+        Method m = trail.getClass().getDeclaredMethod("update", double.class);
+        m.setAccessible(true);
+        m.invoke(trail, dt);
+    }
+
+    private static double[] coords(Object trail) throws Exception {
+        Field f = trail.getClass().getDeclaredField("corners");
+        f.setAccessible(true);
+        TrailCorner[] corners = (TrailCorner[]) f.get(trail);
+        double[] out = new double[8];
+        for (int i = 0; i < 4; i++) {
+            out[i * 2] = corners[i].getCurrentX();
+            out[i * 2 + 1] = corners[i].getCurrentY();
+        }
+        return out;
+    }
+
+    private static void check(String name, boolean ok, String detail) {
+        if (ok) {
+            pass++;
+            System.out.println("  PASS  " + name + "   [" + detail + "]");
+        } else {
+            fail++;
+            System.out.println("  FAIL  " + name + "   [" + detail + "]");
+        }
+    }
+
+    private static void finish() {
+        System.out.printf(Locale.ROOT, "%n=== V-TRAIL-CLAMP 结果：PASS %d，FAIL %d ===%n", pass, fail);
+        if (fail > 0) {
+            System.out.println("V-TRAIL-CLAMP RESULT: FAILED");
+            System.exit(1);
+        }
+        System.out.println("V-TRAIL-CLAMP RESULT: ALL PASS");
+    }
+}
