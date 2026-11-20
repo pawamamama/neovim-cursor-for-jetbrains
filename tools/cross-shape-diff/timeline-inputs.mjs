@@ -164,28 +164,49 @@ function main() {
     for (const s of ranked) {
       const i = rec.nums.indexOf(s.first);
       const startTick = i > 0 ? rec.nums[i - 1] : s.first;
+      const lastTick = s.ticks[s.ticks.length - 1];
+      // 目标变化结束后弹簧还会继续拉伸（R2 的 452.5px 峰值出现在段尾下一 tick），
+      // 所以窗口延伸到段尾后 300ms 的最后一个 tick；峰值与收敛段都计入 M3。
+      const lastNs = Number(rec.tickBySeq.get(lastTick).start_ns);
+      let endTick = lastTick;
+      for (const k of rec.nums) {
+        if (Number(rec.tickBySeq.get(k).start_ns) <= lastNs + 300e6) {
+          endTick = k;
+        } else {
+          break;
+        }
+      }
       inputs.push({
-        label: 'drag-' + s.first + '-' + s.ticks[s.ticks.length - 1],
+        label: 'drag-' + s.first + '-' + lastTick,
         dir: rec.dir,
         startTick,
-        endTick: s.ticks[s.ticks.length - 1],
+        endTick,
         jumpTick: null,
-        note: '拖选段；峰值 h=' + s.maxH.toFixed(1) + 'px；起点=段首前一个 tick',
+        note: '拖选段；峰值 h=' + s.maxH.toFixed(1) + 'px（段内）；窗口含段尾后 300ms 收敛段',
       });
     }
   }
 
-  // 4. 越界大跳：固定 217..222
+  // 4. 越界大跳：217（静止）..222，窗口延伸到 222 后 500ms（含收敛段）
   {
     const rec = loadRec(root, 'rec-outview');
     if (rec.tickBySeq.has(217) && rec.tickBySeq.has(222)) {
+      const lastNs = Number(rec.tickBySeq.get(222).start_ns);
+      let endTick = 222;
+      for (const k of rec.nums) {
+        if (Number(rec.tickBySeq.get(k).start_ns) <= lastNs + 500e6) {
+          endTick = k;
+        } else {
+          break;
+        }
+      }
       inputs.push({
         label: 'outview-217-222',
         dir: rec.dir,
         startTick: 217,
-        endTick: 222,
+        endTick,
         jumpTick: 218,
-        note: '越界大跳 218/220/221/222；起点 217（静止）',
+        note: '越界大跳 218/220/221/222；起点 217（静止），窗口含 222 后 500ms',
       });
     } else {
       die('rec-outview 缺 tick 217 或 222');
