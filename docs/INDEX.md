@@ -7,7 +7,7 @@
 >
 > **只读下面标为「必读」的，其他按需查。** 归档目录里的东西**不是现状**。
 >
-> 最后更新：2026-11-15
+> 最后更新：2026-11-20
 
 > **计数口径（写之前先跑，不要手抄上一版）**：
 > ```
@@ -59,7 +59,7 @@
 
 | 日期 | 目录 | 完整 | 一句话结论 |
 |---|---|---|---|
-| 2026-11-16 | [2026-11-16-cross-shape-upstream-diff](sessions/2026-11-16-cross-shape-upstream-diff/) | `P+R` | v3 执行中（0.9.165，只做实验开）：阶段 A/B/D 完成（detail-painted 流 + 残影检测 + 上游对照 + 拉伸上限 100），经 java-reviewer + santa-method 审查修复；合成证据：C1–C4 逐位一致，G1/G3 分叉=行内连续移动走短跳（X1）；阶段 C 实机录制由独立会话对接中 |
+| 2026-11-16 | [2026-11-16-cross-shape-upstream-diff](sessions/2026-11-16-cross-shape-upstream-diff/) | `P+R` | 0.9.165（`fix/cross-shape-upstream`，只做实验开）阶段 A/B/D 已交付并经两轮审查：detail-painted 流 + 残影检测 + 上游对照器 + 拉伸上限 100；合成证据 C1–C4 逐位一致、G1/G3 分叉=行内连续移动走短跳（X1）。5 组实机录制已出，客观数据在 `REPORT-OBJECTIVE-FOR-REVIEW.md`，**尚无裁决**；用户不认同「R1 引入断带」的回归归因。另有 `PROMPT-TIMELINE-RECONCILE.md`（时间轴对账，只读取证，待执行）：该报告里「上游」曲线用本机 tick 间隔喂 dt 且无滚动吸附，幅度不可引用 |
 | 2026-11-16 | [2026-11-16-fps-240-tier](sessions/2026-11-16-fps-240-tier/) | `P+R` | 0.9.164：240 档接入、白名单收敛为 `normalizeTargetFps`、`VFpsPersist` 28 条 + 变异；REPORT 写于安装前（四组实测与裁决未做）；之后用户已装 0.9.164，体感「丝滑、跨行不卡」；已提交 `feat/fps-240-tier`（未合并） |
 | 2026-11-16 | [2026-11-16-e01-first-frame-clock](sessions/2026-11-16-e01-first-frame-clock/) | `P+R` | 0.9.163 已装：跨行首帧不预支时间、首次上屏前时钟暂停、paint 时刻取状态、局部重绘不撕裂；录制重放大变形帧 4/1/2/4 → 5/5/8/7；实机跨行拖动明显改善但仍有断带 |
 | 2026-11-15 | [2026-11-15-e01-frame-evidence](sessions/2026-11-15-e01-frame-evidence/) | `P+R` | C1.1 E01 逐帧取证交付 0.9.162：detail 六条流（schema=2）、MarkE01、离线重放；schema=1 不变；只测不改，根因未定位 |

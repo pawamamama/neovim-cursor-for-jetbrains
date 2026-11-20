@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1038" height="718" font-family="Consolas,monospace" font-size="11">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<text x="24" y="20" fill="#e6edf3" font-size="13">C1 合成：行尾 Enter（40 列 → 下一行 4 列） · 逐帧四角：蓝=上游 VS Code · 橙=本项目</text>
+<text x="24" y="38" fill="#8b949e">合成场景：蓝粗线=上游，橙细线=本项目（两线几乎重合，差 ~1e-6px）；无实际绘制/残留数据（绿虚线、红填充不适用）</text>
+<rect x="24" y="94" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="32" y="110" fill="#8b949e">f23 · 95.8ms · 宽 2/2 · 高 20/20</text>
+<polygon points="44,132 53.2,132 53.2,224 44,224" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="44,132 53.2,132 53.2,224 44,224" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+<rect x="354" y="94" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="362" y="110" fill="#8b949e">f24 · 100.0ms · 宽 57/57 · 高 24/24</text>
+<polygon points="374,146.74092558833595 593.9952355234,132.00000002706972 582.2501581352858,210.07470481290832 374,224" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="374,146.74092558833595 593.9952359132046,132 582.2501588400338,210.07470476396753 374,224" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+<rect x="684" y="94" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="692" y="110" fill="#8b949e">f25 · 104.2ms · 宽 132/132 · 高 29/29</text>
+<polygon points="704,151.42360780462826 987.9999992654041,132.00000005101364 966.5984352186235,176.48669591001772 704,194.4240839381615" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="704,151.42360780462826 988,132 966.5984364633848,176.48669582357593 704,194.4240839381615" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+<rect x="24" y="244" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="32" y="260" fill="#8b949e">f26 · 108.3ms · 宽 181/181 · 高 32/32</text>
+<polygon points="44,301.5046331961126 327.999998980529,282.0000000707966 299.27160681538,315.32784706427844 44,332.8374529559035" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="44,301.5046331961126 328,282 299.2716084344429,315.32784695184347 44,332.8374529559035" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+<rect x="354" y="244" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="362" y="260" fill="#8b949e">f27 · 112.5ms · 宽 204/204 · 高 34/34</text>
+<polygon points="374,301.52879036913487 657.9999986361679,282.0000000947106 620.8132481902356,312.43660016470284 374,329.38297721371515" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="374,301.52879036913487 658,282 620.8132502202591,312.436600023729 374,329.38297721371515" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+<rect x="684" y="244" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="692" y="260" fill="#8b949e">f28 · 116.7ms · 宽 208/208 · 高 34/34</text>
+<polygon points="704,301.5329477498261 987.9999982349275,282.0000001225745 941.4164898173608,312.49049000993836 704,328.78847177485903" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="704,301.5329477498261 988,282 941.4164922797347,312.4904898389402 704,328.78847177485903" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+<rect x="24" y="394" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="32" y="410" fill="#8b949e">f29 · 120.8ms · 宽 202/202 · 高 34/34</text>
+<polygon points="44,451.52719926152344 327.9999977831497,432.0000001539479 271.3500173731602,464.01733291193 44,479.61050560214517" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="44,451.52719926152344 328,432 271.35002027169867,464.0173327106426 44,479.61050560214517" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+<rect x="354" y="394" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="362" y="410" fill="#8b949e">f30 · 125.0ms · 宽 191/191 · 高 33/33</text>
+<polygon points="374,451.5152220571352 657.9999972889817,432.0000001882652 590.8971223452904,466.46794583189273 374,481.32324582967306" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="374,451.5152220571352 658,432 590.8971256674959,466.46794560118406 374,481.32324582967306" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+<rect x="684" y="394" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="692" y="410" fill="#8b949e">f31 · 129.2ms · 宽 176/176 · 高 32/32</text>
+<polygon points="704,451.4985220709367 987.9999967608614,432.00000022494015 910.3154182493205,469.60758440668894 704,483.71134385605063" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="704,451.4985220709367 988,432 910.3154219695937,469.6075841483366 704,483.71134385605063" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+<rect x="24" y="544" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="32" y="560" fill="#8b949e">f32 · 133.3ms · 宽 161/161 · 高 31/31</text>
+<polygon points="44,601.4776809857602 327.99999620651846,582.0000002634363 239.81573012831618,623.3378456804996 44,636.6916190362817" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="44,601.4776809857602 328,582 239.81573421183515,623.3378453969219 44,636.6916190362817" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+<rect x="354" y="544" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="362" y="560" fill="#8b949e">f33 · 137.5ms · 宽 146/146 · 高 30/30</text>
+<polygon points="374,601.4528120071346 657.9999956325041,582.0000003032983 559.5570824702006,627.6313846899657 374,640.2478829797531" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="374,601.4528120071346 658,582 559.5570868765647,627.6313843839682 374,640.2478829797531" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+<rect x="684" y="544" width="320" height="140" fill="none" stroke="#30363d"/>
+<text x="692" y="560" fill="#8b949e">f34 · 141.7ms · 宽 132/132 · 高 29/29</text>
+<polygon points="704,601.4237534185168 987.999995044125,582.000000344158 879.6517587804813,632.5036911516083 704,644.403261152103" fill="none" stroke="#1f6feb" stroke-width="4"/>
+<polygon points="704,601.4237534185168 988,582 879.651763466667,632.5036908261789 704,644.403261152103" fill="none" stroke="#f0883e" stroke-width="1.5"/>
+</svg>
