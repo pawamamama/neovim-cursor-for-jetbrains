@@ -23,6 +23,7 @@ M-2 的滚动吸附：S1 推断窗口数为 **0**，S0 与 S1 输出逐位相同
 **Q2（三路相对 U 的形状差与时间滞后）**
 Enter 首帧：`U-S0 / U-S1 / P-clk / P-real` 四路四角**逐位相同**（w=90.340、h=53.586、L/R=±6.135），P-old 是 `226.6–364.5 px`。
 **但首帧之后立刻分叉**：P-real 在 90.340 停留到 25.27 ms（6 个 240Hz 格），第 7 格一步到 324.407（+234 px）；U-S0 在 12.5 ms 内平滑到 326.613（90.340→211.140→290.217→326.613）。这就是「断带」在几何上的对应物：不是首帧本身，而是**首帧后 25 ms 的一步 234 px 跳变**。
+逐帧最大步长（相邻 240Hz 格的 |Δw|）：**U-S0 120.8 px、P-old 59.7–117.9 px、P-clk 222.2–243.6 px、P-real 170.8–240.3 px**——现行代码的步长约是上游的 2 倍，旧代码反而比上游更平滑（因为它首帧已经 334 px，之后只收不弹）。
 时间滞后（M2，墙钟 − 已消费模拟时间）：P-old 全程 `0 ms`；P-clk 在 Enter 上 `4.82–19.48 ms`、拖选 `55.52–147.85 ms`、越界 `27.63 ms`、方向键 `0 ms`；U 按定义 `0`；P-real 没有模拟时间字段（NA）。
 形状差（M3 拖选峰值）：P-real `452.520 px / 13.713 行`（与报告 §4.3 的 452.5/13.7 **精确一致**）vs U `246.225 px / 7.461 行`；P-old `249.019 / 7.546`。
 证据强度：`逐位重放`（P-clk、P-old）+ `理想化重放`（U）+ `实机直接`（P-real）。不得下的结论：P-clk 的滞后就是实机滞后——P-real 比 P-clk 还多 17.1 px（drag-887），实机 paint 层另有贡献。
@@ -65,7 +66,7 @@ A 类（候选整体不被本次 clip 覆盖）占 66.8–93.8%，是 fallback �
 | 输入类 | 指标 | 与 U 的距离排序（近 → 远） | 数字 |
 |---|---|---|---|
 | Enter 首帧 | M1 k=0 w | `P-clk ≈ P-real ≈ U-S0` → `P-old` | 0 px → 136–274 px |
-| Enter 12 帧 | M1 k=0..11 的 max\|w−U\| | `P-clk` → `P-real` → `P-old` | 11 px → 85 px → 244 px |
+| Enter 逐帧步长 | M1 相邻 240Hz 格的最大 \|Δw\|（平滑度，不是「离 U 的距离」） | `P-old` → `U-S0` → `P-real` → `P-clk` | 59.7–117.9 px → 120.8 px → 170.8–240.3 px → 222.2–243.6 px |
 | 拖选 | M3 峰值 h | `U → P-old` → `P-clk` → `P-real` | 3–21 px → 74–189 px → 74–206 px |
 | 越界 | M4 挂尾 | `U → P-old` → `P-clk` → `P-real` | 13 ms → 89 ms → 114 ms |
 
@@ -138,6 +139,24 @@ A 类（候选整体不被本次 clip 覆盖）占 66.8–93.8%，是 fallback �
 
 格式：w / h / 左斜° / 右斜°。完整 12 格序列在 `.scratch/timeline-reconcile/metrics-v5/m1.csv`（二轮修正版；第一版 `metrics-v3` 的 enter 序列被截断，不要引用）。
 
+**12 帧 w 序列样例（enter-1250，二轮修正）**：
+
+| k | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| U-S0 | 90.3 | 211.1 | 290.2 | 326.6 | 333.8 | 323.9 | 305.1 | 282.3 | 258.1 | 234.2 | 211.2 | 189.7 |
+| P-old | 334.0 | 334.0 | 334.0 | 334.0 | 334.0 | 334.0 | 216.1 | 216.1 | 216.1 | 216.1 | 216.1 | 131.3 |
+| P-clk | 90.3 | 90.3 | 90.3 | 90.3 | 90.3 | 90.3 | 312.6 | 312.6 | 312.6 | 312.6 | 312.6 | 200.8 |
+| P-real | 90.3 | 90.3 | 90.3 | 90.3 | 90.3 | 90.3 | 324.4 | 324.4 | 324.4 | 324.4 | 324.4 | 274.6 |
+
+**7 次 Enter 的逐帧最大步长**：
+
+| 路 | 最大步长（px） |
+|---|---:|
+| U-S0 | 120.8（7/7 相同） |
+| P-old | 59.7–117.9 |
+| P-clk | 222.2–243.6 |
+| P-real | 170.8–240.3 |
+
 ### 3.3 M2 时间滞后（max |Lag|，窗口见 CSV）
 
 | 输入类 | P-old | P-clk | U-S0/S1 | P-real |
@@ -172,7 +191,21 @@ A 类（候选整体不被本次 clip 覆盖）占 66.8–93.8%，是 fallback �
 
 ### 3.7 M6 fallback-old
 
-见 §1 Q5 表。逐条明细在 `.scratch/timeline-reconcile/stage3/m6-fallback.csv`。
+见 §1 Q5 表。逐条明细在 `.scratch/timeline-reconcile/stage3-v2/m6-fallback.csv`。
+
+### 3.8 H5 断带帧对照（7 次 Enter，前 3 个 240Hz 格）
+
+| jump | src0/src1/src2 | k=1 差 w / h / 斜度 | k=2 差 w / h / 斜度 |
+|---|---|---|---|
+| 1250 | tick / extrapolated / extrapolated | −120.800 / −11.741 / +12.835° | −199.877 / −19.426 / +25.494° |
+| 2897 | tick / extrapolated / extrapolated | −120.800 / −11.741 / +12.835° | −199.877 / −19.426 / +25.494° |
+| 4370 | tick / extrapolated / extrapolated | −120.800 / −11.741 / +12.835° | −199.877 / −19.426 / +25.494° |
+| 6027 | tick / extrapolated / extrapolated | −120.800 / −11.741 / +12.835° | −199.877 / −19.426 / +25.494° |
+| 7379 | tick / extrapolated / extrapolated | −120.800 / −11.741 / +12.835° | −199.877 / −19.426 / +25.494° |
+| 9516 | tick / extrapolated / extrapolated | −120.800 / −11.741 / +12.835° | −199.877 / −19.426 / +25.494° |
+| 11277 | tick / extrapolated / extrapolated | −120.800 / −11.741 / +12.835° | −25.976 / −2.524 / +4.765° |
+
+差 = P-real − U-S0（同格）；k=1 是跳变后 4.17 ms，k=2 是 8.33 ms。7/7 的 k=0 差为 0；前 3 帧没有任何 fallback-old。11277 的下一 tick 来得更早，所以 k=2 已经弹出（差只剩 −26.0 px），其余 6 次在 k=2 仍是 −199.9 px。明细在 `.scratch/timeline-reconcile/stage3-v2/h5-enter.csv`。
 
 ---
 
@@ -184,7 +217,7 @@ A 类（候选整体不被本次 clip 覆盖）占 66.8–93.8%，是 fallback �
 | **H2**：越界大跳连续跳变重进 R2 暂停，quad 不可见 → 没有完整 paint → 靠 50 ms 兜底，累计 176 ms 挂尾 | **证伪** | M5：4 次跳变暂停 5.9–6.9 ms，无一次 >50 ms；暂停总和约 24 ms，远小于 R1–R4 的 75.9 ms | `实机直接`（近似） |
 | **H3**：方向键滚动/越界回位的拉伸主要因为缺少滚动吸附 | **数据不足** | S1 推断窗口 0；`current_line` 与 `target_cy` 同步；DOM scroll 未验证 | `实机直接` + `未验证` |
 | **H4**：fallback-old 主要发生在视口外/quad 不可见时，对观感无害 | **部分成立** | A 类 66.8–93.8% 是主因；但「视口外」用 y>1500 是报告口径，且观感未测 | `实机直接`（近似） |
-| **H5**：断带 = R4 画旧几何（收回）+ 首帧太平（弹簧在 R1 下起步慢），而非未擦除残留 | **原表述部分成立**：R4 部分证伪，「首帧太平」被支持 | 短列 7 次 Enter 首帧 w=90.340 与 U 逐位相同，前 3 帧无 fallback-old；但 P-real 首帧后**停留 25.27 ms**，第 7 个 240Hz 格一步到 324.407，U 同期 4 帧平滑到 326.613。断带的几何对应物是这一 step，不是 R4 | `实机直接` + `逐位重放` |
+| **H5**：断带 = R4 画旧几何（收回）+ 首帧太平（弹簧在 R1 下起步慢），而非未擦除残留 | **原表述部分成立**：R4 部分证伪，「首帧太平」被支持 | 7/7 Enter 首帧与 U 相同、前 3 帧无 fallback-old；但 k=1 时 P-real 仍 90.340、U 已 211.140（差 −120.8 px，斜度差 +12.8°），k=2 差 −199.9 px、斜度差 +25.5°（11277 的下一 tick 来得早，k=2 已弹出，差 −26.0 px）；逐帧最大步长 P-real 170.8–240.3 px vs U 120.8 px。断带的几何对应物是这一 step，不是 R4 | `实机直接` + `逐位重放` |
 
 ---
 
@@ -372,7 +405,7 @@ git status --porcelain
 - 输入集：`.scratch\timeline-reconcile\inputs-v3.json`
 - 三路与 U：`.scratch\timeline-reconcile\runs\`、`runs-v2\`
 - 指标：`.scratch\timeline-reconcile\metrics-v5\m1.csv` … `m4.csv`（二轮修正版；`metrics-v3` 的 enter 序列已废弃）
-- 阶段 3：`.scratch\timeline-reconcile\stage3\m5-summary.csv`、`m6-summary.csv`、`h5-enter.csv`、`scroll.csv`
+- 阶段 3：`.scratch\timeline-reconcile\stage3-v2\m5-summary.csv`、`m6-summary.csv`、`h5-enter.csv`、`scroll.csv`（二轮修正版；`stage3` 的 H5 只有首帧，不要引用）
 - 自检：`.scratch\timeline-reconcile\ac1\`、`ac2\`、`ac3\`、`ac4\`
 - 图：`docs\sessions\2026-11-16-cross-shape-upstream-diff\figures-timeline\enter-1250-100ms.svg`、`drag-887-901.svg`、`outview-218.svg`
 - 本文件：`docs\sessions\2026-11-16-cross-shape-upstream-diff\REPORT-TIMELINE.md`

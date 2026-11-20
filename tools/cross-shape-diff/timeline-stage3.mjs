@@ -169,7 +169,9 @@ function main() {
   const files = {
     'm5-pauses.csv': ['label,jump,jumpNs,firstFullNs,deltaMs,pauseTicks,endedBy'],
     'm6-fallback.csv': ['label,paint_seq,tick_seq,minX,maxX,minY,maxY,overlap,kind,outViewport'],
-    'h5-enter.csv': ['jump,tick,w,h,L,R,source_tick,source_j1,source_j2,us0_w,us0_h,us0_L,us0_R'],
+    'h5-enter.csv': ['jump,src0,src1,src2,w0,h0,L0,R0,w1,h1,L1,R1,w2,h2,L2,R2,'
+      + 'U0w,U0h,U0L,U0R,U1w,U1h,U1L,U1R,U2w,U2h,U2L,U2R,'
+      + 'd0w,d0h,d0L,d0R,d1w,d1h,d1L,d1R,d2w,d2h,d2L,d2R'],
     'scroll.csv': ['label,scroll_windows,note'],
   };
   for (const [name, rows] of Object.entries(files)) {
@@ -224,13 +226,12 @@ function main() {
   }
   files['m6-summary.csv'] = m6sum;
 
-  // H5：短列 7 次 Enter
+  // H5：短列 7 次 Enter——首帧 w、前 3 帧 fallback、与 U-S0 同格 w/斜度差
   {
     const dir = path.join(root, 'rec-20261120-143517');
     const ticks = loadCsv(findDetail(dir, 'ticks'));
     const trails = loadCsv(findDetail(dir, 'trails'));
     const painted = loadCsv(findDetail(dir, 'painted'));
-    const tickBySeq = new Map(ticks.map((t) => [Number(t.tick_seq), t]));
     const rowByTick = new Map();
     for (const r of trails) if (r.trail_ordinal === '0') rowByTick.set(Number(r.tick_seq), r);
     const sourceByTick = new Map();
@@ -238,31 +239,49 @@ function main() {
       const k = Number(p.tick_seq);
       if (Number.isFinite(k) && !sourceByTick.has(k)) sourceByTick.set(k, p.geometry_source);
     }
+    // m1：label → k → source → 行
     const m1 = loadCsv(path.join(metricsDir, 'm1.csv'));
-    const us0 = new Map();
+    const byLabel = new Map();
     for (const r of m1) {
-      if (r.source === 'U-S0' && r.k === '0') us0.set(r.label, r);
+      if (r.source !== 'U-S0' && r.source !== 'P-real') continue;
+      if (!byLabel.has(r.label)) byLabel.set(r.label, new Map());
+      const kMap = byLabel.get(r.label);
+      if (!kMap.has(r.k)) kMap.set(r.k, {});
+      kMap.get(r.k)[r.source] = r;
     }
     const jumps = [...rowByTick.keys()]
         .filter((k) => Number(rowByTick.get(k).jump_mask) > 0)
         .sort((a, b) => a - b);
     for (const j of jumps) {
-      const r = rowByTick.get(j);
-      const g = ['x0', 'y0', 'x1', 'y1', 'x2', 'y2', 'x3', 'y3'].map((k) => Number(r[k]));
-      const xs = [g[0], g[2], g[4], g[6]];
-      const ys = [g[1], g[3], g[5], g[7]];
-      const w = Math.max(...xs) - Math.min(...xs);
-      const h = Math.max(...ys) - Math.min(...ys);
-      const ang = (dx, dy) => Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9
-          ? 0 : Math.atan2(dx, Math.abs(dy)) * 180 / Math.PI;
-      const L = ang(g[6] - g[0], g[7] - g[1]);
-      const R = ang(g[4] - g[2], g[5] - g[3]);
-      const u = us0.get('enter-' + j);
-      files['h5-enter.csv'].push([
-        j, j, w.toFixed(3), h.toFixed(3), L.toFixed(3), R.toFixed(3),
-        sourceByTick.get(j) ?? '', sourceByTick.get(j + 1) ?? '', sourceByTick.get(j + 2) ?? '',
-        u ? u.w : '', u ? u.h : '', u ? u.L : '', u ? u.R : '',
-      ].join(','));
+      const label = 'enter-' + j;
+      const kMap = byLabel.get(label);
+      const src = [
+        sourceByTick.get(j) ?? '', sourceByTick.get(j + 1) ?? '',
+        sourceByTick.get(j + 2) ?? '',
+      ];
+      const vals = [];
+      const diffs = [];
+      for (let k = 0; k < 3; k++) {
+        const cell = kMap?.get(String(k));
+        if (!cell || !cell['P-real'] || !cell['U-S0']) {
+          vals.push(['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+          diffs.push(['', '', '', '']);
+          continue;
+        }
+        const p = cell['P-real'], u = cell['U-S0'];
+        const pw = Number(p.w), ph = Number(p.h), pl = Number(p.L), pr = Number(p.R);
+        const uw = Number(u.w), uh = Number(u.h), ul = Number(u.L), ur = Number(u.R);
+        vals.push([pw.toFixed(3), ph.toFixed(3), pl.toFixed(3), pr.toFixed(3),
+          uw.toFixed(3), uh.toFixed(3), ul.toFixed(3), ur.toFixed(3)]);
+        diffs.push([(pw - uw).toFixed(3), (ph - uh).toFixed(3),
+          (pl - ul).toFixed(3), (pr - ur).toFixed(3)]);
+      }
+      // 列序：w0..R0, w1..R1, w2..R2, U0w..U0R, U1.., U2.., d0w..d0R, d1.., d2..
+      const flat = [];
+      for (let k = 0; k < 3; k++) flat.push(...vals[k].slice(0, 4));
+      for (let k = 0; k < 3; k++) flat.push(...vals[k].slice(4, 8));
+      for (let k = 0; k < 3; k++) flat.push(...diffs[k]);
+      files['h5-enter.csv'].push([j, ...src, ...flat].join(','));
     }
   }
 
