@@ -3,8 +3,8 @@
 > 状态：待用户批准（批准后由新执行会话开工）
 > v3：按三视角审查（逻辑/实验/契约）综合裁决「需修改」重写；19 条 mustFix 全部落入本文。
 > 角色：**执行会话**。本文件自包含，不需要回翻任何聊天。
-> 工作区：`D:\deepseekwork\neovim-cursor-pr\.claude\worktrees\frame-telemetry-c1`
-> 分支：从 `analysis/timeline-reconcile`（HEAD `a3824aa`）新建 `analysis/paint-stall`
+> 工作区：**本会话的 worktree**（由 app 从 `analysis/timeline-reconcile` 切出；所有命令在会话根目录跑，不要 cd 到主仓库）
+> 分支：从 `analysis/timeline-reconcile`（HEAD `2217227`，本 PROMPT 提交）新建 `analysis/paint-stall`；**代码 diff 基准仍是 `a3824aa`**（`2217227` 只多本 PROMPT）
 > 版本：**不变（0.9.165）。不装包、不 bump、不跑 install.ps1、不新录制用户操作。**
 > 范围：**只调查 Enter 创建行 / Backspace 删除行（行合并）时的跨行格式变化**；拖选与单行输入现在依旧丝滑，不在本轮范围，不得改坏。
 
@@ -197,7 +197,8 @@
 change_id: 2026-11-20-paint-stall-investigation
 base:
   branch: analysis/timeline-reconcile
-  commit: a3824aa
+  commit: 2217227            # 本 PROMPT 提交
+  code_base: a3824aa         # 代码 diff 基准（2217227 只多本 PROMPT）
   jar: 无（不涉及安装）
 type: tooling                 # 与 docs/CHANGE-CONTRACT.md §2.1 的枚举对齐
 scenario_ids:
@@ -226,18 +227,19 @@ required_checks:
   - src/probes/D0 零 diff（见 AC-6）
 acceptance_owner: user
 stop_conditions:
-  - git log -1 不是 a3824aa，或有已跟踪文件的未提交改动
+  - HEAD 不是 `2217227`（或其后仅 docs 的提交）；代码 diff 基准仍用 `a3824aa`
+  - 有已跟踪文件的未提交改动
   - 出现预期之外的未跟踪项（预期清单见 §5.1）
   - 需要改 allowed_paths 之外的文件（尤其想顺手实现 C/D）
   - 产品问题（任何「该不该这样」）：停下问用户，给选项
 ```
 
-### 5.1 起点预期未跟踪清单（清单外即停）
+### 5.1 起点预期未跟踪清单（新 worktree 里可能不存在；若存在则属预期，清单外即停）
 
-- `.scratch/`（既有中间产物）
+- `.scratch/`（既有中间产物；新 worktree 通常为空）
 - `docs/sessions/2026-11-20-paint-stall-investigation/`（本 PROMPT 目录）
 - `docs/sessions/2026-11-16-cross-shape-upstream-diff/REPORT-DRAFT-C.md`
-- 工作树里误建的 `deepseekworkneovim-cursor-pr.claudeworktreesframe-telemetry-c1/`（不删、不 add）
+- 工作树里误建的 `deepseekworkneovim-cursor-pr.claudeworktreesframe-telemetry-c1/`（若存在：不删、不 add）
 
 ### 5.2 确定性定义
 
