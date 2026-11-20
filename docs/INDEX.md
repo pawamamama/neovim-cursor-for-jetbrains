@@ -59,6 +59,8 @@
 
 | 日期 | 目录 | 完整 | 一句话结论 |
 |---|---|---|---|
+| 2026-11-20 | [2026-11-20-first-paint-wallclock](sessions/2026-11-20-first-paint-wallclock/) | `仅 P` | 待执行（0.9.165→0.9.166）：决策会话裁决 D′-S1——第一次完整 paint 按墙钟、从跳变 tick 起算求姿势；**先做离线门槛（cur/dp/A × 4 类录制，go/no-go 先写死），通过才实现**；不消除 EDT 停顿，也不让后续 2–3 次 paint 各画不同姿势；D（后台直绘）本轮不做 |
+| 2026-11-20 | [2026-11-20-paint-stall-investigation](sessions/2026-11-20-paint-stall-investigation/) | `其他` | 只有 PROMPT v3 与 `FINAL-REPORT.md`（审查修正版 `338dc5b`，**子会话调查未验收**）：Enter/Backspace 断带＝EDT 排队 9–24ms + 第一次完整 paint 只画首帧 90.3px + R4 回退；`raw_dt` 25.29ms 是墙钟不是 dt；IDEA 实机未验证 |
 | 2026-11-16 | [2026-11-16-cross-shape-upstream-diff](sessions/2026-11-16-cross-shape-upstream-diff/) | `P+R` | 0.9.165（`fix/cross-shape-upstream`，只做实验开）阶段 A/B/D 已交付并经两轮审查：detail-painted 流 + 残影检测 + 上游对照器 + 拉伸上限 100；合成证据 C1–C4 逐位一致、G1/G3 分叉=行内连续移动走短跳（X1）。5 组实机录制已出，客观数据在 `REPORT-OBJECTIVE-FOR-REVIEW.md`，**尚无裁决**；用户不认同「R1 引入断带」的回归归因。另有 `PROMPT-TIMELINE-RECONCILE.md`（时间轴对账，只读取证，待执行）：该报告里「上游」曲线用本机 tick 间隔喂 dt 且无滚动吸附，幅度不可引用 |
 | 2026-11-16 | [2026-11-16-fps-240-tier](sessions/2026-11-16-fps-240-tier/) | `P+R` | 0.9.164：240 档接入、白名单收敛为 `normalizeTargetFps`、`VFpsPersist` 28 条 + 变异；REPORT 写于安装前（四组实测与裁决未做）；之后用户已装 0.9.164，体感「丝滑、跨行不卡」；已提交 `feat/fps-240-tier`（未合并） |
 | 2026-11-16 | [2026-11-16-e01-first-frame-clock](sessions/2026-11-16-e01-first-frame-clock/) | `P+R` | 0.9.163 已装：跨行首帧不预支时间、首次上屏前时钟暂停、paint 时刻取状态、局部重绘不撕裂；录制重放大变形帧 4/1/2/4 → 5/5/8/7；实机跨行拖动明显改善但仍有断带 |
