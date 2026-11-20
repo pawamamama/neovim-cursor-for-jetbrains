@@ -12,6 +12,13 @@
 | `compare.mjs` | 逐帧对照汇总：maxCornerDiff / 分叉帧（>0.5px）/ 宽度与 locked_count 时间序列。 |
 | `residue-check.mjs` | 离线疑似残留检测（阶段 A）：detail-painted 涂色包围盒 vs 后续 paint 裁剪区。`--selftest` 自测。 |
 | `run-cross-shape-diff.ps1` | 一键：编译 → 跑场景（T-A/T-B）→ 上游对照 → 汇总。 |
+| `raf-grid.mjs` | **2026-11-20 新增**：实机 tick 目标序列 → 等间隔 rAF 网格帧文件（默认 240 Hz），可选第 7 列 `scrolling`（S1）。修正 M-1：上游 dt 不再被本机 tick 间隔污染。 |
+| `timeline-inputs.mjs` | **2026-11-20 新增**：四类输入集（短列 Enter×7 / R1 Enter / 拖选×3 / 越界大跳 / 方向键×2）的起止 tick 清单。 |
+| `timeline-ticks.mjs` | **2026-11-20 新增**：rec 的一段 tick → `TimelineReplay` 统一输入 CSV。 |
+| `TimelineReplay.java` | **2026-11-20 新增**：P-old / P-clk 重放驱动器；反射调用生产 `SpringTrail.update` / `updateClocked` + `resolvePaintGeometry`，输出逐 tick 几何与 M2 时间账。 |
+| `ac2-check.mjs` | **2026-11-20 新增**：AC-2 首帧闭式解手算对照（不调用生产代码）。 |
+| `ac2-sweep.mjs` | **2026-11-20 新增**：7 次 Enter 的旧口径（tick 间隔）vs 240/120/60 Hz 对比表。 |
+| `m2-check.mjs` | **2026-11-20 新增**：AC-3 M2 自检（U / P-old / 人为少给 10ms）。 |
 
 ## 用法（PowerShell 7，仓库根）
 

@@ -10,9 +10,11 @@
 // 用法：
 //   node upstream-oracle.mjs --frames <帧文件.csv> --out <输出.csv>
 // 帧文件（驱动器 CrossShapeDiff 生成，两边共用同一份输入）：
-//   frame,t_ms,target_left,target_top,width,height
+//   frame,t_ms,target_left,target_top,width,height[,scrolling]
 //   每行一个 rAF 时刻与该时刻的目标（左上角坐标；采样保持由生成方负责）。
 //   第一行必须是初始目标（对照器用它做无动画初始化）。
+//   第 7 列 scrolling 可选（2026-11-20）：0/1，逐帧传给 updateLoop(isS, true)；
+//   表头为 6 列时恒传 false（与加列前的行为逐字节相同）。
 //
 // 输出 CSV：
 //   frame,t_ms,x0,y0,x1,y1,x2,y2,x3,y3（canvas fill 记录的四角，TL/TR/BR/BL）
@@ -114,13 +116,25 @@ function main() {
   try { frameText = fs.readFileSync(opts.frames, 'utf8'); } catch (e) { die('读不到帧文件：' + e.message); }
   const flines = frameText.split(/\r?\n/).filter(l => l.length > 0);
   const fheader = flines[0].split(',');
-  const expectedHeader = ['frame', 't_ms', 'target_left', 'target_top', 'width', 'height'];
-  if (fheader.join(',') !== expectedHeader.join(',')) die('帧文件表头不符：' + flines[0]);
+  const baseHeader = ['frame', 't_ms', 'target_left', 'target_top', 'width', 'height'];
+  const hasScroll = fheader.length === 7;
+  const expectedHeader = hasScroll ? [...baseHeader, 'scrolling'] : baseHeader;
+  if (fheader.join(',') !== expectedHeader.join(',')) {
+    die('帧文件表头不符（6 列，或第 7 列为 scrolling）：' + flines[0]);
+  }
   const frames = [];
   for (let i = 1; i < flines.length; i++) {
     const c = flines[i].split(',').map(Number);
-    if (c.length !== 6 || c.some(v => !Number.isFinite(v))) die('帧文件第 ' + (i + 1) + ' 行非法');
-    frames.push({ frame: c[0], tMs: c[1], left: c[2], top: c[3], w: c[4], h: c[5] });
+    if (c.length !== fheader.length || c.some(v => !Number.isFinite(v))) {
+      die('帧文件第 ' + (i + 1) + ' 行非法（列数应为 ' + fheader.length + '）');
+    }
+    if (hasScroll && c[6] !== 0 && c[6] !== 1) {
+      die('帧文件第 ' + (i + 1) + ' 行 scrolling 必须 0/1');
+    }
+    frames.push({
+      frame: c[0], tMs: c[1], left: c[2], top: c[3], w: c[4], h: c[5],
+      scrolling: hasScroll ? c[6] : 0,
+    });
   }
   if (frames.length < 2) die('帧文件至少要有初始行 + 1 帧');
   if (frames.some(f => f.left <= 0 || f.top <= 0)) {
@@ -151,7 +165,7 @@ function main() {
       lastLeft = f.left; lastTop = f.top;
     }
     const before = fills.length;
-    cursor.updateLoop(false, true);
+    cursor.updateLoop(f.scrolling === 1, true);
     if (fills.length !== before + 1) die('第 ' + f.frame + ' 帧 fill 次数异常：' + (fills.length - before));
     const q = fills[fills.length - 1];
     out.push([f.frame, f.tMs, ...q.flat()].join(','));
