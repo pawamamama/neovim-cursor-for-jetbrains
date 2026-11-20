@@ -106,6 +106,7 @@ function main() {
   const inputsPath = opts.inputs;
   const runs = opts.runs;
   const runsV2 = opts['runs-v2'];
+  const runsV3 = opts['runs-v3'] || runs;
   const recRoot = opts['rec-root'] || '.scratch/cross-shape-diff';
   const outDir = opts.out;
   const offset = Number(opts.offset || 1000);
@@ -123,8 +124,10 @@ function main() {
   const m4 = ['label,source,duration_ms,t0_ms,note'];
 
   for (const inp of inputs) {
-    const baseDir = (inp.label.startsWith('drag-') || inp.label.startsWith('outview-'))
-        ? runsV2 : runs;
+    const baseDir = (inp.label.startsWith('enter-') || inp.label.startsWith('R1-enter-'))
+        ? runsV3
+        : (inp.label.startsWith('drag-') || inp.label.startsWith('outview-'))
+            ? runsV2 : runs;
     const runDir = path.join(baseDir, inp.label);
     const ticks = loadCsv(path.join(runDir, 'ticks.csv'));
     const pOld = loadCsv(path.join(runDir, 'p-old.csv'));

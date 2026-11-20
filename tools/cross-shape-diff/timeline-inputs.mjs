@@ -82,6 +82,20 @@ function startWithin100ms(rec, tick) {
   return rec.nums[i];
 }
 
+/** 从 tick 起向后延伸 ms 毫秒，返回窗口内最后一个 tick。 */
+function extendByMs(rec, tick, ms) {
+  const base = Number(rec.tickBySeq.get(tick).start_ns);
+  let end = tick;
+  for (const k of rec.nums) {
+    if (Number(rec.tickBySeq.get(k).start_ns) <= base + ms * 1e6) {
+      end = k;
+    } else {
+      break;
+    }
+  }
+  return end;
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const root = opts.root || '.scratch/cross-shape-diff';
@@ -99,9 +113,9 @@ function main() {
         label: 'enter-' + j,
         dir: rec.dir,
         startTick: startWithin100ms(rec, j),
-        endTick: j,
+        endTick: extendByMs(rec, j, 100),
         jumpTick: j,
-        note: '短列 Enter/Backspace；起点=跳变前 100ms 内第一个 tick',
+        note: '短列 Enter/Backspace；起点=跳变前 100ms 内第一个 tick，窗口含跳变后 100ms',
       });
     }
     if (rec.jumps.length !== 7) die('短列录制应有 7 个 jump，实际 ' + rec.jumps.length);
@@ -126,9 +140,9 @@ function main() {
       label: 'R1-enter-' + pick,
       dir: rec.dir,
       startTick: startWithin100ms(rec, pick),
-      endTick: pick,
+      endTick: extendByMs(rec, pick, 100),
       jumpTick: pick,
-      note: 'R1 第一个跨行 jump（|Δtarget_cy|>10px）；起点=跳变前 100ms 内第一个 tick',
+      note: 'R1 第一个跨行 jump（|Δtarget_cy|>10px）；窗口含跳变后 100ms',
     });
   }
 
