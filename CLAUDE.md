@@ -169,6 +169,10 @@ ui/         19 文件  绘制 + 帧调度 + Tools 菜单
 
 ```
 版本         v0.9.165（0.9.164 + detail-painted 第七条遥测流 / 跨行 A-like 对照取证 / 拉伸上限对齐上游 100；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
+             2026-11-21：`fix/nominal-step` 分支试装 **0.9.166**（N1/N2：跨行每拍最多一个标称帧、
+             超出丢弃不补，paint 外推同一上限）。用户实机验收：Enter/Backspace「wc方案成功了」；
+             拖选绘制面积增大符合预期、本轮不动。**未 push、未合并 main**；详见
+             `docs/sessions/2026-11-21-nominal-step/REPORT.md`。
              2026-11-16：跨行动画从「新位置第一次完整画上屏」那一帧起计时，paint 画自己那一刻的弹簧
              状态（behavior_change：仅跨行；打字 / 删除不变）。**模拟与离线重放已验证，实机观感待用户验收**
              （见 docs/sessions/2026-11-16-e01-first-frame-clock/REPORT.md）。
