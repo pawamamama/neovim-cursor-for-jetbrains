@@ -358,6 +358,16 @@ MEDIUM/LOW 逐条处置如下。
   **安装状态：未安装**。2026-11-21 已按 PROMPT 询问「IDEA 里的文件已保存吗」，
   答复为「[No preference]」—— 没有得到「已保存」的明确确认，因此没有关闭 IDEA、
   没有执行真装。文件保存确认后即可按下面命令安装。
+
+```powershell
+# 真装（-NoStart；本工作树无底包，必须显式 -BaseJar）
+pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version 0.9.167 `
+     -BaseJar D:\deepseekwork\neovim-cursor-pr\dist\jetbrains-neovide-cursor-0.9.14-conclusion.jar -NoStart
+
+# 装后独立核验（不只看脚本自检）：读 jar 内 META-INF/plugin.xml
+jar --extract --file "$env:APPDATA\JetBrains\IntelliJIdea2026.1\plugins\neovide-cursor-pawamamama\lib\jetbrains-neovide-cursor-0.9.8.jar" META-INF/plugin.xml
+Select-String -Path META-INF\plugin.xml -Pattern "<version>([^<]+)</version>"
+```
 - 试装预演（`install.ps1 -Version 0.9.167 -DryRun`，2026-11-21）：
   - 备份并还原 **10** 个字段（`stateVersion`、`crossShapeExperiment`、`targetFps`、
     `cursorDisappearDelay`、`cursorFadeOutDuration`、`glowLayers`、`shadowBlurFactor`、
