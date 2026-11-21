@@ -347,7 +347,13 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         # 变异已验证：常量改 60 → TC-1/2/3 红；常量改 1 → TC-4c/d 红；
         # 外推钳制单独删 → TC-5b 红。
         # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
-        'VTrailClamp')
+        'VTrailClamp',
+        # 【2026-11-21】跨行动画 N1/N2：每拍最多一个标称帧、欠账不补、paint 外推同一上限。
+        # 抓的是「EDT 卡顿后一拍喂 12–25ms、同一个角一步走一大段」的跳变。
+        # 变异已验证：tickDt 上限改回 MAX_DT → N1-a 红；改成记账 → N1-b 红；
+        # paintDelta 上限改回 MAX_DT → N2-c1 红；短跳也限帧 → N1-d 红；兜底也截断 → N1-f2 红。
+        # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
+        'VNominalStep')
         # ↑ 数组到此闭合（这个右括号 0.9.83 之后一直缺失，
         #   整份脚本从那时起就 ParseError，从未真正执行过 —— 详见审计报告）。
 # VSlopeMigration 锁 0.9.81 斜度默认值变更的迁移：

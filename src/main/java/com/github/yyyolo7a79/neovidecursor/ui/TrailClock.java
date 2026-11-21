@@ -17,9 +17,21 @@ package com.github.yyyolo7a79.neovidecursor.ui;
  *       就从那一 tick 起恢复按真实时间推进（防止不可见编辑器冻结）。
  *       首次完整 paint 之后，时钟从那次 paint 的开始时刻起按真实时间走。</li>
  *   <li><b>R3 的时钟部分</b>：每次 paint 外推的时间量 = {@code paintStart − 物理时钟当前时刻}，
- *       上限 MAX_DT；暂停期间为 0。几何本身由 {@code SpringTrail} 用
+ *       上限见 N2；暂停期间为 0。几何本身由 {@code SpringTrail} 用
  *       {@code DampedSpring} 的同一份闭式解算出，本类只管「时间」。</li>
+ *   <li><b>N1 每拍最多一个标称帧，不记账</b>（2026-11-21）：动画进行中、非暂停 /
+ *       非 recovery / 非兜底的 tick，物理步长 = {@code min(tickNanos − clockNanos, nominalDt)}。
+ *       超出一个标称帧的部分<b>丢弃</b>，之后不补。卡顿结束后拖尾按标称帧一帧一帧播完，
+ *       不会在一拍里走完一大段（用户看到的「跳变」）。</li>
+ *   <li><b>N2 paint 外推上限也是一个标称帧</b>：R3 的 {@code maxDt} 再与 {@code nominalDt}
+ *       取小。这保证物理时间单调：paint 显示「时钟 + min(paintStart−时钟, 标称帧)」，
+ *       下一个 tick 推进到「时钟 + min(tick−时钟, 标称帧)」；因 {@code tick ≥ paintStart}，
+ *       后者 ≥ 前者，<b>不会画出去又缩回</b>。</li>
  * </ul>
+ *
+ * <h2>N1 / N2 的代价（定义性质，不是缺陷）</h2>
+ * 跨行动画整体推后「被丢弃的时间」：拖尾在卡顿后会比文字慢一点。
+ * 这是「不记账」的直接后果 —— 记账（rate-cap）会让欠下的时间要还，实测追不上墙钟。
  *
  * <h2>不管什么</h2>
  * 短跳（打字 / 删除）、恢复检测（recovery）分支、辉光 / 淡出一律不进入本类的规则：
@@ -45,6 +57,13 @@ final class TrailClock {
     /** 物理时钟当前时刻（nanoTime）：当前弹簧状态在这一刻有效。暂停期间无意义。 */
     private long clockNanos;
 
+    /**
+     * 当前跨行动画的标称帧长（秒）= 1 / targetFps（生产整数除法，240 Hz 下
+     * {@code 4_166_666 ns}）。由 {@link #onJump} 进入时钟时写入，是 N1 / N2 的单步上限。
+     * 只在 {@link #active} 期间有意义；{@link #deactivate()} 清零。
+     */
+    private double nominalDt;
+
     /** 跳变 tick 的开始时刻，只用于 R2 兜底计时。 */
     private long jumpTickNanos;
 
@@ -64,6 +83,7 @@ final class TrailClock {
     void deactivate() {
         active = false;
         awaitingFirstPaint = false;
+        nominalDt = 0.0;
     }
 
     /**
@@ -83,6 +103,8 @@ final class TrailClock {
         awaitingFirstPaint = true;
         jumpTickNanos = tickNanos;
         clockNanos = tickNanos;
+        // N1 / N2 的单步上限只属于本次动画：跳变时刷新，停用时清零。
+        this.nominalDt = nominalDt;
         // R1：跳变帧最多推进一个标称帧，不预支「目标变化之前」的时间。
         return Math.min(providedDt, nominalDt);
     }
@@ -90,8 +112,15 @@ final class TrailClock {
     /**
      * 非跳变 tick 的步长。
      *
+     * <p><b>N1（2026-11-21）</b>：正常推进的这一支返回
+     * {@code min(tickNanos − clockNanos, min(maxDt, nominalDt))}；墙钟照常对齐到
+     * {@code tickNanos}，<b>超出一个标称帧的部分直接丢弃、不记账</b>。
+     * 暂停（R2）与兜底两支保持原语义 —— 兜底是「不可见编辑器不能冻结」的逃生门，
+     * 必须按调用方给的 {@code providedDt} 推进（它已先经 {@code min(rawDt, MAX_DT)}
+     * 与 recovery 选择），不能被标称帧截断。
+     *
      * @param providedDt 调用方原本要喂给弹簧的 dt（秒，已含 MAX_DT 钳制 / recovery 分支）
-     * @param maxDt 单步上限（秒）= MAX_DT
+     * @param maxDt 调用方单步上限（秒）= MAX_DT；实际上限再与标称帧长取小（N1）
      * @param recovery 本帧是否走了恢复检测分支；是则沿用 {@code providedDt}（保持既有语义）
      */
     double tickDt(double providedDt, long tickNanos, double maxDt, boolean recovery) {
@@ -114,11 +143,12 @@ final class TrailClock {
             return 0.0;     // R2：时钟暂停，照常提交重绘（由调用方负责）
         }
         double dt = (tickNanos - clockNanos) / NANOS_PER_SECOND;
+        // N1：墙钟照常对齐到 tickNanos；超出一个标称帧的部分丢弃，之后不补。
         clockNanos = tickNanos;
         if (!(dt > 0.0)) {
             return 0.0;
         }
-        return Math.min(dt, maxDt);
+        return Math.min(dt, stepCap(maxDt));
     }
 
     /** 一个 tick 推进完之后：弹簧已静止就停用本规则（回到旧逻辑，静态光标零影响）。 */
@@ -130,7 +160,10 @@ final class TrailClock {
 
     /**
      * R3：本次 paint 应当在「最近一次 tick 后的弹簧状态」上再外推多久（秒）。
-     * 暂停期间为 0；其余为 {@code paintStart − clock}，夹在 [0, maxDt]。
+     * 暂停期间为 0；其余为 {@code paintStart − clock}，夹在 [0, min(maxDt, nominalDt)]。
+     *
+     * <p><b>N2（2026-11-21）</b>：上限从 MAX_DT 收紧到标称帧。paint 与下一个 tick 用同一上限，
+     * 而 {@code tick ≥ paintStart}，所以下一次 tick 之后的显示状态不会比这次 paint 更旧。
      */
     double paintDelta(long paintStartNanos, double maxDt) {
         if (!active || awaitingFirstPaint) {
@@ -140,7 +173,16 @@ final class TrailClock {
         if (!(d > 0.0)) {
             return 0.0;
         }
-        return Math.min(d, maxDt);
+        return Math.min(d, stepCap(maxDt));
+    }
+
+    /**
+     * N1 / N2 的实际单步上限：调用方上限与标称帧长取小。
+     * 标称帧非法（≤ 0，正常不会发生）时退回调用方上限，避免把动画冻住。
+     */
+    private double stepCap(double maxDt) {
+        final double n = nominalDt;
+        return (n > 0.0 && n < maxDt) ? n : maxDt;
     }
 
     /**

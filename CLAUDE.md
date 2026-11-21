@@ -130,11 +130,11 @@ do not hold back on token usage.
 分支         main（2026-10-27 起；此前长期在 fix/f7-override-read）
 ```
 
-## 规模（实测 · 2026-11-17，命令见本节末尾）
+## 规模（实测 · 2026-11-21，命令见本节末尾）
 
 ```
-生产代码   src/main/java/.../neovidecursor/    56 文件 / 29,150 行
-探针       tools/settings-probe/*.java        145 文件 / 42,253 行（130 个 V*.java）
+生产代码   src/main/java/.../neovidecursor/    56 文件 / 29,332 行
+探针       tools/settings-probe/*.java        146 文件 / 42,945 行（131 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
 
@@ -188,9 +188,9 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
 工作区       @verified 2026-11-14：主仓库在 main；worktree **7 个**（实测），清单与建议见
              `docs/sessions/2026-11-14-engineering-baseline/WORKSPACE-INVENTORY.md` —— **不要 reset / checkout / clean**
 D0 门禁      @verified 2026-11-14：core/NeovideConfig.java 零 diff（D0_EXIT=0）
-探针         130 个 V*.java / 145 个 *.java / 56 个源码 / **129 个注册探针**（2026-11-17 本 worktree 实测 @verified；
-             新增 `VPaintedTelemetry`（detail-painted 流守门）与 `VTrailClamp`（拉伸上限 100），契约变更非缺陷）；
-             最近一次门禁见 `docs/sessions/2026-11-16-cross-shape-upstream-diff/REPORT.md`；
+探针         131 个 V*.java / 146 个 *.java / 56 个源码 / **130 个注册探针**（2026-11-21 本 worktree 实测 @verified；
+             新增 `VNominalStep`（跨行动画 N1/N2：每拍最多一个标称帧、欠账不补），契约变更非缺陷）；
+             最近一次门禁见 `docs/sessions/2026-11-21-nominal-step/REPORT.md`；
              `VRegr2` R-5/R-6 为 informational；`VSleep`/`VSleep2` 环境敏感时红；
              **改动代码后必须重跑**，不要引用旧结果
 现状摘要     就是本块。`docs/CURRENT-STATE-2026-11-04.md` 已 @stale，只是 0.9.131~0.9.138 的历史快照；

@@ -14,8 +14,10 @@ import java.util.Locale;
  * 本探针用四次真实 E01 的录制时间戳（tick 的 dt、paint 开始时刻、不完整 paint 的裁剪区）
  * 驱动<b>生产</b> {@code SpringTrail}，数「大变形帧」。
  *
- * <p><b>为什么用夹具而不是随手造数据</b>：数字（4/1/2/4 → 5/5/8/7）来自实机遥测的
- * 逐帧复算（见 PROMPT 附录 A / §1.3），夹具与录制对不上时 AC-2 当场红，说明夹具错了而不是生产错了。
+ * <p><b>为什么用夹具而不是随手造数据</b>：旧语义的数字（4/1/2/4）来自实机遥测的逐帧复算
+ * （见 PROMPT 附录 A / §1.3）；M7 的 7/6/9/10 是 **N1/N2 契约**（2026-11-21）下用本探针
+ * （`NOMINAL_DT = 1/144`）重放得到的金表，不是实机遥测。夹具与录制对不上时 AC-2 当场红，
+ * 说明夹具错了而不是生产错了。
  *
  * <p><b>探针不复刻算法</b>：弹簧、rank、跳变分配、时钟规则全部走生产类
  * （{@code FirstFrameClockProbe} 只是一行转发）；探针自己只做面积 / 计数 / 比对。
@@ -64,30 +66,32 @@ public final class VFirstFrameClock {
                 + "93.271/6.952 100.281/7.009",
             "2.370 15.388*(0,220,1478,935) 24.742 28.105 31.159 38.146 45.186 52.051 58.934 "
                 + "66.233 74.462 79.772 86.647 93.619",
-            "0.93@2 0.67@15 0.50@25 0.45@28 0.41@31 0.32@38 0.26@45 0.20@52 0.16@59 0.13@66"),
+            "0.93@2 0.80@15 0.78@25 0.71@28 0.65@31 0.52@38 0.41@45 0.33@52 0.26@59 0.21@66 "
+                + "0.17@74 0.14@80"),
         new Ev("关#2", false, 910.0, 797.5, 166.0, 852.5, new double[]{0, 100, 50, 0},
             "0.000/23.684 18.572/18.572 30.270/11.699 33.024/2.752 37.342/4.318 44.292/6.954 "
                 + "51.256/6.962 58.183/6.925 65.135/6.952 72.063/6.928 79.048/6.991 85.987/6.935 "
                 + "92.930/6.946 99.855/6.922",
             "7.843 23.595 30.869 33.283 37.813 44.706 51.608 58.456 65.413 72.342 79.583 "
                 + "86.423 93.409",
-            "0.93@8 0.62@24 0.49@31 0.45@33 0.39@38 0.31@45 0.25@52 0.20@58 0.16@65 0.12@72"),
+            "0.93@8 0.69@24 0.64@31 0.59@33 0.51@38 0.41@45 0.33@52 0.26@58 0.21@65 0.16@72 "
+                + "0.13@80"),
         new Ev("开#1", true, 910.0, 797.5, 166.0, 852.5, new double[]{20, 100, 72, 20},
             "0.000/28.549 24.706/24.705 36.659/11.954 38.733/2.073 43.714/4.982 50.654/6.942 "
                 + "57.598/6.943 64.544/6.946 75.390/10.845 84.515/9.127 85.735/1.218 92.327/6.595 "
                 + "99.265/6.935 106.234/6.971",
             "13.390 30.541 37.044 38.963 43.965 51.048 57.883 64.776 74.084*(1446,202,29,29) "
                 + "78.649 84.976 85.953 92.650 99.500",
-            "0.54@13 0.96@31 0.84@37 0.81@39 0.71@44 0.57@51 0.46@58 0.37@65 0.24@79 0.19@85 "
-                + "0.18@86 0.15@93"),
+            "0.54@13 1.00@31 0.99@37 0.97@39 0.89@44 0.75@51 0.62@58 0.50@65 0.37@79 0.32@85 "
+                + "0.31@86 0.25@93 0.20@100"),
         new Ev("开#2", true, 166.0, 852.5, 910.0, 797.5, new double[]{72, 20, 20, 100},
             "0.000/12.725 28.831/28.832 41.133/12.302 42.938/1.804 48.191/5.254 55.132/6.939 "
                 + "62.091/6.960 69.059/6.968 75.974/6.914 82.916/6.942 89.861/6.945 96.814/6.954 "
                 + "103.749/6.933 110.696/6.948",
             "8.636 24.497*(0,660,1093,495) 34.656 41.803 43.169 48.555 55.588 62.495 69.438 "
                 + "76.303 83.224 90.166 97.177",
-            "0.54@9 0.97@24 0.81@35 0.66@42 0.63@43 0.54@49 0.43@56 0.34@62 0.27@69 0.22@76 "
-                + "0.17@83 0.14@90"),
+            "0.54@9 0.94@24 1.00@35 0.99@42 0.97@43 0.89@49 0.75@56 0.62@62 0.50@69 0.40@76 "
+                + "0.32@83 0.25@90 0.20@97"),
     };
 
     // ==================== 解析 ====================
@@ -357,7 +361,11 @@ public final class VFirstFrameClock {
                     s.big >= r12Expected[i], "got=" + s.big);
         }
 
-        // R1 + R2 + R3 + R4（最终口径）：大变形帧 ≥ 5/5/8/7，逐帧比例与 §1.3 M7 序列差 ≤ 0.02
+        // R1 + R2 + R3 + R4（最终口径）：大变形帧 ≥ 5/5/8/7（下限沿用旧契约；N1/N2 实测 7/6/9/10），
+        // 逐帧比例与 EVENTS 的 m7 金表差 ≤ 0.02。
+        // 【2026-11-21 N1/N2 契约变更，非缺陷】金表已从「墙钟步长」时代更新为
+        // 「每拍最多一个标称帧、欠账不补、paint 外推同一上限」下的重放序列；
+        // 旧金表见 git 历史。N1/N2 契约本身由 VNominalStep 守门（含变异测试）。
         int[] m7Expected = {5, 5, 8, 7};
         for (int i = 0; i < EVENTS.length; i++) {
             Ev e = EVENTS[i];
@@ -724,11 +732,15 @@ public final class VFirstFrameClock {
                 PANEL_W, PANEL_H, legacy);
         boolean d = slotEquals(legacy, tx, ty);
 
-        // 审查 L1：面板清空后，trail 不应再拿「清空前画过的几何」回退。
+        // 审查 L1（2026-11-21 改为机制断言）：面板 clearCorners 必须让 trail 忘掉
+        // 上一次完整画出的几何。旧断言「清空后的候选几何 ≠ 清空前画过的几何」在 N2 下
+        // 不稳定：两次 paint 的外推都可能被标称帧钳平，合法的候选可以与第二帧逐位相同
+        // （实测慢机器整段耗时 20ms 时 AC-7e 红）。改为直接读 hasPainted：
+        // 把 clearCorners → forgetPainted 删掉时它仍为 true，本断言必红。
         sleepMs(4);
         double[] afterClear = new double[8];
         FirstFrameClockProbe.paintAfterClear(cfg, trail, tx, ty, PAD, MAX_DT, PANEL_W, PANEL_H, afterClear);
-        boolean f = !java.util.Arrays.equals(afterClear, second);
+        boolean f = !FirstFrameClockProbe.hasPainted(trail);
 
         long elapsedMs = (System.nanoTime() - tick) / 1_000_000L;
         if (elapsedMs >= R7_WINDOW_MS) {
@@ -738,8 +750,29 @@ public final class VFirstFrameClock {
         check("AC-7b 之后的完整 paint 经面板：槽位被写成外推几何（≠ tick 几何）", b, "");
         check("AC-7c 裁剪区不完整经面板：槽位 = 上一次完整画出的几何（逐位相同）", c, "");
         check("AC-7d 旧 addQuad 接口经面板：槽位 = 存入的坐标，不外推", d, "");
-        check("AC-7e 面板 clearCorners 之后用不完整裁剪区 paint：不回退到清空前画过的旧几何", f,
-                "整段耗时 " + elapsedMs + "ms");
+        check("AC-7e 面板 clearCorners 后 trail 忘掉上一次完整几何（L1 机制）", f,
+                "hasPainted=" + FirstFrameClockProbe.hasPainted(trail)
+                        + " 整段耗时 " + elapsedMs + "ms");
+
+        // AC-7e2（2026-11-21 双审 M-1）：机制断言单独存在时，「R4 忽略 hasPainted」
+        // （把 SpringTrail 的 `clocked && hasPainted` 改成 `clocked`）会让所有探针仍绿。
+        // 这里做端到端确定性验证：清空前完整画旧几何 → 推进一个标称帧 → clear →
+        // 不完整 paint。正确实现画新候选；忽略 hasPainted 则画旧几何（两者必然不同）。
+        Object l1 = newJumpedTrail(EVENTS[0]);
+        FirstFrameClockProbe.clockedTick(l1, NOMINAL_DT, System.nanoTime(),
+                NOMINAL_DT, MAX_DT, false);
+        double[] lx = new double[4];
+        double[] ly = new double[4];
+        FirstFrameClockProbe.tickGeometry(l1, lx, ly);
+        double[] oldSlot = new double[8];
+        double[] partialSlot = new double[8];
+        FirstFrameClockProbe.paintAdvanceClearThenPartial(cfg, l1, lx, ly, NOMINAL_DT, MAX_DT,
+                PAD, PANEL_W, PANEL_H, oldSlot, partialSlot);
+        boolean l1Ok = !java.util.Arrays.equals(partialSlot, oldSlot)
+                && !FirstFrameClockProbe.hasPainted(l1);
+        check("AC-7e2 clearCorners 后第一次不完整 paint 画新候选（L1 端到端）", l1Ok,
+                "old=" + java.util.Arrays.toString(oldSlot)
+                        + " partial=" + java.util.Arrays.toString(partialSlot));
         return true;
     }
 

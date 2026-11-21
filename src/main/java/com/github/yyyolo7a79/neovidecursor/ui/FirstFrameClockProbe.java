@@ -115,6 +115,15 @@ public final class FirstFrameClockProbe {
     }
 
     /**
+     * 探针用（只读）：本 trail 是否还记着「上一次完整画出的几何」。
+     * L1 的机制断言：{@code CaretTrailPanel.clearCorners()} 之后它必须是 false，
+     * 否则不完整 paint 会回退到清空前的旧几何。
+     */
+    public static boolean hasPainted(Object trail) {
+        return ((SpringTrail) trail).hasPaintedForTelemetry();
+    }
+
+    /**
      * 经过真实面板验证 L1：先 {@code addTrailQuad} 登记，再 {@code clearCorners()}，
      * 再登记，然后用<b>不完整</b>的裁剪区 paint，读回槽位。
      * 面板清空时 trail 会忘掉旧几何，所以槽位应是新的候选几何，而不是清空前画过的那一份。
@@ -138,6 +147,49 @@ public final class FirstFrameClockProbe {
             g.dispose();
         }
         System.arraycopy(panel.quadForProbe(0), 0, outXY, 0, 8);
+    }
+
+    /**
+     * L1 的<b>端到端确定性</b>版本（2026-11-21 双审 M-1）：
+     * 完整画一次旧几何 → 推进一个标称帧 → {@code clearCorners} → 不完整裁剪区 paint。
+     * 正确实现画「新候选」；若 R4 条件忽略了 {@code hasPainted}（例如写成 {@code if (clocked)}），
+     * 会画清空前的旧几何 —— 那一份在这里必然与新候选不同，所以本断言是确定性的。
+     *
+     * @param outOld 输出：清空前那次完整 paint 的槽位几何（8 坐标）
+     * @param outPartial 输出：清空后不完整 paint 的槽位几何
+     */
+    public static void paintAdvanceClearThenPartial(NeovideConfig config, Object trail,
+                                                    double[] tickX, double[] tickY,
+                                                    double nominalDt, double maxDt,
+                                                    int coveragePad, int panelW, int panelH,
+                                                    double[] outOld, double[] outPartial) {
+        SpringTrail t = (SpringTrail) trail;
+        CaretTrailPanel panel = new CaretTrailPanel(config);
+        panel.setBounds(0, 0, panelW, panelH);
+        panel.setPaintCoverage(coveragePad, maxDt);
+        java.awt.Graphics2D g = scratchImage(panelW, panelH).createGraphics();
+        try {
+            // 1) 完整 paint：画出旧几何（首次完整 paint 结束 R2，clock 锚到它）
+            panel.beginQuads();
+            panel.addTrailQuad(t, tickX, tickY, 0f);
+            panel.paint(g);
+            System.arraycopy(panel.quadForProbe(0), 0, outOld, 0, 8);
+            // 2) 推进一个标称帧：clock 之后 +2 个标称帧 → 步长被截到一个标称帧
+            long tickNs = t.clock.clockNanosForProbe() + Math.round(nominalDt * 2 * 1e9);
+            t.updateClocked(nominalDt, tickNs, nominalDt, maxDt, false);
+            // 3) 清空（forgetPainted 生效，paintedX/Y 数组仍在）
+            panel.beginQuads();
+            panel.addTrailQuad(t, tickX, tickY, 0f);
+            panel.clearCorners();
+            // 4) 不完整 paint：正确实现画新候选，忽略 hasPainted 的坏实现画旧几何
+            panel.beginQuads();
+            panel.addTrailQuad(t, tickX, tickY, 0f);
+            g.setClip(new java.awt.Rectangle(0, 0, 10, 10));
+            panel.paint(g);
+            System.arraycopy(panel.quadForProbe(0), 0, outPartial, 0, 8);
+        } finally {
+            g.dispose();
+        }
     }
 
     /**

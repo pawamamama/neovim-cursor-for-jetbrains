@@ -278,7 +278,8 @@ final class SpringTrail {
 
     /**
      * 带首帧时钟的一帧推进（生产 tick 用）。与 {@link #update(double)} 的区别只有一处：
-     * 若本 tick 发生了<b>跨行</b>跳变，物理步长由 {@link TrailClock} 决定（R1 / R2）。
+     * 跨行动画期间的物理步长由 {@link TrailClock} 决定
+     * （跳变帧 R1；首次上屏前 R2；其余每拍最多一个标称帧 N1，2026-11-21）。
      *
      * <p>短跳（打字 / 删除）与恢复检测帧：{@link TrailClock} 原样返回 {@code providedDt}，
      * 本方法与 {@link #update(double)} 逐位等价。
