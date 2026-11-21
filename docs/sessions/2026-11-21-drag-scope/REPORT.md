@@ -1,6 +1,6 @@
 # REPORT · 2026-11-21 · 阶段 D：N1/N2 收窄到「文档行数变化」的跨行跳变
 
-> 状态：**实现 + 最终门禁 + 6 审 + 逐位重放已完成；安装与实机验收待用户确认**
+> 状态：**实现 + 最终门禁 run7 + 6 审 + 修复增量复审 + 逐位重放 + 0.9.167 安装已完成；实机验收待用户执行**
 > 分支：`fix/nominal-step`　基线：0.9.165 = 4165088（正文不写 hash，见 `git log`）
 > 版本：**0.9.167**（试装号；未 push、未合并 main）
 > PROMPT：`docs/sessions/2026-11-21-drag-scope/PROMPT.md`
@@ -24,14 +24,14 @@
    8 个 Enter/Backspace 窗口与 0.9.166 的输出 **逐位一致（0.000 px）**；0.9.166 的实机数据
    （每拍最大位移 / 跳变距离 0.203 → 0.293，对比 0.9.165 的 0.632）因此仍然成立。
    （`逐位重放` / 理想化重放 + 上一轮 `实机直接`）
-4. **守门**：新增 `VDragScope` **54 条**断言（判据状态机 / TrailClock gate 行为 /
+4. **守门**：新增 `VDragScope` **64 条**断言（判据状态机 / TrailClock gate 行为 /
    端到端驱动真实 `CaretAnimator` / 源码接线，含 static 字段守门、慢路径纯移动零读取、
    R4 gate=false），`VNominalStep` 21/21、`VFirstFrameClock` 45/45、
-   `VDocCheck` 4/4；变异 M1–M14 逐条变红并已还原。D0 零 diff。（`探针` / `门禁`）
+   `VDocCheck` 4/4；变异 M1–M16 逐条变红并已还原。D0 零 diff。（`探针` / `门禁`）
 5. **已知边界（定义的一部分，不是缺陷）**：粘贴多行、自动缩进、补全插入/删除行等同样会改变行数，
    因此也会启用 N1 / N2；两帧之间净行数不变（如快速 Enter+Backspace）不算变化。
    同一 tick 内既有行数变化又有其它跨行跳变时，所有跳变都会启用。详见 §1.6。
-6. **实机验收：待用户执行**（Enter×4 + Backspace×3；鼠标拖选上下来回）。
+6. **已安装 0.9.167（2026-11-21 13:51）；实机验收待用户执行**（Enter×4 + Backspace×3；鼠标拖选上下来回）。
 
 ---
 
@@ -140,10 +140,10 @@ recheck 帧吞掉（vp/stamp 都没变 → 在逐 trail 的 recheck 判据之前
 | `src/.../ui/SpringTrail.java` | `updateClocked` 新增第 6 参 `docLinesChanged`；保留 5 参重载（= gate 恒 true，只给探针/离线重放） | 生产调用点显式传判据；`VPaintedTelemetry` / `CrossShapeDiff` / `TimelineReplay` 的 5 参反射不破（它们固定 0.9.166 语义） |
 | `src/.../ui/CaretAnimator.java` | 新增 `docLineGate` / `lastTickDocLinesChanged` / `recheckCorrectionThisFrame` / `docLineReadWarned`；`refreshTargetInReadAction` 每 tick 清空并按 stamp 门控读 `getLineCount()`；`tickSpring` 计算 `n1Gate`（只继承「视觉位置/戳未变」的纠正帧）并传给 `updateClocked`；失败时 `skip(stamp)` + 一次 warn | 判据计算与传参；不触碰调度、R1–R4、重绘区 |
 | `src/.../ui/FirstFrameClockProbe.java` | 新增 `clockedTickGated`、`DocLineGate` 转发、`docLineN1Gate`、`setLeadingSnap`；`clockedTick` 明示「gate 恒 true」 | 探针只转发生产方法；端到端夹具需要复制生产 trail 的开关 |
-| `tools/settings-probe/VDragScope.java` | **新增探针（54 条）**：G 判据状态机 / D TrailClock gate 行为（含 R4 gate=false）/ E 端到端真实 `CaretAnimator` / W 源码接线（含 static 字段、5 参调用、recheck 搬运） | 四层覆盖；变异 M1–M14 逐条验证 |
+| `tools/settings-probe/VDragScope.java` | **新增探针（64 条）**：G 判据状态机 / D TrailClock gate 行为（含 R4 gate=false）/ E 端到端真实 `CaretAnimator` / W 源码接线（含 static 字段、5 参调用、recheck 搬运） | 四层覆盖；变异 M1–M16 逐条验证 |
 | `tools/settings-probe/VNominalStep.java` | N1-g 的源码正则跟随新调用形状；第 6 参改为通配（`gate 必须传下去` 由 VDragScope W-3 专守） | **契约变更，非缺陷**：断言目的（标称帧来源）不变 |
 | `tools/settings-probe/build-v-probes.ps1` | `$mains` 追加 `'VDragScope'`；PASS/FAIL 统计正则 `^\s+` → `^\s*`（行首无空格的探针也能正确计数并回显失败） | 不登记 = 从不运行；失败详情不再被吞 |
-| `CLAUDE.md` / `START-HERE.md` / `docs/NEXT-STEPS.md` | 探针计数 130→132、文件 145→147、行数 42,253→44,060、注册 129→131；源码 29,608；CLAUDE.md 版本块补 0.9.167 阶段 D 记录；头部「最后更新」 | `VDocCheck` D-2 要求与磁盘实测一致；状态块是唯一真值 |
+| `CLAUDE.md` / `START-HERE.md` / `docs/NEXT-STEPS.md` | 探针计数 130→132、文件 145→147、行数 42,253→44,119、注册 129→131；源码 29,631；CLAUDE.md 版本块补 0.9.167 阶段 D 记录；头部「最后更新」 | `VDocCheck` D-2 要求与磁盘实测一致；状态块是唯一真值 |
 | `docs/sessions/2026-11-21-drag-scope/REPORT.md` | 本文件 | 交付 |
 
 **未改动**：`core/NeovideConfig.java`（D0）、任何设置项 / UI 控件、调度、重绘区、R1–R4 的算式、
@@ -153,7 +153,7 @@ recheck 帧吞掉（vp/stamp 都没变 → 在逐 trail 的 recheck 判据之前
 
 ## 3. 探针与变异记录
 
-### 3.1 新增 `VDragScope`（54 条，全绿）
+### 3.1 新增 `VDragScope`（64 条，全绿）
 
 | 组 | 断言 | 抓什么 |
 |---|---|---|
@@ -175,7 +175,8 @@ recheck 帧吞掉（vp/stamp 都没变 → 在逐 trail 的 recheck 判据之前
 | **E-14** | 新跳变不继承 | 复刻生产的 recheck 搬运后，Enter 后一 tick 的**新**跨行跳变（视觉位置变了）`capDt` = 0 |
 | E-15 / E-15a / E-15b | 行数来源 | 软换行（stamp+1、逻辑行数不变、视觉行 +1）判据 false、确实跳变、`capDt` = 0 |
 | W-1..W-4 | 源码接线 | 行数来源是 `getDocument().getLineCount()` 且由 stamp 门控；`beginTick` 在快速路径之前；生产调用点传 `n1Gate`；判据块无时间阈值 |
-| **W-5..W-7** | **接线守卫** | recheck 搬运存在；判据状态是**非 static** 实例字段（多编辑器隔离）；生产目录无 5 参 `updateClocked(` 调用 |
+| **W-5..W-8** | **接线守卫** | recheck 搬运存在（行首锚定）；判据状态是**非 static** 实例字段（4 个字段）；CaretAnimator 的 tick 调用点无 5 参 `updateClocked(`；纠正集每 tick 清零且在 `refreshTarget` 之前 |
+| **复审补充** | **G-13/G-14、E-4a/E-5a、E-12b-0、E-13b、E-14a/b/c、D-10a** | `skip` 后 stamp 推进 + 基线失效；慢路径/跳变/时钟激活的正控；失败路径的下一次读取只重建基线 |
 
 端到端桩（E 组）的写法与 `VReadAction` 相同：动态代理实现 Editor / CaretModel / Caret /
 Document / SelectionModel / InlayModel，算法全部走生产类，桩只返回可变状态。**不复刻算法**
@@ -204,6 +205,8 @@ Document / SelectionModel / InlayModel，算法全部走生产类，桩只返回
 | M12 | `stampChanged` 恒真（纯移动帧也读行数） | **E-4b / E-12b** |
 | M13 | 删掉 R4 回退 | **D-10** |
 | M14 | `n1Gate` 纯函数恒真 | G-11 / G-12 / E-5 / E-6 / E-14 / E-15b |
+| **M15** | 读取失败后保留旧行数基线（`skip` 不失效基线） | **G-14** |
+| **M16** | 漏掉纠正帧集合的每 tick 清零 | **W-8** |
 
 > 首轮 M4/M6 的替换串与实际换行不符（INVALID），修正后重跑；M3 首轮只被 E-13 抓到，
 > 补 E-15 软换行场景后行为层也能抓到；M9–M14 是审查后补的变异（static、stamp 门控、R4、
@@ -220,11 +223,11 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\settings-probe\build-v-probe
      -Repo D:\deepseekwork\neovim-cursor-pr\.claude\worktrees\sharp-heisenberg-87e479
 ```
 
-**最终一次（gate-run6，最终代码 / VDragScope 54 条）：**
+**最终一次（gate-run7，复审修复后的最终树 / VDragScope 64 条）：**
 
 ```
 V-PROBES RESULT: ALL PASS
-VDragScope       exit=0  PASS=54  FAIL=0
+VDragScope       exit=0  PASS=64  FAIL=0
 VDocCheck        exit=0  PASS=4   FAIL=0
 VNominalStep     exit=0  PASS=21  FAIL=0
 VFirstFrameClock exit=0  PASS=45  FAIL=0
@@ -234,9 +237,7 @@ VSleep2          exit=0  PASS=3   FAIL=0
 VRegr2           exit=1  PASS=13  FAIL=2   （informational，R-5/R-6 既有功能缺口，本轮未动）
 ```
 
-原始日志：`.scratch/drag-scope/gate-run6.log`。
-说明：run6 编译发生在最后一条 `SpringTrail` javadoc 注释编辑之前（注释-only，零行为差异；
-探针逻辑与生产代码逻辑未再改动）。
+原始日志：`.scratch/drag-scope/gate-run7.log`。
 
 **过程记录（不隐藏任何红）：**
 
@@ -246,6 +247,8 @@ VRegr2           exit=1  PASS=13  FAIL=2   （informational，R-5/R-6 既有功�
 - `gate-run5`（44 条，与 6 个审查代理并发）：`V-PROBES RESULT: FAILED（2 个探针未通过）`，
   失败项仅为 `VSleep` / `VSleep2`（sleep/Timer 计时被并发负载拉长，AC-5 允许的环境敏感红），
   其余全绿。之后用最终代码、无并发重跑 run6。
+- `gate-run6`（54 条）：`ALL PASS`；之后修复增量复审又补了 10 条断言（64 条），
+  用最终树重跑 run7（本块）。
 
 `VRegr2` 为 informational（13 pass / 2 fail，R-5/R-6 是既有功能缺口，本轮未动）。
 
@@ -336,12 +339,31 @@ MEDIUM/LOW 逐条处置如下。
 | 1 | 判据正确性 / 假阳性 | **H-1**：recheck 继承的实际生效面是「行数变化后下一 tick 的任何新跳变」；E-14 没做生产 recheck 搬运，是假通过。M-1：IME 机制写反。M-2：8/8 证据不可复现。M-3：文档数字。 | **H-1 已修**：继承只认「视觉位置/戳未变」的纠正帧（`recheckCorrectionThisFrame` + `trail.isAt` 前置判定）；E-14 改为复刻搬运 + 制造新跳变；新增变异 M9 证明回退会红。M-1/M-3 已改文档；M-2 用 `git archive 5e6bd2e` 独立重放 8/8。 |
 | 2 | 拖选 / 方向键逐位一致 | **0 C/H**；M1 重放脚本的 Enter 对比不可复现；M2 两个 arrow 窗口无跳变、点击无窗口；M3/E-14 假通过；M4 文档数字。 | M1 已修（脚本新增 `-EnterBaseline`，一条命令复现 6/6 + 8/8）；M2 已在 §0/§5.2 披露范围；M3 同 H-1 已修；M4 已重测。L1 NaN、L2 `-cur` 副本、L3 IME、L4 基线出处全部处理。 |
 | 3 | Enter / Backspace 回归 | **0 C/H**；MEDIUM-1 与 #1 H-1 同根；LOW-2 文档数字；LOW-3 脚本命令与结论相反；LOW-4 W-2 位置不敏感；LOW-5 5 参消费方清单不全。 | H-1 已修；LOW-2/3 已修；W-2 改为「`beginTick` 必须在快速路径之前」；5 参消费方写进 SpringTrail javadoc + W-7。 |
-| 4 | 探针与变异充分性 | **H1** 判据状态改 static 无人抓；**H2** 文档数字；**H3** 门禁/变异跑在最终探针之前。M1 慢路径零读取没测；M2 R4 gate=false 没测；M3 recheck 搬运复刻；M4 参照同源；M5 N1-g 绑死参数名；M6 5 参重载；M7 变异缺口；M8 门禁表格吞失败。 | H1 已修（W-6 反射断言非 static）；H2 已重测（54 条 / 44,060 / 29,608）；H3 用最终代码重跑门禁与 14 组变异。M1→E-4b；M2→D-10；M3→W-5；M4→E-3a + 显式 pin 时长；M5→正则通配；M6→javadoc + W-7；M7→M9–M14；M8→`^\s*` 修正。 |
+| 4 | 探针与变异充分性 | **H1** 判据状态改 static 无人抓；**H2** 文档数字；**H3** 门禁/变异跑在最终探针之前。M1 慢路径零读取没测；M2 R4 gate=false 没测；M3 recheck 搬运复刻；M4 参照同源；M5 N1-g 绑死参数名；M6 5 参重载；M7 变异缺口；M8 门禁表格吞失败。 | H1 已修（W-6 反射断言非 static）；H2 已重测（64 条 / 44,119 / 29,631）；H3 用最终代码重跑门禁与 14 组变异。M1→E-4b；M2→D-10；M3→W-5；M4→E-3a + 显式 pin 时长；M5→正则通配；M6→javadoc + W-7；M7→M9–M14；M8→`^\s*` 修正。 |
 | 5 | 门禁 / 文档 / 证据一致性 | **H1** 变异日志首轮 M4/M6 INVALID；**H2** 报告引用的门禁早于最终代码，gate-run5 是 FAILED（仅 VSleep 系）。M1 41→实际；M2 行数；M3 未跟踪文件必须提交；M4 INDEX 未登记；M5「点击」无窗口；M6 头部日期。 | H1 用最终代码重跑并重写 `mutations-final2.log`；H2 用最终代码重跑门禁并把 RESULT 原文写进 §4（VSleep 系若红按 AC-5 标注）。M1/M2 已重测；M3 提交时逐文件 `git add`；M4 见 §8.2 交接；M5 已改口径；M6 已更新日期/已装状态。 |
 | 6 | 全局风险 / 既有边界 | **0 C/H**；M-1 41→54；M-2 门禁占位符；M-3 `getLineCount` 失败每帧重试；M-4 tick 级判据边界；M-5 recheck 搬运无守门；L1/L2 注释；L3 IME；L4 ARCHITECTURE 行号漂移（既有）；L5 INDEX；L6 必须 `-BaseJar`；L7 变异脚本 repo 指向；L8 源码守卫可被注释满足；L9 E-12 弱；L10 布局晚 >1 tick；L11 工具 README。 | M-1/M-2 已修；M-3 已修（`skip(stamp)` + 一次 warn）；M-4 已写进 §1.6；M-5 已加 W-5；L1/L2 注释已改；L3 已改；L4/L5/L11 见 §8.2 交接；L6 严格按 PROMPT 带 `-BaseJar`；L7 已修（变异体带 `CLAUDE.md` + `-Dneovide.repo` 指向变体）；L8 由 E 组行为断言兜底；L9→E-12b；L10 写进 §8.1。 |
 
 > 说明：审查代理之间对同一事实的编号/判定略有差异（例如 recheck 继承被 #1 判 HIGH、#3 判 MEDIUM），
 > 处置按同一修复执行。所有「已修」都在最终门禁与变异里复跑过。
+
+### 6.1 修复增量复审（2026-11-21，第二轮独立复审）
+
+6 审审的是修复前快照；之后的修复增量（recheck 收窄、skip/warn、新探针、文档）单独再审了
+**3 个只读代理**（继承收窄 / 新探针假通过 / 新误判与性能），只找修复引入的新问题。
+合计：**CRITICAL 0 / HIGH 0 / MEDIUM 7 / LOW 17**。
+
+| 视角 | 结论摘要 | 处置 |
+|---|---|---|
+| A 继承收窄 | **0 C/H / 1 M / 4 L**：`sameVpAndStamp` 位置、per-trail 身份集、顺序均正确；H-1 在行为层被 E-14 守住。M-1：`recheckCorrectionThisFrame.clear()` 无守门/变异；L-1：纠正帧 vp 也变 → 不继承（可接受，需写边界）；L-2：javadoc 未提示顶层快速路径通常吞掉纠正帧；L-3：Harness 未清纠正集；L-4：`recheckThisFrame.contains` 分支无变异。 | M-1 → W-8 + M16；L-1 写进 §8.1；L-2 改注释；L-3 `moveRecheckSet` 一并清；L-4 由「同 vp/stamp 纯几何跳变也算纠正帧」注释说明。**无生产逻辑改动**（收窄判据本身不改）。 |
+| B 新探针假通过 | **0 C/H / 3 M / 8 L**：无恒真断言，但 E-14 缺正控（jumped/clockActive）、`moveRecheckSet` 漏清纠正集；D-10 未断言候选≠旧几何；E-12b 未证明慢路径；E-4b/E-13b/E-15 有同类弱点；W-5 可被注释满足；W-6 覆盖不全；W-7 名不副实。 | 全部补：E-14a/b/c、D-10a、E-4a/E-5a、E-12b-0、E-13b 增量、E-15a；`moveRecheckSet` 清纠正集；W-5 行首锚定；W-6 四字段 + 改名时 FAIL；W-7 文案收窄；G-13/G-14 覆盖 `skip`。 |
+| C 新误判/静默失败 | **0 C/H / 3 M / 5 L**：`skip` 保留旧基线 → 失败后下一次成功读取可能假阳性/假阴性；`LOG.warn` 抛异常会丢帧且 latch 已置位；失败路径零探针/零变异；LOW：纠正集 clear、W-7 口径、Harness pin、W-6 覆盖、warn 文案。 | **`skip` 改为让基线失效**（`lastLineCount = -1`，下一次成功读取只重建基线）；warn 包 try/catch（日志不可用不连累调用方）+ 文案改「读取恢复前退回」；G-13/G-14 + `docGateSkip` 转发 + M15；其余同上。 |
+
+复审后的验证：
+- `VDragScope` **64/64**（新增 G-13/G-14、E-4a/E-5a、E-12b-0、E-13b、E-14a/b/c、D-10a、W-8）；
+  `VNominalStep` 21/21、`VFirstFrameClock` 45/45。
+- 新增变异：M15（基线不失效）→ **G-14 红**；M16（漏清纠正集）→ **W-8 红**；
+  M9（继承放宽）仍 → E-14 红。
+- 全量门禁 run7：见 §4（以最终日志为准）。
 
 ---
 
@@ -354,10 +376,16 @@ MEDIUM/LOW 逐条处置如下。
 - 用户本轮裁决（逐字）：
   > 「下一轮最省的办法是 PROMPT 阶段 D：把 N1/N2 收窄到「Enter/Backspace 引起的跨行跳变」，拖选回 0.9.165 逐位行为；要动 TrailClock 判据 + 补探针」
   > 「先写提示词，然后让新会话开工，提示词强制要求审查代理下轮审查范围是次工作树所有改动确保万无一失可以开6个代理不准子代理继续开」
-- **本轮实机验收：待执行**（安装 0.9.167 后：Enter×4 + Backspace×3；鼠标拖选上下来回）。
-  **安装状态：未安装**。2026-11-21 已按 PROMPT 询问「IDEA 里的文件已保存吗」，
-  答复为「[No preference]」—— 没有得到「已保存」的明确确认，因此没有关闭 IDEA、
-  没有执行真装。文件保存确认后即可按下面命令安装。
+- **安装：已完成 0.9.167**（2026-11-21 13:51，用户确认「已保存，装吧」）。
+  - 命令：`install.ps1 -Version 0.9.167 -BaseJar D:\deepseekwork\neovim-cursor-pr\dist\jetbrains-neovide-cursor-0.9.14-conclusion.jar -NoStart`。
+  - IDEA 安装前未运行；`-NoStart`，安装后未自动启动（重启 IDEA 后生效）。
+  - jar **361,251 B**；**独立**读 jar 内 `META-INF/plugin.xml`：
+    `<version>0.9.167</version>`、`since-build=242`、`until-build=261.*`；
+    SHA256 `347FD726E34D6F5CD9B0564E98A6AE17A49CDAF07F56D5A4C405EAAE9D2BF35B`。
+  - 个人配置 **10/10** 字段回写，丢弃 0；结构指纹 29。
+- **实机验收：待用户执行**（Enter×4 + Backspace×3；鼠标拖选上下来回）。
+
+下面是安装命令（若需重装/回退时用）：
 
 ```powershell
 # 真装（-NoStart；本工作树无底包，必须显式 -BaseJar）
@@ -388,6 +416,9 @@ Select-String -Path META-INF\plugin.xml -Pattern "<version>([^<]+)</version>"
    会按 0.9.165 处理（漏启用），未实测。
 5. **平台布局延迟超过 1 tick**：recheck 只登记一帧、继承只一个 tick；若晚两帧以上，
    该次 Enter 动画会与 0.9.165 相同（不是损坏），未验证。
+5b. **纠正帧里视觉位置也变了**：`sameVpAndStamp` 全等判定会把这种帧当成新跳变（不继承）。
+   这是**有意的**：宁可漏继承（结果不劣于 0.9.165），也不放宽判据把 H-1 重新打开。
+   正常 Enter 下 vp 在编辑命令内已同步为最终值，纠正帧再变 vp 的概率低。
 6. **点击**：没有录制窗口；只有 E-4/E-6 的代码路径覆盖，不是重放实测。
 7. **变异脚本的源码守卫**：已改为在变体根放 `CLAUDE.md` 并把 `-Dneovide.repo` 指向变体，
    因此 W 组 / N1-g 读到的是**变异后的** CaretAnimator；行为断言仍是主证据。

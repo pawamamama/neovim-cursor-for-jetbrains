@@ -133,8 +133,8 @@ do not hold back on token usage.
 ## 规模（实测 · 2026-11-21，命令见本节末尾）
 
 ```
-生产代码   src/main/java/.../neovidecursor/    56 文件 / 29,608 行
-探针       tools/settings-probe/*.java        147 文件 / 44,060 行（132 个 V*.java）
+生产代码   src/main/java/.../neovidecursor/    56 文件 / 29,631 行
+探针       tools/settings-probe/*.java        147 文件 / 44,119 行（132 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
 
@@ -169,10 +169,10 @@ ui/         19 文件  绘制 + 帧调度 + Tools 菜单
 
 ```
 版本         v0.9.165（0.9.164 + detail-painted 第七条遥测流 / 跨行 A-like 对照取证 / 拉伸上限对齐上游 100；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
-             2026-11-21：`fix/nominal-step` 分支试装 **0.9.167**（阶段 D：N1/N2 只对
+             2026-11-21：`fix/nominal-step` 分支**已安装 0.9.167**（阶段 D：N1/N2 只对
              「跳变那一刻文档行数变化」的跨行跳变启用 —— Enter/Backspace；拖选 / 方向键 /
-             点击恢复 0.9.165 逐位行为。**未 push、未合并 main**；详见
-             `docs/sessions/2026-11-21-drag-scope/REPORT.md`。
+             点击恢复 0.9.165 逐位行为。jar 内版本 0.9.167；实机验收待用户执行。
+             **未 push、未合并 main**；详见 `docs/sessions/2026-11-21-drag-scope/REPORT.md`。
              2026-11-21：同分支试装 **0.9.166**（N1/N2：跨行每拍最多一个标称帧、
              超出丢弃不补，paint 外推同一上限）。用户实机验收：Enter/Backspace「wc方案成功了」；
              拖选绘制面积增大符合预期、本轮不动。**未 push、未合并 main**；详见
@@ -197,7 +197,7 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
              `docs/sessions/2026-11-14-engineering-baseline/WORKSPACE-INVENTORY.md` —— **不要 reset / checkout / clean**
 D0 门禁      @verified 2026-11-14：core/NeovideConfig.java 零 diff（D0_EXIT=0）
 探针         132 个 V*.java / 147 个 *.java / 56 个源码 / **131 个注册探针**（2026-11-21 本 worktree 实测 @verified；
-             本轮新增 `VDragScope`（阶段 D：N1/N2 判据 = 文档行数变化；54 条断言），
+             本轮新增 `VDragScope`（阶段 D：N1/N2 判据 = 文档行数变化；64 条断言），
              另有 `VNominalStep`（跨行动画 N1/N2：每拍最多一个标称帧、欠账不补），契约变更非缺陷）；
              最近一次门禁见 `docs/sessions/2026-11-21-drag-scope/REPORT.md`；
              `VRegr2` R-5/R-6 为 informational；`VSleep`/`VSleep2` 环境敏感时红；
