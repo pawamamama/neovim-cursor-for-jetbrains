@@ -93,6 +93,11 @@ public final class FirstFrameClockProbe {
         ((TrailClock.DocLineGate) gate).observe(stamp, lineCount);
     }
 
+    /** 本帧行数读取失败：推进 stamp 并让行数基线失效（下一次成功读取只重建基线）。 */
+    public static void docGateSkip(Object gate, long stamp) {
+        ((TrailClock.DocLineGate) gate).skip(stamp);
+    }
+
     /** 本 tick 文档行数是否变化。 */
     public static boolean docGateChangedThisTick(Object gate) {
         return ((TrailClock.DocLineGate) gate).changedThisTick();

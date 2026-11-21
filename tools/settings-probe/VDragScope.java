@@ -156,6 +156,17 @@ public final class VDragScope {
         Object fresh = FirstFrameClockProbe.newDocLineGate();
         check("G-8 新 gate 第一次就遇到「已经在变化的文档」也不算变化（没有基线）",
                 !gateTick(fresh, 9L, 50), "");
+
+        Object fail = FirstFrameClockProbe.newDocLineGate();
+        gateTick(fail, 1L, 100);                 // 建基线
+        FirstFrameClockProbe.docGateBeginTick(fail);
+        FirstFrameClockProbe.docGateSkip(fail, 2L);
+        check("G-13 读取失败 skip：本 tick 不启用且 stamp 已推进（不每帧重试）",
+                !FirstFrameClockProbe.docGateChangedThisTick(fail)
+                        && !FirstFrameClockProbe.docGateStampChanged(fail, 2L), "");
+        FirstFrameClockProbe.docGateBeginTick(fail);
+        check("G-14 skip 后下一次成功读取只重建基线（不拿失败前的旧基线比较）",
+                !gateTick(fail, 3L, 101), "");
     }
 
     private static void n1GateRule() {
@@ -382,6 +393,11 @@ public final class VDragScope {
         // 推进一小步，让候选几何与 painted 不同
         FirstFrameClockProbe.clockedTickGated(t, 0.004, BASE_NS + 2 * MS,
                 NOMINAL_DT, MAX_DT, false, false);
+        double[] tx = new double[4];
+        double[] ty = new double[4];
+        FirstFrameClockProbe.tickGeometry(t, tx, ty);
+        check("D-10a 夹具自检：推进后的候选几何 ≠ 上一次完整几何（否则 R4 断言空转）",
+                !sameApprox(xy(tx, ty), painted), "");
         // 不完整裁剪区 → 必须回退到上一次完整几何
         java.awt.Rectangle clip = new java.awt.Rectangle(0, 0, 10, 10);
         boolean secondFull = FirstFrameClockProbe.resolvePaintGeometry(t, BASE_NS + 3 * MS,
@@ -401,11 +417,14 @@ public final class VDragScope {
             double[] start = h.center(trail);
             double w = h.width(trail);
             double height = h.height(trail);
+            int readsBeforeEnter = h.lineCountReads;
             h.enterLine(1);
+            int readsAfterEnter = h.lineCountReads;
             check("E-1 Enter 刷新后判据 = 文档行数变化", h.gateChanged(), "");
-            check("E-13b Enter 改动后的行数读取在 read action 内",
-                    h.lineCountReads > 0 && h.lineCountReadsOutsideReadAction == 0,
-                    "reads=" + h.lineCountReads + " outside=" + h.lineCountReadsOutsideReadAction);
+            check("E-13b Enter 改动后的行数读取在 read action 内且确实发生",
+                    readsAfterEnter > readsBeforeEnter && h.lineCountReadsOutsideReadAction == 0,
+                    "reads=" + readsAfterEnter + "/" + readsBeforeEnter
+                            + " outside=" + h.lineCountReadsOutsideReadAction);
             h.tick(0.02, BASE_NS);
             check("E-2 Enter 跳变 tick 的 N1/N2 上限 = 标称帧（判据已接到 TrailClock）",
                     approx(h.capDt(trail), h.nominal(), 1e-9),
@@ -434,14 +453,19 @@ public final class VDragScope {
             double w = d.width(trail);
             double height = d.height(trail);
             int readsBeforeDrag = d.lineCountReads;
+            double[] beforeCenter = d.center(trail);
             d.moveToLine(1);              // 只移动光标，不改文档
             check("E-4 拖选（跨视觉行、文档未改）判据 = 不变化", !d.gateChanged(), "");
+            check("E-4a 拖选确实改变了目标（本帧走慢路径）",
+                    !same(beforeCenter, d.center(trail)), "");
             check("E-4b 慢路径纯移动帧不读 getLineCount（stamp 未变）",
                     d.lineCountReads == readsBeforeDrag,
                     "reads=" + d.lineCountReads + " before=" + readsBeforeDrag);
             d.tick(0.02, BASE_NS);
             check("E-5 拖选跳变 tick 的 N1/N2 上限 = 0（不启用，退回 MAX_DT）",
                     d.capDt(trail) == 0.0, "cap=" + d.capDt(trail));
+            check("E-5a 拖选走的是跨行首帧时钟（短跳会 deactivate）",
+                    FirstFrameClockProbe.clockActive(trail), "");
 
             FirstFrameClockProbe.markFullPaint(trail, BASE_NS + MS);
             long second = BASE_NS + MS + 20 * MS;
@@ -477,10 +501,14 @@ public final class VDragScope {
         try {
             Object trail = m.trail();
             m.enterLine(1);
+            check("E-14a Enter 确实产生跳变", m.jumped(trail), "");
             m.tick(0.02, BASE_NS);        // Enter 跳变：判据 true
             m.moveRecheckSet();           // 复刻生产 tick() 的 recheck 搬运（Enter 已登记）
             m.moveToLine(2);              // 新跳变：视觉位置变了，不是纠正帧
+            check("E-14b 新跨行跳变确实产生", m.jumped(trail), "");
             m.tick(0.02, BASE_NS + 5 * MS);
+            check("E-14c 走的是跨行首帧时钟（短跳会 deactivate）",
+                    FirstFrameClockProbe.clockActive(trail), "");
             check("E-14 Enter 后一 tick 的新跨行跳变（视觉位置变了）不继承 N1/N2",
                     m.capDt(trail) == 0.0, "cap=" + m.capDt(trail));
         } finally {
@@ -543,6 +571,8 @@ public final class VDragScope {
             int beforeSlow = f.lineCountReads;
             f.forceResync();
             f.refresh();                  // 慢路径，但 stamp 未变
+            check("E-12b-0 forceResync 确实被慢路径消费（证明走的是慢路径）",
+                    !f.forceResyncPending(), "");
             check("E-12b 慢路径但 stamp 未变（forceResync）也不读 getLineCount",
                     f.lineCountReads == beforeSlow,
                     "reads=" + f.lineCountReads + " before=" + beforeSlow);
@@ -617,27 +647,41 @@ public final class VDragScope {
                 text.contains("docLineGate.beginTick()")
                         && text.indexOf("docLineGate.beginTick()")
                         < text.indexOf("tickPathTrace(traceId, \"fast\")"), "");
-        check("W-5 tick() 必须把 recheckNextFrame 搬到 recheckThisFrame（纠正帧继承依赖）",
-                text.contains("recheckThisFrame.addAll(recheckNextFrame)"), "");
+        check("W-5 tick() 必须把 recheckNextFrame 搬到 recheckThisFrame（行首锚定，排除注释）",
+                Pattern.compile("(?m)^\\s*recheckThisFrame\\.addAll\\(recheckNextFrame\\);")
+                        .matcher(text).find(), "");
         check("W-3 生产 tick 调用点必须把 n1Gate 传给 updateClocked",
                 TICK_GATE.matcher(text).find(),
                 "模式：" + TICK_GATE.pattern());
         java.util.regex.Matcher gm = GATE_BLOCK.matcher(text);
         String block = gm.find() ? gm.group(1) : "";
-        check("W-4 判据块内不含时间阈值 / 按键计时（只读文档行数）",
+        check("W-4 判据 try 体内不含时间阈值 / 按键计时（只读文档行数）",
                 block.contains("getLineCount()")
                         && !block.contains("nanoTime") && !block.contains("currentTimeMillis"),
                 "块=" + block.trim());
-        check("W-6 判据状态必须是实例字段（static 会让多编辑器互相污染）",
-                !java.lang.reflect.Modifier.isStatic(
-                        modifiers(CaretAnimator.class, "docLineGate"))
-                        && java.lang.reflect.Modifier.isFinal(
-                                modifiers(CaretAnimator.class, "docLineGate"))
-                        && !java.lang.reflect.Modifier.isStatic(
-                                modifiers(CaretAnimator.class, "lastTickDocLinesChanged")), "");
-        check("W-7 生产目录里不得出现 5 参 updateClocked( 调用（只允许 6 参）",
+        String[] instanceFields = {"docLineGate", "lastTickDocLinesChanged",
+                "recheckCorrectionThisFrame", "docLineReadWarned"};
+        boolean w6 = true;
+        try {
+            for (String f : instanceFields) {
+                if (java.lang.reflect.Modifier.isStatic(modifiers(CaretAnimator.class, f))) {
+                    w6 = false;
+                }
+            }
+            if (!java.lang.reflect.Modifier.isFinal(modifiers(CaretAnimator.class, "docLineGate"))) {
+                w6 = false;
+            }
+        } catch (NoSuchFieldException e) {
+            w6 = false;
+        }
+        check("W-6 判据状态必须是实例字段（static 会让多编辑器互相污染）", w6, "");
+        check("W-7 CaretAnimator 的 tick 调用点不得出现 5 参 updateClocked( 调用（只允许 6 参）",
                 !Pattern.compile("updateClocked\\([^;]*tickRecovery\\s*\\)")
                         .matcher(text).find(), "");
+        check("W-8 纠正帧集合必须每 tick 清零，且在 refreshTarget 之前",
+                text.contains("recheckCorrectionThisFrame.clear()")
+                        && text.indexOf("recheckCorrectionThisFrame.clear()")
+                        < text.indexOf("boolean moved = refreshTarget(now)"), "");
     }
 
     private static int modifiers(Class<?> c, String field) throws Exception {
@@ -689,6 +733,8 @@ public final class VDragScope {
         private final Field activeTrailsField;
         private final Field recheckNextField;
         private final Field recheckThisField;
+        private final Field recheckCorrectionField;
+        private final Field forceResyncField;
         private final Field docLineGateField;
 
         Harness() throws Exception {
@@ -869,6 +915,11 @@ public final class VDragScope {
             recheckNextField.setAccessible(true);
             recheckThisField = CaretAnimator.class.getDeclaredField("recheckThisFrame");
             recheckThisField.setAccessible(true);
+            recheckCorrectionField = CaretAnimator.class.getDeclaredField(
+                    "recheckCorrectionThisFrame");
+            recheckCorrectionField.setAccessible(true);
+            forceResyncField = CaretAnimator.class.getDeclaredField("forceResync");
+            forceResyncField.setAccessible(true);
             docLineGateField = CaretAnimator.class.getDeclaredField("docLineGate");
             docLineGateField.setAccessible(true);
             crossShapeExperiment = readBoolean(animator, "crossShapeExperiment");
@@ -944,9 +995,17 @@ public final class VDragScope {
         void moveRecheckSet() throws Exception {
             Set<Object> next = (Set<Object>) recheckNextField.get(animator);
             Set<Object> cur = (Set<Object>) recheckThisField.get(animator);
+            Set<Object> correction = (Set<Object>) recheckCorrectionField.get(animator);
             cur.clear();
             cur.addAll(next);
             next.clear();
+            // 生产 tick() 同时清纠正集；不复刻会让陈旧成员跨 tick 残留。
+            correction.clear();
+        }
+
+        /** 慢路径是否真的走到底并消费了 forceResync（证明 E-12b 的「慢路径」成立）。 */
+        boolean forceResyncPending() throws Exception {
+            return forceResyncField.getBoolean(animator);
         }
 
         double[] center(Object trail) throws Exception {

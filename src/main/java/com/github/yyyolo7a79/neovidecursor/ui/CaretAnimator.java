@@ -2366,15 +2366,19 @@ public class CaretAnimator implements Disposable, CaretListener {
                 try {
                     docLineGate.observe(stamp, editor.getDocument().getLineCount());
                 } catch (Throwable t) {
-                    // 文档不可读（销毁中 / 特殊实现）：本帧不启用 N1/N2，但把 stamp 记为
-                    // 已处理 —— 否则纯移动帧会每帧重试读取 + 重复记诊断。
-                    // 诊断默认关闭（CursorDiag.swallowed 会静默），因此这里另打一次 warn：
-                    // 持续性失败意味着 N1/N2 在该编辑器上永久退回 0.9.165。
+                    // 文档不可读（销毁中 / 特殊实现）：本帧不启用 N1/N2，并把 stamp 记为
+                    // 已处理、行数基线失效 —— 否则纯移动帧会每帧重试，或拿失败前的旧基线
+                    // 与之后的读数比较（假阳性/假阴性）。
                     docLineGate.skip(stamp);
                     if (!docLineReadWarned) {
                         docLineReadWarned = true;
-                        LOG.warn("neovide-cursor: getLineCount 失败，N1/N2 对该编辑器"
-                                + "退回 0.9.165（只报一次）", t);
+                        try {
+                            // 文案：不是「永久退回」——读取恢复后 gate 会恢复。
+                            LOG.warn("neovide-cursor: getLineCount 失败，N1/N2 在该编辑器上"
+                                    + "读取恢复前退回 0.9.165（只报一次）", t);
+                        } catch (Throwable ignored) {
+                            // 卸载期日志工厂不可用：不能反过来连累调用方；诊断通道仍会记录
+                        }
                     }
                     swallowedQuietly("docLineGate.getLineCount", t);
                 }
@@ -3313,12 +3317,17 @@ public class CaretAnimator implements Disposable, CaretListener {
     private boolean lastTickDocLinesChanged;
 
     /**
-     * 本 tick 的 recheck 中「视觉位置与文档戳都没变、只是像素被纠正」的 trail。
+     * 本 tick 的 recheck 中「视觉位置与文档戳都没变、只是像素被纠正」的<b>候选</b>纠正 trail。
      *
      * <p>阶段 D 的 N1 判据<b>只对这类纠正帧继承</b>：它是同一跳变的第二次
      * {@code setTarget}。若 recheck 帧里视觉位置变了（用户在下一 tick 按了方向键 /
      * 拖选 / 点击），那是<b>新跳变</b>，不继承 —— 否则 Enter 后一个标称帧内的拖选
      * 会被误限速一个动画。
+     *
+     * <p><b>可达性</b>：单光标下顶层快速路径通常先早退（它只看 vp/stamp），所以本集合
+     * 只在「本帧本来就要走慢路径」时才有成员（forceResync / 字号 / inlay / 面板尺寸 /
+     * 多光标主 trail 移动）。没有成员时不会发生纠正跳变，也就不需要继承 —— 二者自洽。
+     * <b>每 tick 必须清零</b>（{@code tick()} 开头），否则陈旧成员会让后续拖选误继承。
      */
     private final Set<SpringTrail> recheckCorrectionThisFrame =
             Collections.newSetFromMap(new IdentityHashMap<>());

@@ -280,10 +280,11 @@ final class SpringTrail {
      * 0.9.166 语义的兼容重载：<b>N1 / N2 恒启用</b>（等价于 {@code docLinesChanged = true}）。
      *
      * <p><b>只给探针 / 离线重放用</b>，按 5 参签名反射调用它的有：
-     * {@code VPaintedTelemetry}、{@code CrossShapeDiff}、{@code TimelineReplay}。
+     * {@code VPaintedTelemetry}、{@code CrossShapeDiff}、{@code TimelineReplay}；
+     * {@code FirstFrameClockProbe}（探针转发层）直接调用它。
      * 这些工具的输出因此固定是 0.9.166 语义（不是当前生产的 gate 判据）。
      * 生产 tick 必须用 6 参重载并传入阶段 D 判据 —— 否则拖选等跨行跳变会被误限速
-     * （探针 {@code VDragScope} W-7 会扫描生产目录里的 5 参调用）。
+     * （探针 {@code VDragScope} W-7 会扫描 CaretAnimator 的 tick 调用点里的 5 参形态）。
      */
     boolean updateClocked(double providedDt, long tickNanos, double nominalDt,
                           double maxDt, boolean recovery) {
