@@ -1777,6 +1777,8 @@ public class CaretAnimator implements Disposable, CaretListener {
         recheckThisFrame.clear();
         recheckThisFrame.addAll(recheckNextFrame);
         recheckNextFrame.clear();
+        // 【阶段 D】纠正帧集合每 tick 由慢路径重新登记（只收「视觉位置没变」的 recheck）。
+        recheckCorrectionThisFrame.clear();
         long detailTargetReadStart = FrameTelemetry.detailTargetReadStart();
         boolean moved = refreshTarget(now);
         FrameTelemetry.detailTargetReadEnd(detailTargetReadStart, moved);
@@ -2231,6 +2233,11 @@ public class CaretAnimator implements Disposable, CaretListener {
         // 【D2a 2026-11-09】[dlag] 帧序号：每 tick 一次（含快速路径帧）。
         // 放在方法入口而不是慢路径里 —— 快速路径帧也要能数「第几帧」。
         dlagFrame++;
+        // 【阶段 D 2026-11-21】判据按 tick 求值：先保存上一 tick 的结果（供 recheck
+        // 纠正帧继承），再清空本 tick 的结果。放在方法入口而不是慢路径里 ——
+        // 快速路径帧也必须有确定的「本 tick 没变化」。
+        lastTickDocLinesChanged = docLineGate.changedThisTick();
+        docLineGate.beginTick();
         // 【MEDIUM-2】「这一次没抛异常」就打平连续失败计数。
         //
         // 原来只在方法末尾（慢路径走到底）归零，但快速路径 / IME skip / 无拖尾
@@ -2345,6 +2352,32 @@ public class CaretAnimator implements Disposable, CaretListener {
                 }
                 success = true;
                 return false;
+            }
+
+            // 【阶段 D 2026-11-21】N1 / N2 的启用判据：跳变那一刻文档行数是否变化。
+            //
+            // stamp 在上面已读（每帧一次，P0-5 契约不变）；只有文档真的改过（戳变化）
+            // 才读 getLineCount() —— 拖选 / 方向键 / 点击这类纯移动帧零额外调用。
+            // getLineCount() 是 O(1) 且不在 P0-5 的昂贵调用名单（名单只管 getOffset /
+            // visualPositionToXY / offsetToXY）。本方法整体在 read action 内（readEditor）。
+            //
+            // 抛异常时 keep changed=false（退回 0.9.165 行为），但不静默：记诊断。
+            if (docLineGate.stampChanged(stamp)) {
+                try {
+                    docLineGate.observe(stamp, editor.getDocument().getLineCount());
+                } catch (Throwable t) {
+                    // 文档不可读（销毁中 / 特殊实现）：本帧不启用 N1/N2，但把 stamp 记为
+                    // 已处理 —— 否则纯移动帧会每帧重试读取 + 重复记诊断。
+                    // 诊断默认关闭（CursorDiag.swallowed 会静默），因此这里另打一次 warn：
+                    // 持续性失败意味着 N1/N2 在该编辑器上永久退回 0.9.165。
+                    docLineGate.skip(stamp);
+                    if (!docLineReadWarned) {
+                        docLineReadWarned = true;
+                        LOG.warn("neovide-cursor: getLineCount 失败，N1/N2 对该编辑器"
+                                + "退回 0.9.165（只报一次）", t);
+                    }
+                    swallowedQuietly("docLineGate.getLineCount", t);
+                }
             }
 
             // 【F1-c / 批次3】IME 组合态识别 —— **几何判据**。
@@ -2833,8 +2866,15 @@ public class CaretAnimator implements Disposable, CaretListener {
                     // 新 trail 首帧只 snapToTarget，不会执行 jump()，不能产出伪 branch。
                     boolean branchWasInitialized = !branchDiagWanted || wasInitialized;
                     long stampBefore = trail.lastStamp();
+                    // 【阶段 D 2026-11-21】recheck 纠正帧的判定：视觉位置/戳都没变，
+                    // 只是像素被平台晚一帧纠正 —— 这才是「同一个跳变的第二次 setTarget」。
+                    // 若视觉位置变了（方向键/拖选），那是新跳变，N1 判据不继承。
+                    boolean sameVpAndStamp = trail.isAt(cvp.line, cvp.column, stamp);
                     Point cp = editor.visualPositionToXY(cvp);
                     trail.markAt(cvp.line, cvp.column, stamp);
+                    if (recheckThisFrame.contains(trail) && sameVpAndStamp) {
+                        recheckCorrectionThisFrame.add(trail);
+                    }
                     // 【U-M-7 守门】探针在「戳已标、目标几何还没算」的这一刻注入一次异常。
                     // 生产环境恒为 null，代价只是一次静态字段读。
                     Runnable markHook = afterMarkHookForProbe;
@@ -3253,6 +3293,39 @@ public class CaretAnimator implements Disposable, CaretListener {
     /** 本帧是否走了恢复检测分支（{@link #tick()} 在调用 {@link #tickSpring} 前写入；仅 EDT）。 */
     private boolean tickRecovery;
 
+    /**
+     * 【阶段 D 2026-11-21】N1 / N2 的启用判据：跳变那一刻文档行数是否变化。
+     *
+     * <p>Enter / Backspace 插入 / 删除换行时文档行数必然变化；拖选 / 方向键 / 点击只移动
+     * 光标。这是可测事实，<b>不用时间阈值、按键间隔或 charsMoved 去猜</b>。
+     * <b>每个 animator（每个编辑器）一份</b>：多光标共享同一文档，多编辑器互不污染。
+     *
+     * <p>读取在 {@link #refreshTargetInReadAction(long)} 里完成（与其它编辑器读取同一个
+     * read action）；只有文档修改戳变化时才真的调 {@code getLineCount()}，纯移动帧零额外调用。
+     */
+    private final TrailClock.DocLineGate docLineGate = new TrailClock.DocLineGate();
+
+    /**
+     * 上一 tick 的 {@link TrailClock.DocLineGate#changedThisTick()}。
+     * 只用于 recheck 纠正帧继承判据（平台布局晚一帧时，第二次 {@code setTarget} 属于
+     * 同一个 Enter / Backspace 跳变，不能因为文档没再改一次就把 N1 / N2 关掉）。
+     */
+    private boolean lastTickDocLinesChanged;
+
+    /**
+     * 本 tick 的 recheck 中「视觉位置与文档戳都没变、只是像素被纠正」的 trail。
+     *
+     * <p>阶段 D 的 N1 判据<b>只对这类纠正帧继承</b>：它是同一跳变的第二次
+     * {@code setTarget}。若 recheck 帧里视觉位置变了（用户在下一 tick 按了方向键 /
+     * 拖选 / 点击），那是<b>新跳变</b>，不继承 —— 否则 Enter 后一个标称帧内的拖选
+     * 会被误限速一个动画。
+     */
+    private final Set<SpringTrail> recheckCorrectionThisFrame =
+            Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /** getLineCount 失败只 warn 一次（诊断默认关闭，不能让 N1/N2 静默退回）。 */
+    private boolean docLineReadWarned;
+
     /** 弹簧模式的一帧：推动物理模拟并绘制四边形 */
     private boolean tickSpring(double dt, long now) {
         // 多光标：逐光标推进物理
@@ -3260,6 +3333,12 @@ public class CaretAnimator implements Disposable, CaretListener {
         boolean diagFrame = CursorDiag.shouldSample(frameSeq);
         // 【C1.1】关闭测量时连实参都不求值：不在默认路径读几何/identityHashCode。
         final boolean detailOn = FrameTelemetry.isEnabled();
+        // 【阶段 D 2026-11-21】本 tick 的 N1 / N2 判据：
+        //   · docLinesChangedNow：本 tick 文档行数变化（Enter / Backspace 那一刻）；
+        //   · 上一 tick 变化过、且本 tick 是某 trail 的 recheck 纠正帧 → 同一个跳变的
+        //     第二次 setTarget（平台布局晚一帧），沿用判据，否则 Enter 动画会被腰斩。
+        final boolean docLinesChangedNow = docLineGate.changedThisTick();
+        final boolean inheritForRecheck = lastTickDocLinesChanged;
         int detailTrailOrdinal = 0;
         for (SpringTrail trail : activeTrails) {
             // 【C1.1】update 前后各读一次生产四角；只观测，不改 update 的任何判断。
@@ -3273,8 +3352,15 @@ public class CaretAnimator implements Disposable, CaretListener {
                 // 【2026-11-16 首帧时钟 R1/R2】跨行跳变的 tick：步长由 TrailClock 决定
                 // （跳变帧最多一个标称帧；首次完整 paint 之前 dt = 0）。
                 // 短跳与恢复帧：updateClocked 与 update(dt) 逐位等价。
+                // 【阶段 D 2026-11-21】N1 / N2 只对「文档行数变化」的跨行跳变启用；
+                // 判据不通过时 R1 / R2 / R3 / R4 不变，步长上限退回 MAX_DT（0.9.165）。
+                // recheck 继承只认「视觉位置/戳都没变」的纠正帧；视觉位置变了的
+                // recheck 是用户的新跳变（方向键/拖选），不继承。
+                final boolean n1Gate = TrailClock.DocLineGate.n1Gate(
+                        docLinesChangedNow, inheritForRecheck,
+                        recheckCorrectionThisFrame.contains(trail));
                 if (trail.updateClocked(dt, now, activeDelayNsForTarget() / 1_000_000_000.0,
-                        MAX_DT, tickRecovery)) {
+                        MAX_DT, tickRecovery, n1Gate)) {
                     anyAnimating = true;
                 }
             } finally {

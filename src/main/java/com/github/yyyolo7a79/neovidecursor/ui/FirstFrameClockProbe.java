@@ -25,6 +25,11 @@ public final class FirstFrameClockProbe {
         ((SpringTrail) trail).setCrossShapeExperiment(enabled);
     }
 
+    /** 前缘贴合开关（与生产 {@code CaretAnimator} 同一入口；探针复制生产 trail 的开关状态用）。 */
+    public static void setLeadingSnap(Object trail, boolean enabled) {
+        ((SpringTrail) trail).setLeadingSnap(enabled);
+    }
+
     /** 首次定位（吸附，不触发 jump）。 */
     public static void place(Object trail, double cx, double cy, double w, double h) {
         SpringTrail t = (SpringTrail) trail;
@@ -43,12 +48,61 @@ public final class FirstFrameClockProbe {
         return ((SpringTrail) trail).update(dtSeconds);
     }
 
-    /** 生产 tick 的一帧：{@code SpringTrail.updateClocked}（R1 / R2）。 */
+    /**
+     * 生产 tick 的一帧：{@code SpringTrail.updateClocked}（R1 / R2）。
+     * <b>N1 / N2 恒启用</b>（0.9.166 语义）—— 保留给既有探针；
+     * 要测阶段 D 判据（gate=false = 0.9.165 语义）用 {@link #clockedTickGated}。
+     */
     public static boolean clockedTick(Object trail, double providedDtSeconds, long tickNanos,
                                       double nominalDtSeconds, double maxDtSeconds,
                                       boolean recovery) {
         return ((SpringTrail) trail).updateClocked(providedDtSeconds, tickNanos,
                 nominalDtSeconds, maxDtSeconds, recovery);
+    }
+
+    /**
+     * 生产 tick 的一帧，显式给出阶段 D 判据（该跨行跳变是否因文档行数变化而启用 N1 / N2）。
+     * {@code docLinesChanged=false} 时 tick / paint 的步长上限退回 {@code maxDt}（0.9.165）。
+     */
+    public static boolean clockedTickGated(Object trail, double providedDtSeconds, long tickNanos,
+                                           double nominalDtSeconds, double maxDtSeconds,
+                                           boolean recovery, boolean docLinesChanged) {
+        return ((SpringTrail) trail).updateClocked(providedDtSeconds, tickNanos,
+                nominalDtSeconds, maxDtSeconds, recovery, docLinesChanged);
+    }
+
+    // ==================== 阶段 D：文档行数判据（2026-11-21） ====================
+
+    /** 新建一个生产 {@code TrailClock.DocLineGate}（返回不透明句柄）。 */
+    public static Object newDocLineGate() {
+        return new TrailClock.DocLineGate();
+    }
+
+    /** 每个 tick 开头清空上一 tick 的结果。 */
+    public static void docGateBeginTick(Object gate) {
+        ((TrailClock.DocLineGate) gate).beginTick();
+    }
+
+    /** 文档修改戳是否变了（变了才需要读行数）。 */
+    public static boolean docGateStampChanged(Object gate, long stamp) {
+        return ((TrailClock.DocLineGate) gate).stampChanged(stamp);
+    }
+
+    /** 读到文档行数之后交给判据（首次读数只建基线）。 */
+    public static void docGateObserve(Object gate, long stamp, int lineCount) {
+        ((TrailClock.DocLineGate) gate).observe(stamp, lineCount);
+    }
+
+    /** 本 tick 文档行数是否变化。 */
+    public static boolean docGateChangedThisTick(Object gate) {
+        return ((TrailClock.DocLineGate) gate).changedThisTick();
+    }
+
+    /** 单个 trail 的判据（含 recheck 纠正帧继承）。 */
+    public static boolean docLineN1Gate(boolean docLinesChangedNow, boolean previousTickChanged,
+                                        boolean recheckedThisTick) {
+        return TrailClock.DocLineGate.n1Gate(docLinesChangedNow, previousTickChanged,
+                recheckedThisTick);
     }
 
     /** 本 tick 的四角几何（TL,TR,BR,BL），写入 outX / outY。 */

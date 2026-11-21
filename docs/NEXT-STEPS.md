@@ -1,10 +1,11 @@
 # 下一步做什么
 
-> 状态：**已装 0.9.160，作为新 main 的开发基线**（用户 2026-11-14 验收："比之前好但整体不是最终目标"）。
+> 状态：**已装 0.9.166（仅 `fix/nominal-step` 分支试装，用户已验收 Enter/Backspace）；0.9.167 待装**；
+> 0.9.160 仍是手感开发基线（用户 2026-11-14 验收："比之前好但整体不是最终目标"）。
 > `crossShapeExperiment` 仍是实验开关，默认关，不建议日常使用。
 > 版本 / 探针数 / 工作区等状态真值一律看 `CLAUDE.md` §二 · 当前分支是否同步用
 > `git rev-list --left-right --count fork/main...HEAD` 核实（**不写死 hash**）· tag 停在 v0.9.127（0.9.128 起未打）
-> 本文最后更新：2026-11-14
+> 本文最后更新：2026-11-21
 >
 > **下一阶段不是继续调动画参数，而是先做 IntelliJ / Swing 绘制瓶颈调查。**
 > 研究设计见 [design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md](design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md)；
@@ -27,7 +28,7 @@
 | 项 | 值 |
 |---|---|
 | 版本 | **v0.9.165**（0.9.164 + detail-painted 遥测流 / 跨行 A-like 对照取证 / 拉伸上限对齐上游 100；PyCharm 2025.2 装的是上游 0.6.0，用于对比。读 jar 内 `META-INF/plugin.xml` 确认，不是文件名） |
-| 探针文件 | **131 个 `V*.java`**（全部 .java 146 个、56 个源码文件、130 个注册进门禁；2026-11-21 本 worktree 实测。新增 `VNominalStep`（跨行动画 N1/N2），契约变更非缺陷） |
+| 探针文件 | **132 个 `V*.java`**（全部 .java 147 个、56 个源码文件、131 个注册进门禁；2026-11-21 本 worktree 实测。新增 `VDragScope`（阶段 D：N1/N2 判据 = 文档行数变化）与 `VNominalStep`（跨行动画 N1/N2），契约变更非缺陷） |
 | 其余项 | 见 `CLAUDE.md` §二（版本 / 探针数 / 工作区 / D0 / 门禁结果） |
 
 ---

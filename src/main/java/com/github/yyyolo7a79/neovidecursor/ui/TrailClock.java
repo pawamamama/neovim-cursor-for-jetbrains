@@ -22,12 +22,24 @@ package com.github.yyyolo7a79.neovidecursor.ui;
  *   <li><b>N1 每拍最多一个标称帧，不记账</b>（2026-11-21）：动画进行中、非暂停 /
  *       非 recovery / 非兜底的 tick，物理步长 = {@code min(tickNanos − clockNanos, nominalDt)}。
  *       超出一个标称帧的部分<b>丢弃</b>，之后不补。卡顿结束后拖尾按标称帧一帧一帧播完，
- *       不会在一拍里走完一大段（用户看到的「跳变」）。</li>
+ *       不会在一拍里走完一大段（用户看到的「跳变」）。
+ *       <b>仅当本次跳变的阶段 D 判据通过（{@code capDt > 0}）时生效。</b></li>
  *   <li><b>N2 paint 外推上限也是一个标称帧</b>：R3 的 {@code maxDt} 再与 {@code nominalDt}
  *       取小。这保证物理时间单调：paint 显示「时钟 + min(paintStart−时钟, 标称帧)」，
  *       下一个 tick 推进到「时钟 + min(tick−时钟, 标称帧)」；因 {@code tick ≥ paintStart}，
  *       后者 ≥ 前者，<b>不会画出去又缩回</b>。</li>
  * </ul>
+ *
+ * <h2>阶段 D（2026-11-21）：N1 / N2 只对「行数变化」的跨行跳变启用</h2>
+ * N1 / N2 的初衷是 Enter / Backspace 后 EDT 被占导致的「一拍走一大段」。
+ * 但拖选、方向键、点击等跨行跳变也会走同一条时钟规则，卡顿一拍就被同样限速，
+ * 实机表现为拖选绘制面积增大（{@code repaint.request.area} p99 7.6k → 57.2k）。
+ *
+ * <p>因此 N1 / N2 的启用判据收窄为一个<b>可测事实</b>：跳变那一刻<b>文档行数是否变化</b>
+ * （{@link DocLineGate}）。Enter / Backspace 插入 / 删除换行时必然变化；拖选 / 方向键 /
+ * 点击只移动光标。<b>不用时间阈值、按键间隔或字符数去猜。</b>
+ * 判据不通过时：R1 / R2 / R3 / R4 原样保留（0.9.165 语义），只有 N1 / N2 的单步上限
+ * 退回 {@code MAX_DT} —— 与 0.9.165 逐位一致。
  *
  * <h2>N1 / N2 的代价（定义性质，不是缺陷）</h2>
  * 跨行动画整体推后「被丢弃的时间」：拖尾在卡顿后会比文字慢一点。
@@ -48,7 +60,7 @@ final class TrailClock {
 
     private static final double NANOS_PER_SECOND = 1_000_000_000.0;
 
-    /** 最近一次跳变是跨行且本规则生效（静止 / 短跳 / 恢复分支 / 动画结束后为 false）。 */
+    /** 最近一次跳变进入了首帧时钟（跨行且非 recovery）；N1/N2 是否启用另看 {@link #capDt}。 */
     private boolean active;
 
     /** 跳变后尚未出现第一次完整覆盖的 paint（时钟暂停中）。 */
@@ -58,11 +70,17 @@ final class TrailClock {
     private long clockNanos;
 
     /**
-     * 当前跨行动画的标称帧长（秒）= 1 / targetFps（生产整数除法，240 Hz 下
-     * {@code 4_166_666 ns}）。由 {@link #onJump} 进入时钟时写入，是 N1 / N2 的单步上限。
+     * 本次跨行动画 N1 / N2 的单步上限（秒）。由 {@link #onJump} 写入：
+     * <ul>
+     *   <li><b>&gt; 0</b>：正常值 = 标称帧长（1 / targetFps，240 Hz 下 4.166666 ms）；</li>
+     *   <li><b>0</b>：本次动画<b>不启用</b> N1 / N2（阶段 D 判据未通过：跳变那一刻
+     *       文档行数没变，例如拖选 / 方向键 / 点击）。{@link #stepCap} 退回调用方的
+     *       {@code maxDt}，{@link #tickDt} / {@link #paintDelta} 与 0.9.165 逐位一致；
+     *       R1 / R2 / R3 / R4 不受影响。</li>
+     * </ul>
      * 只在 {@link #active} 期间有意义；{@link #deactivate()} 清零。
      */
-    private double nominalDt;
+    private double capDt;
 
     /** 跳变 tick 的开始时刻，只用于 R2 兜底计时。 */
     private long jumpTickNanos;
@@ -83,18 +101,23 @@ final class TrailClock {
     void deactivate() {
         active = false;
         awaitingFirstPaint = false;
-        nominalDt = 0.0;
+        capDt = 0.0;
     }
 
     /**
      * 本 tick 发生了跳变（{@code assignRanks → jump} 已执行）时调用。
      *
      * @param clocked 是否进入首帧时钟：跨行跳变且<b>不是</b>恢复检测帧
+     * @param n1CapEnabled 阶段 D 判据（{@link DocLineGate}）：跳变那一刻文档行数是否变化。
+     *        {@code false} 时本次动画不启用 N1 / N2，后续 tick / paint 的上限退回
+     *        {@code maxDt}（0.9.165 语义）；<b>R1 不受影响</b> —— 它在 0.9.165 里
+     *        本来就用标称帧。
      * @param providedDt 调用方原本要喂给弹簧的 dt（秒）
      * @param nominalDt 标称帧长（秒）= 1 / targetFps
      * @return 跳变 tick 实际使用的物理步长（秒）
      */
-    double onJump(boolean clocked, double providedDt, long tickNanos, double nominalDt) {
+    double onJump(boolean clocked, boolean n1CapEnabled, double providedDt, long tickNanos,
+                  double nominalDt) {
         if (!clocked) {
             deactivate();
             return providedDt;
@@ -103,9 +126,11 @@ final class TrailClock {
         awaitingFirstPaint = true;
         jumpTickNanos = tickNanos;
         clockNanos = tickNanos;
-        // N1 / N2 的单步上限只属于本次动画：跳变时刷新，停用时清零。
-        this.nominalDt = nominalDt;
-        // R1：跳变帧最多推进一个标称帧，不预支「目标变化之前」的时间。
+        // N1 / N2 的单步上限只属于本次动画：跳变时刷新（判据未通过时写 0 = 不启用），
+        // 停用时清零。必须无条件赋值 —— 只在上限启用时写会让上一次 Enter 的标称帧
+        // 泄漏到紧接着的拖选动画里。
+        this.capDt = n1CapEnabled ? nominalDt : 0.0;
+        // R1：跳变帧最多推进一个标称帧，不预支「目标变化之前」的时间（0.9.165 原样）。
         return Math.min(providedDt, nominalDt);
     }
 
@@ -113,14 +138,14 @@ final class TrailClock {
      * 非跳变 tick 的步长。
      *
      * <p><b>N1（2026-11-21）</b>：正常推进的这一支返回
-     * {@code min(tickNanos − clockNanos, min(maxDt, nominalDt))}；墙钟照常对齐到
+     * {@code min(tickNanos − clockNanos, min(maxDt, capDt))}；墙钟照常对齐到
      * {@code tickNanos}，<b>超出一个标称帧的部分直接丢弃、不记账</b>。
      * 暂停（R2）与兜底两支保持原语义 —— 兜底是「不可见编辑器不能冻结」的逃生门，
      * 必须按调用方给的 {@code providedDt} 推进（它已先经 {@code min(rawDt, MAX_DT)}
      * 与 recovery 选择），不能被标称帧截断。
      *
      * @param providedDt 调用方原本要喂给弹簧的 dt（秒，已含 MAX_DT 钳制 / recovery 分支）
-     * @param maxDt 调用方单步上限（秒）= MAX_DT；实际上限再与标称帧长取小（N1）
+     * @param maxDt 调用方单步上限（秒）= MAX_DT；实际上限再与 {@link #capDt} 取小
      * @param recovery 本帧是否走了恢复检测分支；是则沿用 {@code providedDt}（保持既有语义）
      */
     double tickDt(double providedDt, long tickNanos, double maxDt, boolean recovery) {
@@ -160,7 +185,7 @@ final class TrailClock {
 
     /**
      * R3：本次 paint 应当在「最近一次 tick 后的弹簧状态」上再外推多久（秒）。
-     * 暂停期间为 0；其余为 {@code paintStart − clock}，夹在 [0, min(maxDt, nominalDt)]。
+     * 暂停期间为 0；其余为 {@code paintStart − clock}，夹在 [0, min(maxDt, capDt)]。
      *
      * <p><b>N2（2026-11-21）</b>：上限从 MAX_DT 收紧到标称帧。paint 与下一个 tick 用同一上限，
      * 而 {@code tick ≥ paintStart}，所以下一次 tick 之后的显示状态不会比这次 paint 更旧。
@@ -177,11 +202,15 @@ final class TrailClock {
     }
 
     /**
-     * N1 / N2 的实际单步上限：调用方上限与标称帧长取小。
-     * 标称帧非法（≤ 0，正常不会发生）时退回调用方上限，避免把动画冻住。
+     * N1 / N2 的实际单步上限：调用方上限与 {@link #capDt} 取小。
+     *
+     * <p><b>{@code capDt <= 0} 表示不启用 N1 / N2</b>（阶段 D 判据未通过的跨行跳变，
+     * 例如拖选 / 方向键 / 点击；以及 {@link #deactivate()} 之后）：退回调用方上限
+     * {@code maxDt}，与 0.9.165 逐位一致。标称帧本身非法（≤ 0）时同样退回，
+     * 避免把动画冻住。
      */
     private double stepCap(double maxDt) {
-        final double n = nominalDt;
+        final double n = capDt;
         return (n > 0.0 && n < maxDt) ? n : maxDt;
     }
 
@@ -193,6 +222,98 @@ final class TrailClock {
         if (active && awaitingFirstPaint) {
             awaitingFirstPaint = false;
             clockNanos = paintStartNanos;
+        }
+    }
+
+    /**
+     * 阶段 D（2026-11-21）判据状态机：<b>跳变那一刻文档行数是否变化</b>。
+     *
+     * <p>这是 Enter / Backspace 的可测事实 —— 它们插入 / 删除换行时必然改变文档行数；
+     * 拖选、方向键、点击、滚动只移动光标，不改行数。<b>判据不看时间、不看按键、不看
+     * 字符数</b>。<b>每个 animator（每个编辑器）一个实例</b>：同一编辑器的多个光标共享
+     * 一个文档，不同编辑器各读各的文档，互不污染。
+     *
+     * <p><b>为什么要 stamp</b>：行数只可能在文档被修改时变化，而修改戳每帧反正要读
+     * （快速路径判据用）。调用方先用 {@link #stampChanged(long)} 判断，只有戳变了才
+     * 真的调 {@code Document.getLineCount()} —— 拖选 / 方向键这类纯移动帧零额外调用。
+     *
+     * <p><b>已知边界</b>：两帧之间发生多次修改（例如快速连按 Enter + Backspace）只看
+     * <b>净</b>行数变化；净行数不变就不算「行数变化」，该次跳变按 0.9.165 处理。
+     * 正常按键节奏下一次修改落在一个 tick 里。
+     *
+     * <p><b>线程</b>：只在 EDT 的 read action 内驱动（调用方负责）。
+     */
+    static final class DocLineGate {
+        /** 上一次读到的文档修改戳；{@link Long#MIN_VALUE} = 还没读过。 */
+        private long lastStamp = Long.MIN_VALUE;
+        /** 上一次读到的文档行数；-1 = 还没有基线（首次读数不构成「变化」）。 */
+        private int lastLineCount = -1;
+        /** 本 tick 的判据结果（{@link #beginTick()} 清零）。 */
+        private boolean changed;
+
+        /** 每个 tick 开头调用一次：上一 tick 的 true 不许泄漏到本 tick。 */
+        void beginTick() {
+            changed = false;
+        }
+
+        /** 文档修改戳是否变了 —— 变了才需要真的读行数。 */
+        boolean stampChanged(long stamp) {
+            return stamp != lastStamp;
+        }
+
+        /**
+         * 读到文档行数之后调用。首次读数只建基线（不构成「变化」）；
+         * 之后每次修改戳变化都与上一次读数比较。
+         *
+         * <p>同一 stamp 重复调用是 no-op（调用方用 {@link #stampChanged} 门控，
+         * 这里再守一道，避免误用把结果刷成 false）。
+         */
+        void observe(long stamp, int lineCount) {
+            if (stamp == lastStamp) {
+                return;
+            }
+            lastStamp = stamp;
+            changed = lastLineCount >= 0 && lineCount != lastLineCount;
+            lastLineCount = lineCount;
+        }
+
+        /** 本 tick 文档行数是否变化（= 该跨行跳变是否启用 N1 / N2）。 */
+        boolean changedThisTick() {
+            return changed;
+        }
+
+        /**
+         * 本帧行数读取失败（文档不可读）：把 stamp 记为已处理并保持 {@code changed=false}。
+         * 否则下一帧 {@link #stampChanged} 仍为 true，纯移动帧会每帧重试读取并重复诊断。
+         * 语义与「读到了但没变化」一致：不启用 N1 / N2（退回 0.9.165）。
+         */
+        void skip(long stamp) {
+            lastStamp = stamp;
+            changed = false;
+        }
+
+        /**
+         * 单个 trail 本 tick 的 N1 / N2 启用判据。
+         *
+         * <p>除了「本 tick 行数变了」，还有一种必须继承的情况：<b>recheck 纠正帧</b>。
+         * 平台布局可能晚一帧（{@code BUG-016-2}）：Enter 后的第一帧用旧像素位置设了目标，
+         * 下一帧强制重走慢路径把目标点纠正过来 —— 那是<b>同一个跳变</b>的第二次
+         * {@code setTarget}，文档不会再改一次。若按「本 tick 行数没变」处理，
+         * Enter 动画会被腰斩回 0.9.165 的中段大步。
+         *
+         * <p><b>只认「视觉位置/戳都没变」的纠正帧</b>：若 recheck 帧里视觉位置变了
+         * （用户在下一 tick 按了方向键 / 拖选），那是<b>新跳变</b>，不继承 —— 否则
+         * Enter 后一个标称帧内的拖选会被误限速一个动画。调用方负责只把这种纠正帧
+         * 传进来（{@code CaretAnimator.recheckCorrectionThisFrame}）。
+         *
+         * @param docLinesChangedNow 本 tick 读到的文档行数是否变化
+         * @param previousTickChanged 上一 tick 的 {@link #changedThisTick()} 值
+         * @param correctionRecheckThisTick 本 tick 该 trail 是否是「视觉位置/戳未变」的
+         *        recheck 纠正帧
+         */
+        static boolean n1Gate(boolean docLinesChangedNow, boolean previousTickChanged,
+                              boolean correctionRecheckThisTick) {
+            return docLinesChangedNow || (previousTickChanged && correctionRecheckThisTick);
         }
     }
 }

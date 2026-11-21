@@ -277,6 +277,20 @@ final class SpringTrail {
     final TrailClock clock = new TrailClock();
 
     /**
+     * 0.9.166 语义的兼容重载：<b>N1 / N2 恒启用</b>（等价于 {@code docLinesChanged = true}）。
+     *
+     * <p><b>只给探针 / 离线重放用</b>，按 5 参签名反射调用它的有：
+     * {@code VPaintedTelemetry}、{@code CrossShapeDiff}、{@code TimelineReplay}。
+     * 这些工具的输出因此固定是 0.9.166 语义（不是当前生产的 gate 判据）。
+     * 生产 tick 必须用 6 参重载并传入阶段 D 判据 —— 否则拖选等跨行跳变会被误限速
+     * （探针 {@code VDragScope} W-7 会扫描生产目录里的 5 参调用）。
+     */
+    boolean updateClocked(double providedDt, long tickNanos, double nominalDt,
+                          double maxDt, boolean recovery) {
+        return updateClocked(providedDt, tickNanos, nominalDt, maxDt, recovery, true);
+    }
+
+    /**
      * 带首帧时钟的一帧推进（生产 tick 用）。与 {@link #update(double)} 的区别只有一处：
      * 跨行动画期间的物理步长由 {@link TrailClock} 决定
      * （跳变帧 R1；首次上屏前 R2；其余每拍最多一个标称帧 N1，2026-11-21）。
@@ -292,9 +306,12 @@ final class SpringTrail {
      * @param nominalDt  标称帧长（秒）= 1 / targetFps
      * @param maxDt      单步上限（秒）= MAX_DT
      * @param recovery   本帧是否走了恢复检测分支
+     * @param docLinesChanged 阶段 D 判据：跳变那一刻文档行数是否变化。
+     *        {@code false} 时本次跨行动画不启用 N1 / N2（tick / paint 上限退回
+     *        {@code maxDt}），R1 / R2 / R3 / R4 不变 —— 与 0.9.165 逐位一致。
      */
     boolean updateClocked(double providedDt, long tickNanos, double nominalDt,
-                          double maxDt, boolean recovery) {
+                          double maxDt, boolean recovery, boolean docLinesChanged) {
         final boolean jumpedNow = jumped;
         if (jumped) {
             assignRanks();
@@ -303,7 +320,8 @@ final class SpringTrail {
         final double dt;
         if (jumpedNow) {
             boolean cross = !corners[0].lastJumpWasShort();
-            dt = clock.onJump(cross && !recovery, providedDt, tickNanos, nominalDt);
+            dt = clock.onJump(cross && !recovery, docLinesChanged, providedDt, tickNanos,
+                    nominalDt);
         } else {
             dt = clock.tickDt(providedDt, tickNanos, maxDt, recovery);
         }

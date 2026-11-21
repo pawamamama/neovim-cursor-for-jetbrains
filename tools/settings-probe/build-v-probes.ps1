@@ -353,7 +353,14 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         # 变异已验证：tickDt 上限改回 MAX_DT → N1-a 红；改成记账 → N1-b 红；
         # paintDelta 上限改回 MAX_DT → N2-c1 红；短跳也限帧 → N1-d 红；兜底也截断 → N1-f2 红。
         # 不登记 = 从不运行（见 docs/archive/DEAD-PROBE-CLEANUP.md）。
-        'VNominalStep')
+        'VNominalStep',
+        # 【2026-11-21 阶段 D】N1/N2 的启用判据收窄为「跳变那一刻文档行数变化」
+        # （Enter / Backspace 的可测事实）；拖选 / 方向键 / 点击恢复 0.9.165 逐位行为。
+        # 四层覆盖：判据状态机 / TrailClock gate 行为 / 端到端驱动真实 CaretAnimator /
+        # 源码接线。变异已验证：gate 恒真 → 拖选断言红；gate 恒假 → Enter 断言红；
+        # 行数来源换成视觉行 → 软换行 / 读数断言红；基线不更新 → Enter/Backspace 断言红；
+        # 上限不清零 → D-8 / E-14 红。不登记 = 从不运行。
+        'VDragScope')
         # ↑ 数组到此闭合（这个右括号 0.9.83 之后一直缺失，
         #   整份脚本从那时起就 ParseError，从未真正执行过 —— 详见审计报告）。
 # VSlopeMigration 锁 0.9.81 斜度默认值变更的迁移：
@@ -438,8 +445,8 @@ foreach ($main in $mains) {
     $row = [pscustomobject]@{
         Probe = $main
         Exit = $code
-        Pass = @($lines | Where-Object { $_ -match '^\s+PASS ' }).Count
-        Fail = @($lines | Where-Object { $_ -match '^\s+FAIL ' }).Count
+        Pass = @($lines | Where-Object { $_ -match '^\s*PASS ' }).Count
+        Fail = @($lines | Where-Object { $_ -match '^\s*FAIL ' }).Count
         Summary = ($summary -join ' | ')
     }
     $rows += $row
@@ -448,7 +455,7 @@ foreach ($main in $mains) {
         $line = "  " + $row.Probe.PadRight(10) + " exit=" + $row.Exit + "  PASS=" + $row.Pass + "  FAIL=" + $row.Fail
         Write-Host $line
         if ($row.Fail -gt 0) {
-            $lines | Where-Object { $_ -match '^\s+FAIL ' } | ForEach-Object { Write-Host ("    " + $_.Trim()) }
+            $lines | Where-Object { $_ -match '^\s*FAIL ' } | ForEach-Object { Write-Host ("    " + $_.Trim()) }
         }
     }
 }

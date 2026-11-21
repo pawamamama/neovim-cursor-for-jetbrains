@@ -369,10 +369,16 @@ public final class VNominalStep {
 
     // ==================== N1-g：生产接线（标称帧来源） ====================
 
+    /**
+     * N1-g 的契约在阶段 D（2026-11-21）变更：生产 tick 调用点新增第 6 个实参
+     * {@code n1Gate}（文档行数判据，见 {@code VDragScope} W-3）。
+     * <b>断言目的不变</b>：标称帧仍必须来自 {@code activeDelayNsForTarget()/1e9}；
+     * 只跟随调用形状增加一个参数。这是契约变更，不是缺陷。
+     */
     private static final Pattern TICK_CALL = Pattern.compile(
             "updateClocked\\(\\s*dt\\s*,\\s*now\\s*,\\s*"
                     + "activeDelayNsForTarget\\(\\)\\s*/\\s*1_000_000_000\\.0\\s*,"
-                    + "\\s*MAX_DT\\s*,\\s*tickRecovery\\s*\\)",
+                    + "\\s*MAX_DT\\s*,\\s*tickRecovery\\s*(?:,\\s*[^)]*)?\\)",
             Pattern.DOTALL);
 
     private static void productionWiring() {
