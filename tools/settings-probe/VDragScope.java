@@ -256,6 +256,9 @@ public final class VDragScope {
         long paintNs = tickNs + 25 * MS;
         double[] x = new double[4];
         double[] y = new double[4];
+        double[] d4TickX = new double[4];
+        double[] d4TickY = new double[4];
+        FirstFrameClockProbe.tickGeometry(p, d4TickX, d4TickY);
         boolean full = FirstFrameClockProbe.resolvePaintGeometry(p, paintNs, MAX_DT, PAD,
                 null, PAINTABLE, x, y);
         double[] painted = xy(x, y);
@@ -274,6 +277,10 @@ public final class VDragScope {
                 "painted=" + fmt(painted) + " ref=" + fmt(geometry(refPaintLegacy)));
         check("D-4' gate=false 的 paint 外推 ≠ 标称帧",
                 !sameApprox(painted, geometry(refPaintN1)), "");
+        // 加强（2026-11-22）：外推量必须 > 0 —— 若早退误伤 gate=false，painted 会退化成 tick 几何。
+        check("D-4'' gate=false paint 外推 25ms 的几何 ≠ 最近 tick 几何（没有退化成 0）",
+                full && !sameApprox(painted, xy(d4TickX, d4TickY)),
+                "painted=" + fmt(painted) + " tick=" + fmt(xy(d4TickX, d4TickY)));
 
         // ---- D-5：gate=false 仍保留 R2 暂停 ----
         Object r2 = crossJumped();
@@ -320,7 +327,8 @@ public final class VDragScope {
         check("D-7 短跳（打字 / 删字）与 gate 无关：逐位等价 update(dt)，时钟不激活",
                 identical && !FirstFrameClockProbe.clockActive(s1), "");
 
-        // ---- D-9：gate=true 的 paint 上限仍是标称帧（N2 没有退化）----
+        // ---- D-9：gate=true 的完整 paint 不再外推（2026-11-22 N2-zero 契约变更，非缺陷）----
+        // 旧契约是「上限 = 标称帧」；新契约是「外推量 = 0，画最近一次 tick 的几何」。
         Object n2 = crossJumped();
         FirstFrameClockProbe.clockedTickGated(n2, NOMINAL_DT, BASE_NS,
                 NOMINAL_DT, MAX_DT, false, true);
@@ -328,11 +336,22 @@ public final class VDragScope {
         long n2Tick = BASE_NS + 25 * MS;
         FirstFrameClockProbe.clockedTickGated(n2, 0.025, n2Tick,
                 NOMINAL_DT, MAX_DT, false, true);
+        double[] n2TickX = new double[4];
+        double[] n2TickY = new double[4];
+        FirstFrameClockProbe.tickGeometry(n2, n2TickX, n2TickY);
         boolean fullN2 = FirstFrameClockProbe.resolvePaintGeometry(n2, n2Tick + 25 * MS,
                 MAX_DT, PAD, null, PAINTABLE, x, y);
-        check("D-9 gate=true：paint 外推上限 = 标称帧（N2 不退化）",
-                fullN2 && sameApprox(xy(x, y), geometry(refPaintN1)),
-                "painted=" + fmt(xy(x, y)) + " ref=" + fmt(geometry(refPaintN1)));
+        // 最近一次 tick 的参照（跳变帧 + t1 两拍）；旧 N2 形状是再加一个标称帧。
+        Object refTickNow = crossJumped();
+        FirstFrameClockProbe.legacyTick(refTickNow, NOMINAL_DT);
+        FirstFrameClockProbe.legacyTick(refTickNow, NOMINAL_DT);
+        check("D-9 gate=true：paint 不外推，画最近一次 tick 的几何（外推量 0）",
+                fullN2 && sameApprox(x, n2TickX) && sameApprox(y, n2TickY)
+                        && sameApprox(xy(x, y), geometry(refTickNow)),
+                "painted=" + fmt(xy(x, y)) + " ref=" + fmt(geometry(refTickNow)));
+        check("D-9' gate=true 的 paint 不再外推一个标称帧（旧契约形状）",
+                !sameApprox(xy(x, y), geometry(refPaintN1)),
+                "painted=" + fmt(xy(x, y)) + " old=" + fmt(geometry(refPaintN1)));
     }
 
     /**

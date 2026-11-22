@@ -18,8 +18,12 @@ import java.util.regex.Pattern;
  * {@code TrailClock.tickDt} 按真实流逝时间喂弹簧（录制里 tick 1251 墙钟 25.29ms，
  * 实际喂约 12ms），同一个角在一拍里走一大段 —— 用户看到的「跳变」。
  * N1 把非暂停 / 非 recovery / 非兜底 tick 的步长截到标称帧（240 Hz = 4.17ms）
- * 并<b>丢弃</b>超出部分；N2 把 paint 外推上限同样收到标称帧，
- * 保证显示时间单调、不会画出去又缩回。
+ * 并<b>丢弃</b>超出部分。
+ *
+ * <p><b>2026-11-22 N2-zero 契约变更，非缺陷</b>：gate=true 的完整 paint 不再外推
+ * （{@code TrailClock.paintDelta} 在上限有效时直接返回 0），画的就是最近一次 tick 的几何。
+ * 原来「N2 = 外推上限一个标称帧」的断言方向已改为「外推量 = 0」；gate=false 时仍按
+ * {@code MAX_DT} 外推（见 {@code VDragScope} D-4）。
  *
  * <p><b>探针不复刻算法</b>：弹簧、rank、跳变分配、时钟规则全部走生产类
  * （{@link FirstFrameClockProbe} 只是一行转发，见 CLAUDE.md 陷阱 3）。
@@ -29,7 +33,7 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>tickDt 上限改回 {@code maxDt} → N1-a 红；</li>
  *   <li>时钟改成「记账」（只推进已用步长）→ N1-b 红；</li>
- *   <li>paintDelta 上限改回 {@code maxDt} → N2-c1 红；</li>
+ *   <li>删掉 gate=true 的 paint 早退 → N2-c1 红；</li>
  *   <li>{@code !active} 分支也截断 → N1-d / N1-e 红；</li>
  *   <li>R2 兜底分支也截断 → N1-f2 红。</li>
  * </ul>
@@ -221,7 +225,10 @@ public final class VNominalStep {
                         && !same(geometry(jitter), geometry(refUncapped)), "");
     }
 
-    // ==================== N2-c：paint 外推同一上限 + 不缩回 ====================
+    // ==================== N2-c：gate=true 的完整 paint 不外推 ====================
+    // 【2026-11-22 N2-zero 契约变更，非缺陷】旧契约是「paint 外推上限 = 一个标称帧」；
+    // 新契约是「gate=true 的完整 paint 只画最近一次 tick 的几何，外推量 = 0」。
+    // 断言方向随之变更，断言没有删除：仍然逐位对照生产 tick 几何。
 
     private static void n2PaintCapAndNoShrink() {
         Object t = crossJumped();
@@ -230,7 +237,7 @@ public final class VNominalStep {
         long t1 = BASE_NS + 25 * MS;
         FirstFrameClockProbe.clockedTick(t, 0.025, t1, NOMINAL_DT, MAX_DT, false);   // 状态 S1
 
-        // ---- c1：paint 在 t1+25ms。外推上限 = 标称帧（不是墙钟 25ms / MAX_DT）----
+        // ---- c1：paint 在 t1+25ms。gate=true：不外推，几何 = 最近 tick 的几何 ----
         long p1 = t1 + 25 * MS;
         double[] x = new double[4];
         double[] y = new double[4];
@@ -238,11 +245,17 @@ public final class VNominalStep {
                 PAINTABLE, x, y);
         double[] early = xy(x, y);
 
-        Object refNominal = crossJumped();
-        FirstFrameClockProbe.legacyTick(refNominal, NOMINAL_DT);   // 跳变帧
-        FirstFrameClockProbe.legacyTick(refNominal, NOMINAL_DT);   // t1 的 tick
-        FirstFrameClockProbe.legacyTick(refNominal, NOMINAL_DT);   // paint 外推一个标称帧
+        Object refTick = crossJumped();
+        FirstFrameClockProbe.legacyTick(refTick, NOMINAL_DT);   // 跳变帧
+        FirstFrameClockProbe.legacyTick(refTick, NOMINAL_DT);   // t1 的 tick
 
+        // 旧契约的形状（再外推一个标称帧）：本探针要证明它已不再发生。
+        Object refOldExtrapolate = crossJumped();
+        FirstFrameClockProbe.legacyTick(refOldExtrapolate, NOMINAL_DT);
+        FirstFrameClockProbe.legacyTick(refOldExtrapolate, NOMINAL_DT);
+        FirstFrameClockProbe.legacyTick(refOldExtrapolate, NOMINAL_DT);
+
+        // 误放行的两种形状：按墙钟 25ms / 按 MAX_DT 外推。
         Object refWall = crossJumped();
         FirstFrameClockProbe.legacyTick(refWall, NOMINAL_DT);
         FirstFrameClockProbe.legacyTick(refWall, NOMINAL_DT);
@@ -253,13 +266,16 @@ public final class VNominalStep {
         FirstFrameClockProbe.legacyTick(refMax, NOMINAL_DT);
         FirstFrameClockProbe.legacyTick(refMax, MAX_DT);
 
-        check("N2-c1 paint 距上一 tick 25ms：外推上限 = 标称帧（4.17ms）",
-                full1 && sameApprox(early, geometry(refNominal)),
-                "early=" + fmt(early) + " ref=" + fmt(geometry(refNominal)));
-        check("N2-c1' 外推 ≠ 墙钟 25ms", !sameApprox(early, geometry(refWall)), "");
-        check("N2-c1'' 外推 ≠ MAX_DT 33.3ms", !sameApprox(early, geometry(refMax)), "");
+        check("N2-c1 gate=true paint 距上一 tick 25ms：几何 = 最近 tick 几何（外推量 0）",
+                full1 && sameApprox(early, geometry(refTick)),
+                "early=" + fmt(early) + " ref=" + fmt(geometry(refTick)));
+        check("N2-c1' 不再外推一个标称帧（旧契约形状）",
+                !sameApprox(early, geometry(refOldExtrapolate)), "");
+        check("N2-c1'' 外推 ≠ 墙钟 25ms", !sameApprox(early, geometry(refWall)), "");
+        check("N2-c1''' 外推 ≠ MAX_DT 33.3ms", !sameApprox(early, geometry(refMax)), "");
 
-        // ---- c2：下一次 tick 在 p1+1ms；之后 0.1ms 的 paint 不得比上次更远离目标 ----
+        // ---- c2：下一次 tick 在 p1+1ms（距上一个 tick 26ms，N1 仍截到标称帧）；
+        //      之后 0.1ms 的 paint 必须等于这次 tick 的几何（gate=true 不外推）----
         long t2 = p1 + MS;
         FirstFrameClockProbe.clockedTick(t, 0.001, t2, NOMINAL_DT, MAX_DT, false);
         long p2 = t2 + 100_000L;
@@ -274,14 +290,24 @@ public final class VNominalStep {
                 full2 && lateDist <= earlyDist + EPS_GEOM,
                 "earlyDist=" + fmt(earlyDist) + " lateDist=" + fmt(lateDist));
 
+        // 【2026-11-22 N2-zero 契约变更，非缺陷】t2 的 tick 与 clock（t1）相差 26ms，
+        // N1 把它截到标称帧，所以参照是「跳变帧 + t1 + t2」三个标称帧；
+        // 旧契约还会在 p2 再外推 0.1ms，新契约不外推。
         Object refAdvance = crossJumped();
         FirstFrameClockProbe.legacyTick(refAdvance, NOMINAL_DT);
         FirstFrameClockProbe.legacyTick(refAdvance, NOMINAL_DT);
         FirstFrameClockProbe.legacyTick(refAdvance, NOMINAL_DT);
-        FirstFrameClockProbe.legacyTick(refAdvance, 0.0001);
-        check("N2-c2' 该 paint 的几何 = 标称帧 + 0.1ms 的真实推进（逐位对照）",
+        check("N2-c2' 该 paint 的几何 = 后续 tick 几何（不再要求「标称帧 + 0.1ms」）",
                 sameApprox(late, geometry(refAdvance)),
                 "late=" + fmt(late) + " ref=" + fmt(geometry(refAdvance)));
+        // 旧契约的形状（再多外推 0.1ms）：本探针要证明它已不再发生。
+        Object refOldP2 = crossJumped();
+        FirstFrameClockProbe.legacyTick(refOldP2, NOMINAL_DT);
+        FirstFrameClockProbe.legacyTick(refOldP2, NOMINAL_DT);
+        FirstFrameClockProbe.legacyTick(refOldP2, NOMINAL_DT);
+        FirstFrameClockProbe.legacyTick(refOldP2, 0.0001);
+        check("N2-c2'' gate=true 的 paint 不再多外推 0.1ms（旧契约形状）",
+                !sameApprox(late, geometry(refOldP2)), "");
     }
 
     // ==================== N1-d：短跳（打字 / 删字）逐位不变 ====================

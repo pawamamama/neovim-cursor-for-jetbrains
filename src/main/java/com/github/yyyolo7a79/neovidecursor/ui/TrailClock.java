@@ -24,10 +24,12 @@ package com.github.yyyolo7a79.neovidecursor.ui;
  *       超出一个标称帧的部分<b>丢弃</b>，之后不补。卡顿结束后拖尾按标称帧一帧一帧播完，
  *       不会在一拍里走完一大段（用户看到的「跳变」）。
  *       <b>仅当本次跳变的阶段 D 判据通过（{@code capDt > 0}）时生效。</b></li>
- *   <li><b>N2 paint 外推上限也是一个标称帧</b>：R3 的 {@code maxDt} 再与 {@code nominalDt}
- *       取小。这保证物理时间单调：paint 显示「时钟 + min(paintStart−时钟, 标称帧)」，
- *       下一个 tick 推进到「时钟 + min(tick−时钟, 标称帧)」；因 {@code tick ≥ paintStart}，
- *       后者 ≥ 前者，<b>不会画出去又缩回</b>。</li>
+ *   <li><b>N2 paint 不外推</b>（2026-11-22 起）：N1 生效（阶段 D 判据通过、{@code capDt > 0}）时，
+ *       完整 paint <b>只画最近一次 tick 的几何</b>，{@link #paintDelta} 恒为 0，不再额外外推。
+ *       旧行为（公式为「时钟 + min(paintStart−时钟, 标称帧)」）会让卡顿后连续两张完整
+ *       paint 累计推进接近两个标称帧；改为不外推后，paint 与 tick 的几何严格同源，
+ *       不会画出去又缩回。判据不通过（{@code capDt == 0}）时仍按 {@code MAX_DT} 外推，
+ *       与 0.9.165 逐位一致。</li>
  * </ul>
  *
  * <h2>阶段 D（2026-11-21）：N1 / N2 只对「行数变化」的跨行跳变启用</h2>
@@ -185,13 +187,21 @@ final class TrailClock {
 
     /**
      * R3：本次 paint 应当在「最近一次 tick 后的弹簧状态」上再外推多久（秒）。
-     * 暂停期间为 0；其余为 {@code paintStart − clock}，夹在 [0, min(maxDt, capDt)]。
      *
-     * <p><b>N2（2026-11-21）</b>：上限从 MAX_DT 收紧到标称帧。paint 与下一个 tick 用同一上限，
-     * 而 {@code tick ≥ paintStart}，所以下一次 tick 之后的显示状态不会比这次 paint 更旧。
+     * <p><b>gate=true（N1 生效，{@code 0 < capDt < maxDt}）</b>：恒返回 0 —— 完整 paint
+     * 只画最近一次 tick 的几何，不再额外外推（2026-11-22 N2-zero 契约）。
+     * 暂停期间（R2）同样为 0。
+     *
+     * <p><b>gate=false（{@code capDt == 0}，拖选 / 方向键 / 点击）</b>：保持 0.9.165 语义，
+     * 外推 {@code paintStart − clock}，夹在 {@code [0, maxDt]}。{@code capDt} 非法
+     * （NaN / ≤ 0 / ≥ maxDt）时同样退回这一支，绝不冻结动画。
      */
     double paintDelta(long paintStartNanos, double maxDt) {
         if (!active || awaitingFirstPaint) {
+            return 0.0;
+        }
+        if (capDt > 0.0 && capDt < maxDt) {
+            // gate=true：完整 paint 只画最近 tick 的几何（N2-zero，2026-11-22）。
             return 0.0;
         }
         double d = (paintStartNanos - clockNanos) / NANOS_PER_SECOND;

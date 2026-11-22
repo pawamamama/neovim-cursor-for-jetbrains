@@ -66,7 +66,9 @@ public final class VFirstFrameClock {
                 + "93.271/6.952 100.281/7.009",
             "2.370 15.388*(0,220,1478,935) 24.742 28.105 31.159 38.146 45.186 52.051 58.934 "
                 + "66.233 74.462 79.772 86.647 93.619",
-            "0.93@2 0.80@15 0.78@25 0.71@28 0.65@31 0.52@38 0.41@45 0.33@52 0.26@59 0.21@66 "
+            // 【2026-11-22 N2-zero 契约变更，非缺陷】gate=true 的完整 paint 不再外推，
+            // 重放序列随之变化（少掉「paint 比 tick 多走一个标称帧」的帧）；下面是本轮实测序列。
+            "0.93@2 0.80@25 0.71@28 0.65@31 0.53@38 0.42@45 0.33@52 0.27@59 0.21@66 "
                 + "0.17@74 0.14@80"),
         new Ev("关#2", false, 910.0, 797.5, 166.0, 852.5, new double[]{0, 100, 50, 0},
             "0.000/23.684 18.572/18.572 30.270/11.699 33.024/2.752 37.342/4.318 44.292/6.954 "
@@ -74,7 +76,8 @@ public final class VFirstFrameClock {
                 + "92.930/6.946 99.855/6.922",
             "7.843 23.595 30.869 33.283 37.813 44.706 51.608 58.456 65.413 72.342 79.583 "
                 + "86.423 93.409",
-            "0.93@8 0.69@24 0.64@31 0.59@33 0.51@38 0.41@45 0.33@52 0.26@58 0.21@65 0.16@72 "
+            // 【2026-11-22 N2-zero 契约变更，非缺陷】同上，金表按不外推的完整 paint 重测。
+            "0.93@8 0.79@24 0.65@31 0.60@33 0.52@38 0.42@45 0.33@52 0.26@58 0.21@65 0.17@72 "
                 + "0.13@80"),
         new Ev("开#1", true, 910.0, 797.5, 166.0, 852.5, new double[]{20, 100, 72, 20},
             "0.000/28.549 24.706/24.705 36.659/11.954 38.733/2.073 43.714/4.982 50.654/6.942 "
@@ -82,7 +85,8 @@ public final class VFirstFrameClock {
                 + "99.265/6.935 106.234/6.971",
             "13.390 30.541 37.044 38.963 43.965 51.048 57.883 64.776 74.084*(1446,202,29,29) "
                 + "78.649 84.976 85.953 92.650 99.500",
-            "0.54@13 1.00@31 0.99@37 0.97@39 0.89@44 0.75@51 0.62@58 0.50@65 0.37@79 0.32@85 "
+            // 【2026-11-22 N2-zero 契约变更，非缺陷】同上，金表按不外推的完整 paint 重测。
+            "0.54@13 0.94@31 0.99@37 0.97@39 0.90@44 0.76@51 0.62@58 0.51@65 0.41@79 0.32@85 "
                 + "0.31@86 0.25@93 0.20@100"),
         new Ev("开#2", true, 166.0, 852.5, 910.0, 797.5, new double[]{72, 20, 20, 100},
             "0.000/12.725 28.831/28.832 41.133/12.302 42.938/1.804 48.191/5.254 55.132/6.939 "
@@ -90,8 +94,9 @@ public final class VFirstFrameClock {
                 + "103.749/6.933 110.696/6.948",
             "8.636 24.497*(0,660,1093,495) 34.656 41.803 43.169 48.555 55.588 62.495 69.438 "
                 + "76.303 83.224 90.166 97.177",
-            "0.54@9 0.94@24 1.00@35 0.99@42 0.97@43 0.89@49 0.75@56 0.62@62 0.50@69 0.40@76 "
-                + "0.32@83 0.25@90 0.20@97"),
+            // 【2026-11-22 N2-zero 契约变更，非缺陷】同上，金表按不外推的完整 paint 重测。
+            "0.54@9 0.94@35 0.99@42 0.98@43 0.90@49 0.76@56 0.62@62 0.51@69 0.41@76 0.32@83 "
+                + "0.26@90 0.20@97"),
     };
 
     // ==================== 解析 ====================
@@ -364,8 +369,10 @@ public final class VFirstFrameClock {
         // R1 + R2 + R3 + R4（最终口径）：大变形帧 ≥ 5/5/8/7（下限沿用旧契约；N1/N2 实测 7/6/9/10），
         // 逐帧比例与 EVENTS 的 m7 金表差 ≤ 0.02。
         // 【2026-11-21 N1/N2 契约变更，非缺陷】金表已从「墙钟步长」时代更新为
-        // 「每拍最多一个标称帧、欠账不补、paint 外推同一上限」下的重放序列；
-        // 旧金表见 git 历史。N1/N2 契约本身由 VNominalStep 守门（含变异测试）。
+        // 「每拍最多一个标称帧、欠账不补」下的重放序列；旧金表见 git 历史。
+        // N1/N2 契约本身由 VNominalStep 守门（含变异测试）。
+        // 【2026-11-22 N2-zero 契约变更，非缺陷】gate=true 的完整 paint 不再额外外推，
+        // EVENTS 的 m7 金表按此重测（少掉「paint 比 tick 多走一个标称帧」的帧）。
         int[] m7Expected = {5, 5, 8, 7};
         for (int i = 0; i < EVENTS.length; i++) {
             Ev e = EVENTS[i];
@@ -480,7 +487,9 @@ public final class VFirstFrameClock {
         Ev e = EVENTS[0];
         double[] gx = new double[4], gy = new double[4], cx = new double[4], cy = new double[4];
 
-        // ---- 5a：外推几何 ≡ 真实多推进 Δ（与 DampedSpring.update 共用同一份公式的证据）----
+        // ---- 5a：gate=true 的完整 paint 不外推；gate=false 仍走纯 R3 外推 ----
+        // 【2026-11-22 N2-zero 契约变更，非缺陷】gate=true 时 paintDelta 直接返回 0，
+        // 所以「paint 外推 5ms ≡ 弹簧真实多推进 5ms」必须改用 gate=false 的夹具验证。
         Object t = newJumpedTrail(e);
         Object ctl = newJumpedTrail(e);
         FirstFrameClockProbe.clockedTick(t, 0.00798, BASE_NS, NOMINAL_DT, MAX_DT, false);
@@ -492,34 +501,61 @@ public final class VFirstFrameClock {
         long t2 = t1 + 5_000_000L;
         boolean full2 = FirstFrameClockProbe.resolvePaintGeometry(t, t2, MAX_DT, PAD, null,
                 PAINTABLE, gx, gy);
-        FirstFrameClockProbe.legacyTick(ctl, 0.005);
-        FirstFrameClockProbe.tickGeometry(ctl, cx, cy);
-        check("AC-5a paint 外推 5ms 的几何 ≡ 弹簧真实多推进 5ms（差 ≤ 1e-6 px）",
+        // gate=true：5ms 后仍画最近 tick 的几何，不额外外推。
+        check("AC-5a gate=true paint 5ms 后仍 = 最近 tick 几何（外推量 0）",
                 full2 && near8(gx, gy, cx, cy, EPS), "");
+        Object ctlAdv = newJumpedTrail(e);
+        FirstFrameClockProbe.legacyTick(ctlAdv, NOMINAL_DT);
+        FirstFrameClockProbe.legacyTick(ctlAdv, 0.005);
+        FirstFrameClockProbe.tickGeometry(ctlAdv, cx, cy);
+        check("AC-5a' gate=true paint 5ms 后 ≠ 弹簧真实多推进 5ms（证明没有外推）",
+                !near8(gx, gy, cx, cy, EPS), "");
 
-        // ---- 5b：外推是纯函数，不修改弹簧状态 ----
-        double[] bx = new double[4], by = new double[4];
-        FirstFrameClockProbe.tickGeometry(t, bx, by);
-        Object t2b = newJumpedTrail(e);
-        FirstFrameClockProbe.clockedTick(t2b, 0.00798, BASE_NS, NOMINAL_DT, MAX_DT, false);
-        FirstFrameClockProbe.markFullPaint(t2b, t1);         // 同一个时钟推进，但从不外推
+        // gate=false（拖选 / 方向键 / 点击）：纯 R3 外推必须原样保留。
+        Object tf = newJumpedTrail(e);
+        Object ctlf = newJumpedTrail(e);
+        FirstFrameClockProbe.clockedTickGated(tf, 0.00798, BASE_NS,
+                NOMINAL_DT, MAX_DT, false, false);
+        FirstFrameClockProbe.legacyTick(ctlf, NOMINAL_DT);
+        FirstFrameClockProbe.resolvePaintGeometry(tf, t1, MAX_DT, PAD, null, PAINTABLE, gx, gy);
+        boolean fullF = FirstFrameClockProbe.resolvePaintGeometry(tf, t2, MAX_DT, PAD, null,
+                PAINTABLE, gx, gy);
+        FirstFrameClockProbe.legacyTick(ctlf, 0.005);
+        FirstFrameClockProbe.tickGeometry(ctlf, cx, cy);
+        check("AC-5a'' gate=false paint 外推 5ms 的几何 ≡ 弹簧真实多推进 5ms（差 ≤ 1e-6 px）",
+                fullF && near8(gx, gy, cx, cy, EPS), "");
+
+        // ---- 5b：外推是纯函数，不修改弹簧状态（gate=false 的纯 R3 路径）----
+        Object b1 = newJumpedTrail(e);
+        Object b2 = newJumpedTrail(e);
+        FirstFrameClockProbe.clockedTickGated(b1, 0.00798, BASE_NS,
+                NOMINAL_DT, MAX_DT, false, false);
+        FirstFrameClockProbe.clockedTickGated(b2, 0.00798, BASE_NS,
+                NOMINAL_DT, MAX_DT, false, false);
+        FirstFrameClockProbe.markFullPaint(b1, t1);
+        FirstFrameClockProbe.markFullPaint(b2, t1);
+        // b1 在 t2 做一次外推 resolve（gate=false：Δ=5ms > 0），b2 不做。
+        // 两者之后的 tick 几何必须逐位相同，才证明 resolve 没有写回弹簧 / 角点。
+        FirstFrameClockProbe.resolvePaintGeometry(b1, t2, MAX_DT, PAD, null, PAINTABLE, gx, gy);
         long tk = t2 + 6_000_000L;
-        FirstFrameClockProbe.clockedTick(t, 0.0069, tk, NOMINAL_DT, MAX_DT, false);
-        FirstFrameClockProbe.clockedTick(t2b, 0.0069, tk, NOMINAL_DT, MAX_DT, false);
-        // 注意 t 在 t2 处多做过一次 resolve，t2b 没有：下一个 tick 的几何必须逐位相同
+        FirstFrameClockProbe.clockedTickGated(b1, 0.0069, tk, NOMINAL_DT, MAX_DT, false, false);
+        FirstFrameClockProbe.clockedTickGated(b2, 0.0069, tk, NOMINAL_DT, MAX_DT, false, false);
+        // 注意 b1 在 t2 多做过一次 resolve，b2 没有：下一个 tick 的几何必须逐位相同
         check("AC-5b paint 外推不改弹簧：之后的 tick 与「从不外推」的对照逐位相同",
-                sameGeometry(t, t2b), "");
+                sameGeometry(b1, b2), "");
         // 同一个 trail：resolve（外推）之前取的 tick 几何 = 之后再取的 tick 几何
         double[] pre1x = new double[4], pre1y = new double[4];
         double[] post1x = new double[4], post1y = new double[4];
-        FirstFrameClockProbe.tickGeometry(t, pre1x, pre1y);
-        FirstFrameClockProbe.resolvePaintGeometry(t, tk + 3_000_000L, MAX_DT, PAD, null,
+        FirstFrameClockProbe.tickGeometry(b1, pre1x, pre1y);
+        FirstFrameClockProbe.resolvePaintGeometry(b1, tk + 3_000_000L, MAX_DT, PAD, null,
                 PAINTABLE, gx, gy);
-        FirstFrameClockProbe.tickGeometry(t, post1x, post1y);
+        FirstFrameClockProbe.tickGeometry(b1, post1x, post1y);
         check("AC-5b resolve 前后 tick 几何逐位相同（外推没写回弹簧 / 角点）",
                 near8(pre1x, pre1y, post1x, post1y, 0.0) && !near8(gx, gy, post1x, post1y, 0.0), "");
 
         // ---- 5c：外推几何（Δ ∈ [0, 1/30]）的包围盒 ⊆ 重绘请求区 ----
+        // 【2026-11-22 N2-zero 契约变更，非缺陷】gate=true 时 paintDelta 恒为 0，
+        // 这组「外推包围盒」检查必须走 gate=false 的纯 R3 路径，否则会被 0 外推变成空转。
         int samples = 0;
         int violations = 0;
         String firstViolation = "";
@@ -541,7 +577,8 @@ public final class VFirstFrameClock {
                                 MAX_DT, PAD, clip, PAINTABLE, ox, oy);
                     }
                 }
-                FirstFrameClockProbe.clockedTick(tr, tick[1] / 1000.0, tickNs, NOMINAL_DT, MAX_DT, false);
+                FirstFrameClockProbe.clockedTickGated(tr, tick[1] / 1000.0, tickNs,
+                        NOMINAL_DT, MAX_DT, false, false);
                 if (!FirstFrameClockProbe.clockActive(tr) || FirstFrameClockProbe.clockAwaiting(tr)) {
                     continue;
                 }
@@ -575,15 +612,21 @@ public final class VFirstFrameClock {
         long u2 = u1 + 4_000_000L;
         FirstFrameClockProbe.resolvePaintGeometry(u, u2, MAX_DT, PAD, null, PAINTABLE, gx, gy);
         double[] lastX = gx.clone(), lastY = gy.clone();
+        // 先来一拍 tick：让候选几何与「上一次完整几何」不同，R4 断言才不空转。
+        FirstFrameClockProbe.clockedTick(u, 0.0069, u2 + 1_000_000L,
+                NOMINAL_DT, MAX_DT, false);
         long u3 = u2 + 2_000_000L;
         boolean partial = FirstFrameClockProbe.resolvePaintGeometry(u, u3, MAX_DT, PAD,
                 new java.awt.Rectangle(0, 0, 10, 10), PAINTABLE, gx, gy);
         check("AC-5d 裁剪区不完整：返回「非完整」且画上一次完整几何（逐位相同）",
                 !partial && sameArr(gx, lastX) && sameArr(gy, lastY), "");
+        // 再来一拍 tick，之后的完整 paint 画出新的 tick 几何（gate=true 不外推）。
+        FirstFrameClockProbe.clockedTick(u, 0.0069, u3 + 1_000_000L,
+                NOMINAL_DT, MAX_DT, false);
         long u4 = u3 + 2_000_000L;
         boolean full4 = FirstFrameClockProbe.resolvePaintGeometry(u, u4, MAX_DT, PAD, null,
                 PAINTABLE, gx, gy);
-        check("AC-5d 之后一次完整覆盖的 paint 画出新的外推几何",
+        check("AC-5d 之后一次完整覆盖的 paint 画出新的 tick 几何",
                 full4 && !sameArr(gx, lastX), "");
         // 不完整的 paint 不能结束 R2 暂停
         Object w = newJumpedTrail(e);
@@ -720,7 +763,9 @@ public final class VFirstFrameClock {
         double[] second = new double[8];
         FirstFrameClockProbe.paintThroughPanel(cfg, trail, tx, ty, PAD, MAX_DT, null,
                 PANEL_W, PANEL_H, second);
-        boolean b = !slotEquals(second, tx, ty);
+        // 【2026-11-22 N2-zero 契约变更，非缺陷】gate=true 的完整 paint 不再外推：
+        // 第二帧仍写回最近 tick 的几何（旧契约这里是「槽位被写成外推几何」）。
+        boolean b = slotEquals(second, tx, ty);
 
         double[] third = new double[8];
         FirstFrameClockProbe.paintThroughPanel(cfg, trail, tx, ty, PAD, MAX_DT,
@@ -731,6 +776,25 @@ public final class VFirstFrameClock {
         FirstFrameClockProbe.paintThroughPanel(cfg, null, tx, ty, PAD, MAX_DT, null,
                 PANEL_W, PANEL_H, legacy);
         boolean d = slotEquals(legacy, tx, ty);
+
+        // ---- gate=false（拖选 / 方向键 / 点击）的面板级纯 R3 外推 ----
+        // 【2026-11-22 N2-zero 契约变更，非缺陷】gate=true 的面板不再外推（AC-7b），
+        // 「resolve 把外推几何写回槽位」这条接线改用 gate=false 夹具继续守门。
+        // 第一次 paint 结束 R2 并锚定时钟；sleep 后的第二次 paint 必须写出与 tick 不同的几何。
+        Object legacyTrail = newJumpedTrail(e);
+        long legacyTickNs = System.nanoTime();
+        FirstFrameClockProbe.clockedTickGated(legacyTrail, 0.00798, legacyTickNs,
+                NOMINAL_DT, MAX_DT, false, false);
+        double[] ltx = new double[4], lty = new double[4];
+        FirstFrameClockProbe.tickGeometry(legacyTrail, ltx, lty);
+        double[] legacyFirst = new double[8];
+        FirstFrameClockProbe.paintThroughPanel(cfg, legacyTrail, ltx, lty, PAD, MAX_DT, null,
+                PANEL_W, PANEL_H, legacyFirst);
+        sleepMs(4);
+        double[] legacySecond = new double[8];
+        FirstFrameClockProbe.paintThroughPanel(cfg, legacyTrail, ltx, lty, PAD, MAX_DT, null,
+                PANEL_W, PANEL_H, legacySecond);
+        boolean e2 = !slotEquals(legacySecond, ltx, lty);
 
         // 审查 L1（2026-11-21 改为机制断言）：面板 clearCorners 必须让 trail 忘掉
         // 上一次完整画出的几何。旧断言「清空后的候选几何 ≠ 清空前画过的几何」在 N2 下
@@ -743,11 +807,16 @@ public final class VFirstFrameClock {
         boolean f = !FirstFrameClockProbe.hasPainted(trail);
 
         long elapsedMs = (System.nanoTime() - tick) / 1_000_000L;
-        if (elapsedMs >= R7_WINDOW_MS) {
-            return false;       // 外推量可能被 MAX_DT 钳平，这次的结果不可信，重试
+        // 【2026-11-22】原来这里判「整段 < 25ms，防止外推被 MAX_DT 钳平」。
+        // gate=true 已不外推，AC-7a/b/c 与耗时无关；仍依赖真实时间的只剩 gate=false 的
+        // 面板外推（e2）—— 只要它有推进就成立，不需要限窗。没推进则重试一次。
+        if (!e2) {
+            return false;
         }
         check("AC-7a 首次完整 paint 经面板：槽位 = tick 几何（Δ=0），并结束 R2 暂停", a, "");
-        check("AC-7b 之后的完整 paint 经面板：槽位被写成外推几何（≠ tick 几何）", b, "");
+        check("AC-7b gate=true 之后的完整 paint 经面板：槽位仍 = 最近 tick 几何（不外推）", b, "");
+        check("AC-7b' gate=false 的面板级纯 R3：第二次 paint 写出外推几何（≠ tick 几何）",
+                e2, "");
         check("AC-7c 裁剪区不完整经面板：槽位 = 上一次完整画出的几何（逐位相同）", c, "");
         check("AC-7d 旧 addQuad 接口经面板：槽位 = 存入的坐标，不外推", d, "");
         check("AC-7e 面板 clearCorners 后 trail 忘掉上一次完整几何（L1 机制）", f,

@@ -369,7 +369,9 @@ final class SpringTrail {
      *   <li>本 trail 不在跨行首帧时钟里：候选 = tick 时刻的四角（与旧逻辑逐位一致）。</li>
      *   <li>在时钟里：候选 = 「最近一次 tick 后的弹簧状态」按闭式解再推进
      *       {@link TrailClock#paintDelta}（暂停期间为 0）。公式与 {@code DampedSpring.update}
-     *       共用 {@code DampedSpring.advance}。</li>
+     *       共用 {@code DampedSpring.advance}。<b>2026-11-22 起 gate=true（N1 生效）时
+     *       {@code paintDelta} 恒为 0</b>，候选就是最近一次 tick 的几何，不再额外外推；
+     *       gate=false（拖选 / 方向键 / 点击）仍按 {@code MAX_DT} 外推。</li>
      *   <li><b>R4</b>：裁剪区没有完整覆盖候选的包围盒 + 辉光余量时，不能出新状态，
      *       只能画「上一次完整画出的几何」，否则同一块像素会一半新一半旧（撕裂）。</li>
      * </ul>
@@ -394,6 +396,7 @@ final class SpringTrail {
                                  java.awt.Rectangle clip, java.awt.Rectangle paintable,
                                  double[] outX, double[] outY) {
         final boolean clocked = clock.isActive();
+        // gate=true 时 paintDelta 返回 0（候选 = 最近 tick 几何）；gate=false 仍外推。
         final double delta = clocked ? clock.paintDelta(paintStartNanos, maxDt) : 0.0;
         for (int i = 0; i < 4; i++) {
             if (clocked) {

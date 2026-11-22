@@ -30,8 +30,9 @@ import java.util.Locale;
  * <ul>
  *   <li>P-1 表头 22 列、列名与文档一致；</li>
  *   <li>P-2 关闭零分配（观测钩子本身）；</li>
- *   <li>P-3 生产入口分别构造出 tick / extrapolated / fallback-old / fixed 四种来源，
- *       且 extrapolated 的坐标 ≠ tick 坐标、fallback-old 的坐标 = 上一次完整画出的坐标；</li>
+ *   <li>P-3 生产入口分别构造出 tick / tick(gate=true 不外推) / fallback-old / fixed 四种来源；
+ *       gate=true 的完整 paint 坐标 = 同帧 tick 快照、外推时长 0（2026-11-22 N2-zero 契约）；</li>
+ *   <li>P-8 gate=false（拖选 / 方向键 / 点击）仍构造出 extrapolated：坐标 ≠ tick 快照、外推时长 &gt; 0；</li>
  *   <li>P-4 paint_seq 与 detail-paints 同号；tick_seq / trail_ordinal 与 detail-quads 对齐；</li>
  *   <li>P-5 辉光开时涂色包围盒严格大于四角包围盒、关时相等；glow_layers 如实；</li>
  *   <li>P-6 写盘 22 列、来源文本正确；</li>
@@ -77,6 +78,8 @@ public final class VPaintedTelemetry {
             check("P-3..P-6 时间窗口：5 次尝试外推都被 MAX_DT 钳平，无法可靠判定", false,
                     "tick→paint 间隔持续过长（机器太忙或计时异常）");
         }
+        // P-8：gate=false 的纯 R3 外推（2026-11-22 N2-zero 契约变更后的 extrapolated 守门）
+        p8();
         finish();
     }
 
@@ -168,8 +171,9 @@ public final class VPaintedTelemetry {
 
     /**
      * 一整段真实时间序列：跨行 jump → tick → 完整 paint（tick）→ sleep → tick → 完整 paint
-     * （extrapolated）→ 不完整 paint（fallback-old）→ 旧接口 paint（fixed）。
+     * （gate=true 下仍是 tick，不外推）→ 不完整 paint（fallback-old）→ 旧接口 paint（fixed）。
      * 全程走生产 updateClocked / paintComponent；测量层用 attachForProbe 挂缓冲。
+     * gate=false 的 extrapolated 接线由 P-8 单独守门。
      *
      * @return false = 整段耗时超窗（外推可能被 MAX_DT 钳平），需要重试
      */
@@ -237,7 +241,10 @@ public final class VPaintedTelemetry {
             FrameDetailTelemetry.quadAdded(0, panel);
             FrameTelemetry.endTick(TRACE, System.nanoTime(), 4_000_000L);
 
-            // ---- paint 2：sleep 后完整覆盖 → 外推 > 0 → extrapolated ----
+            // ---- paint 2：sleep 后完整覆盖。gate=true（文档行数变化的跨行跳变）：
+            //      N2-zero 契约（2026-11-22）下 paintDelta = 0 → 来源 tick，外推时长 0 ----
+            // 【2026-11-22 N2-zero 契约变更，非缺陷】旧契约这里会是 extrapolated；
+            // gate=false 的 extrapolated 用例移到 P-8，不让本段为了旧断言继续外推。
             sleepMs(3);
             long p2 = System.nanoTime();
             FrameTelemetry.onPaintStart(TRACE, graphics(img, null), p2);
@@ -270,14 +277,9 @@ public final class VPaintedTelemetry {
             paintOnce(panel, img, null);
             FrameTelemetry.onPaintEnd(TRACE, System.nanoTime());
 
-            // 【审查 M-2】时间窗判据不用墙钟 25ms 代理（本机 Thread.sleep 粒度 15.6ms，
-            // 三次 sleep 常态超窗 → 假红）。直接判「外推量是否被 MAX_DT 钳平」：
-            // paint2 的外推时长达到上限说明 tick→paint 间隔过长、几何差被压平，
-            // 「extrapolated ≠ tick」的断言不可信，重试。
-            if (b.paintedCount() >= 2
-                    && b.paintedExtrapolateDtNs[1] >= Math.round(MAX_DT * 1_000_000_000.0)) {
-                return false;   // 外推被钳平，本次结果不可信，重试
-            }
+            // 【2026-11-22 N2-zero 契约变更，非缺陷】gate=true 的完整 paint 不再外推，
+            // 前四行的来源与耗时无关；仍依赖真实时间的只有 P-8 的 gate=false 外推用例，
+            // 它有自己的「外推被 MAX_DT 钳平就重试」守卫。
             if (b.paintedCount() < 4) {
                 check("P-3a 四次 paint 各产生一行 painted（共 " + b.paintedCount() + " 行）",
                         false, "paintedCount=" + b.paintedCount());
@@ -285,13 +287,13 @@ public final class VPaintedTelemetry {
             }
             check("P-3a 五次 paint 各产生一行 painted（含 P-4d 场景）", b.paintedCount() == 5,
                     "rows=" + b.paintedCount());
-            check("P-3b 来源序列 = tick / extrapolated / fallback-old / fixed",
-                    b.paintedSource[0] == 0 && b.paintedSource[1] == 1
+            check("P-3b 来源序列 = tick / tick / fallback-old / fixed（gate=true 不外推）",
+                    b.paintedSource[0] == 0 && b.paintedSource[1] == 0
                             && b.paintedSource[2] == 2 && b.paintedSource[3] == 3,
                     "sources=" + b.paintedSource[0] + "," + b.paintedSource[1] + ","
                             + b.paintedSource[2] + "," + b.paintedSource[3]);
-            check("P-3c extrapolated 坐标 ≠ 同帧 tick 几何且外推时长 > 0",
-                    rowDiffersFromQuad(b, 1) && b.paintedExtrapolateDtNs[1] > 0L,
+            check("P-3c gate=true 的完整 paint 坐标 = 同帧 tick 几何且外推时长 = 0",
+                    !rowDiffersFromQuad(b, 1) && b.paintedExtrapolateDtNs[1] == 0L,
                     "dtNs=" + b.paintedExtrapolateDtNs[1]);
             check("P-3d fallback-old 坐标 = 上一次完整 paint 的几何（逐位）",
                     java.util.Arrays.equals(paintedThird, paintedSecond)
@@ -416,8 +418,9 @@ public final class VPaintedTelemetry {
                 check("P-6a detail-painted 写盘成功且全部行 22 列",
                         r.ok && r.paths.length == 7 && colsOk && lines.size() >= 5,
                         "ok=" + r.ok + " lines=" + lines.size());
-                check("P-6b geometry_source 文本 = tick/extrapolated/fallback-old/fixed",
-                        lines.get(1).contains(",tick,") && lines.get(2).contains(",extrapolated,")
+                check("P-6b geometry_source 文本 = tick/tick/fallback-old/fixed"
+                                + "（extrapolated 文本见 P-8c）",
+                        lines.get(1).contains(",tick,") && lines.get(2).contains(",tick,")
                                 && lines.get(3).contains(",fallback-old,")
                                 && lines.get(4).contains(",fixed,"),
                         "");
@@ -462,6 +465,128 @@ public final class VPaintedTelemetry {
         return true;
     }
 
+    // ==================== P-8 gate=false 的纯 R3 外推 ====================
+
+    /**
+     * 【2026-11-22 N2-zero 契约变更，非缺陷】gate=true 的完整 paint 已不再外推（P-3b），
+     * 「外推候选写进槽位 / geometry_source=extrapolated」这条接线改由 gate=false
+     * （拖选 / 方向键 / 点击，阶段 D 判据未通过）继续守门。全走生产
+     * {@code SpringTrail.updateClocked} 六参版与 {@code CaretTrailPanel.paintComponent}。
+     */
+    private static void p8() throws Exception {
+        boolean done = false;
+        for (int attempt = 1; attempt <= 5 && !done; attempt++) {
+            done = p8once();
+        }
+        if (!done) {
+            check("P-8 gate=false 面板级纯 R3：5 次尝试外推都被 MAX_DT 钳平", false,
+                    "tick→paint 间隔持续过长（机器太忙或计时异常）");
+        }
+    }
+
+    /** @return false = 外推被 MAX_DT 钳平，本次结果不可信，重试 */
+    private static boolean p8once() throws Exception {
+        NeovideConfig cfg = config();
+        Object trail = newTrail(cfg);
+        invoke(trail, "setCrossShapeExperiment", new Class<?>[]{boolean.class}, true);
+        invoke(trail, "setLeadingSnap", new Class<?>[]{boolean.class}, false);
+        setTarget(trail, 400, 300, W, H);
+        applyChars(trail, Integer.MAX_VALUE);
+        setTarget(trail, 440, 360, W, H);
+
+        CaretTrailPanel panel = new CaretTrailPanel(cfg);
+        panel.setBounds(0, 0, PANEL_W, PANEL_H);
+        panel.setTraceId(TRACE);
+        Method coverage = CaretTrailPanel.class.getDeclaredMethod("setPaintCoverage",
+                int.class, double.class);
+        coverage.setAccessible(true);
+        coverage.invoke(panel, PAD, MAX_DT);
+        BufferedImage img = new BufferedImage(PANEL_W, PANEL_H, BufferedImage.TYPE_INT_ARGB);
+        panel.beginQuads();
+        panel.addQuad(new double[]{1, 3, 3, 1}, new double[]{1, 1, 3, 3}, 0f);
+        paintOnce(panel, img, null);
+
+        TelemetryDetailBuffers b = new TelemetryDetailBuffers(256, 1024);
+        FrameTelemetry.startForProbe(256);
+        FrameDetailTelemetry.attachForProbe(b);
+        try {
+            long t0 = System.nanoTime();
+            // ---- tick 1：跨行 jump，docLinesChanged=false → gate=false（capDt=0）----
+            FrameTelemetry.beginTick(TRACE, 1, true, true, false, t0, t0, t0, null);
+            FrameDetailTelemetry.tickSpringBegin(1, 0);
+            TrailCorner[] cs = corners(trail);
+            FrameDetailTelemetry.trailBegin(0, 42, 1, 440, 360, W, H, cs, true);
+            updateClockedGated(trail, 0.02, t0, NOMINAL_DT, MAX_DT, false, false);
+            FrameDetailTelemetry.trailEnd();
+            double[] tx = new double[4];
+            double[] ty = new double[4];
+            tickGeometry(trail, tx, ty);
+            panel.beginQuads();
+            addTrailQuad(panel, trail, tx, ty, 1f);
+            FrameDetailTelemetry.quadAdded(0, panel);
+            FrameTelemetry.endTick(TRACE, System.nanoTime(), 8_000_000L);
+
+            // ---- paint 1：完整覆盖 → 结束 R2，时钟锚定到这次 paint ----
+            long p1 = System.nanoTime();
+            FrameTelemetry.onPaintStart(TRACE, graphics(img, null), p1);
+            paintOnce(panel, img, null);
+            FrameTelemetry.onPaintEnd(TRACE, System.nanoTime());
+
+            // ---- tick 2：非 jump，gate=false → 步长按墙钟差（上限 MAX_DT）----
+            sleepMs(3);
+            long t1 = System.nanoTime();
+            FrameTelemetry.beginTick(TRACE, 2, true, true, false, t1, t1, t1, null);
+            FrameDetailTelemetry.tickSpringBegin(1, 1);
+            FrameDetailTelemetry.trailBegin(0, 42, 1, 440, 360, W, H, cs, false);
+            updateClockedGated(trail, 0.004, t1, NOMINAL_DT, MAX_DT, false, false);
+            FrameDetailTelemetry.trailEnd();
+            tickGeometry(trail, tx, ty);
+            panel.beginQuads();
+            addTrailQuad(panel, trail, tx, ty, 1f);
+            FrameDetailTelemetry.quadAdded(0, panel);
+            FrameTelemetry.endTick(TRACE, System.nanoTime(), 4_000_000L);
+
+            // ---- paint 2：sleep 后完整覆盖 → gate=false 仍按纯 R3 外推 ----
+            sleepMs(3);
+            long p2 = System.nanoTime();
+            FrameTelemetry.onPaintStart(TRACE, graphics(img, null), p2);
+            paintOnce(panel, img, null);
+            FrameTelemetry.onPaintEnd(TRACE, System.nanoTime());
+
+            if (b.paintedCount() < 2) {
+                check("P-8a gate=false 两次完整 paint 各产生一行 painted", false,
+                        "rows=" + b.paintedCount());
+                return true;
+            }
+            if (b.paintedExtrapolateDtNs[1] >= Math.round(MAX_DT * 1_000_000_000.0)) {
+                return false;   // 外推被钳平，几何差被压平，重试
+            }
+            check("P-8a gate=false 来源序列 = tick / extrapolated",
+                    b.paintedSource[0] == 0 && b.paintedSource[1] == 1,
+                    "sources=" + b.paintedSource[0] + "," + b.paintedSource[1]);
+            check("P-8b gate=false 外推坐标 ≠ 同帧 tick 几何且外推时长 > 0",
+                    rowDiffersFromQuad(b, 1) && b.paintedExtrapolateDtNs[1] > 0L,
+                    "dtNs=" + b.paintedExtrapolateDtNs[1]);
+
+            Path dir = Files.createTempDirectory("painted-probe-gf-");
+            try {
+                TelemetryDetailWriter.DetailWriteResult r =
+                        TelemetryDetailWriter.write(b, dir, "probe-gf");
+                List<String> lines = Files.readAllLines(r.paths[6], StandardCharsets.UTF_8);
+                check("P-8c geometry_source 文本：extrapolated 行写盘正确",
+                        r.ok && lines.size() >= 3
+                                && lines.get(1).contains(",tick,")
+                                && lines.get(2).contains(",extrapolated,"), "");
+            } finally {
+                deleteRecursively(dir);
+            }
+            return true;
+        } finally {
+            FrameDetailTelemetry.stopForProbe();
+            FrameTelemetry.stopForProbe();
+        }
+    }
+
     // ==================== 生产反射工具（照 E01Replay / VFirstFrameClock） ====================
 
     private static NeovideConfig config() {
@@ -504,6 +629,16 @@ public final class VPaintedTelemetry {
         invoke(trail, "updateClocked",
                 new Class<?>[]{double.class, long.class, double.class, double.class, boolean.class},
                 dt, tickNs, nominal, maxDt, recovery);
+    }
+
+    /** 生产 tick 的六参版：显式给出阶段 D 判据（false = 不启用 N1/N2，0.9.165 语义）。 */
+    private static void updateClockedGated(Object trail, double dt, long tickNs, double nominal,
+                                           double maxDt, boolean recovery,
+                                           boolean docLinesChanged) throws Exception {
+        invoke(trail, "updateClocked",
+                new Class<?>[]{double.class, long.class, double.class, double.class,
+                        boolean.class, boolean.class},
+                dt, tickNs, nominal, maxDt, recovery, docLinesChanged);
     }
 
     private static TrailCorner[] corners(Object trail) throws Exception {
