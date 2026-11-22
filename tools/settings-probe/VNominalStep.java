@@ -374,6 +374,20 @@ public final class VNominalStep {
         check("N1-f2 50ms 兜底：原样使用 providedDt（25ms），不被 N1 截成标称帧",
                 same(geometry(f), geometry(ref))
                         && !FirstFrameClockProbe.clockAwaiting(f), "");
+
+        // 【2026-11-22 审查修复】兜底拍之后的 paint 仍按旧语义外推：
+        // N2-zero 只作用于正常 gate=true 动画，不得改变 recovery / 兜底路径。
+        double[] fx = new double[4];
+        double[] fy = new double[4];
+        boolean fullFallbackPaint = FirstFrameClockProbe.resolvePaintGeometry(
+                f, late + 3 * MS, MAX_DT, PAD, null, PAINTABLE, fx, fy);
+        Object refFallbackPaint = crossJumped();
+        FirstFrameClockProbe.legacyTick(refFallbackPaint, NOMINAL_DT);
+        FirstFrameClockProbe.legacyTick(refFallbackPaint, 0.025);
+        FirstFrameClockProbe.legacyTick(refFallbackPaint, 0.003);
+        check("N1-f2b 50ms 兜底后的 paint 仍外推 3ms（不套用 N2-zero）",
+                fullFallbackPaint && sameApprox(xy(fx, fy), geometry(refFallbackPaint)),
+                "painted=" + fmt(xy(fx, fy)) + " ref=" + fmt(geometry(refFallbackPaint)));
     }
 
     // ==================== N1-f3：recovery 分支原样返回 providedDt ====================
@@ -391,6 +405,19 @@ public final class VNominalStep {
 
         check("N1-f3 recovery 帧：原样使用 providedDt（20ms），不被 N1 截成标称帧",
                 same(got, geometry(ref)), "");
+
+        // 【2026-11-22 审查修复】recovery 拍之后的 paint 仍按旧语义外推。
+        double[] rx = new double[4];
+        double[] ry = new double[4];
+        boolean fullRecoveryPaint = FirstFrameClockProbe.resolvePaintGeometry(
+                t, BASE_NS + 33 * MS, MAX_DT, PAD, null, PAINTABLE, rx, ry);
+        Object refRecoveryPaint = crossJumped();
+        FirstFrameClockProbe.legacyTick(refRecoveryPaint, NOMINAL_DT);
+        FirstFrameClockProbe.legacyTick(refRecoveryPaint, 0.02);
+        FirstFrameClockProbe.legacyTick(refRecoveryPaint, 0.003);
+        check("N1-f3b recovery 后的 paint 仍外推 3ms（不套用 N2-zero）",
+                fullRecoveryPaint && sameApprox(xy(rx, ry), geometry(refRecoveryPaint)),
+                "painted=" + fmt(xy(rx, ry)) + " ref=" + fmt(geometry(refRecoveryPaint)));
     }
 
     // ==================== N1-g：生产接线（标称帧来源） ====================

@@ -84,6 +84,12 @@ final class TrailClock {
      */
     private double capDt;
 
+    /**
+     * 本次 tick 是否走 recovery 或 R2 兜底。两者按既有语义一次性推进 providedDt，
+     * 其后的 paint 必须保留旧的外推行为；下一个正常正步长 tick 清除。
+     */
+    private boolean bypassPaintExtrapolation;
+
     /** 跳变 tick 的开始时刻，只用于 R2 兜底计时。 */
     private long jumpTickNanos;
 
@@ -104,6 +110,7 @@ final class TrailClock {
         active = false;
         awaitingFirstPaint = false;
         capDt = 0.0;
+        bypassPaintExtrapolation = false;
     }
 
     /**
@@ -126,6 +133,7 @@ final class TrailClock {
         }
         active = true;
         awaitingFirstPaint = true;
+        bypassPaintExtrapolation = false;
         jumpTickNanos = tickNanos;
         clockNanos = tickNanos;
         // N1 / N2 的单步上限只属于本次动画：跳变时刷新（判据未通过时写 0 = 不启用），
@@ -156,7 +164,9 @@ final class TrailClock {
         }
         if (recovery) {
             // 长停顿 / 休眠恢复：既有语义（8ms 展开或一次性归位）优先，时钟对齐到现在。
+            // 这一次 recovery 之后的 paint 也保留旧外推，避免 N2-zero 改变 recovery 语义。
             awaitingFirstPaint = false;
+            bypassPaintExtrapolation = true;
             clockNanos = tickNanos;
             return providedDt;
         }
@@ -164,6 +174,7 @@ final class TrailClock {
             if (tickNanos - jumpTickNanos >= FALLBACK_NANOS) {
                 // R2 兜底：不可见编辑器不能冻结。从这一 tick 起恢复，本 tick 沿用调用方的 dt。
                 awaitingFirstPaint = false;
+                bypassPaintExtrapolation = true;
                 clockNanos = tickNanos;
                 return providedDt;
             }
@@ -175,6 +186,8 @@ final class TrailClock {
         if (!(dt > 0.0)) {
             return 0.0;
         }
+        // 正常正步长 tick 之后恢复 N2-zero；recovery / 兜底只影响它们自己的下一次 paint。
+        bypassPaintExtrapolation = false;
         return Math.min(dt, stepCap(maxDt));
     }
 
@@ -188,9 +201,13 @@ final class TrailClock {
     /**
      * R3：本次 paint 应当在「最近一次 tick 后的弹簧状态」上再外推多久（秒）。
      *
-     * <p><b>gate=true（N1 生效，{@code 0 < capDt < maxDt}）</b>：恒返回 0 —— 完整 paint
-     * 只画最近一次 tick 的几何，不再额外外推（2026-11-22 N2-zero 契约）。
+     * <p><b>gate=true（N1 生效，{@code 0 < capDt < maxDt}）</b>：正常动画恒返回 0 ——
+     * 完整 paint 只画最近一次 tick 的几何，不再额外外推（2026-11-22 N2-zero 契约）。
      * 暂停期间（R2）同样为 0。
+     *
+     * <p><b>recovery / 50 ms 兜底</b>：这两个 tick 的既有语义是一次性推进 providedDt；
+     * 其后的第一张 paint 仍按旧逻辑外推（{@link #bypassPaintExtrapolation}），
+     * 避免 N2-zero 改变 recovery / 兜底路径。下一个正常正步长 tick 恢复 N2-zero。
      *
      * <p><b>gate=false（{@code capDt == 0}，拖选 / 方向键 / 点击）</b>：保持 0.9.165 语义，
      * 外推 {@code paintStart − clock}，夹在 {@code [0, maxDt]}。{@code capDt} 非法
@@ -200,7 +217,7 @@ final class TrailClock {
         if (!active || awaitingFirstPaint) {
             return 0.0;
         }
-        if (capDt > 0.0 && capDt < maxDt) {
+        if (capDt > 0.0 && capDt < maxDt && !bypassPaintExtrapolation) {
             // gate=true：完整 paint 只画最近 tick 的几何（N2-zero，2026-11-22）。
             return 0.0;
         }
