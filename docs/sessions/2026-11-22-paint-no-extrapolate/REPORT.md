@@ -1,6 +1,6 @@
 # REPORT · 2026-11-22 · Enter/Backspace 的 paint 不再越过最近 tick（N2-zero）
 
-> 状态：**实现、门禁、同批重放、变异、双审查已完成；未安装、未 push。**
+> 状态：**实现、门禁、同批重放、变异、双审查、安装 0.9.168 已完成；实机验收待用户；未 push。**
 > 分支：`fix/nominal-step`；代码 HEAD：`4052466`（报告提交紧随其后）
 > 交付链：任务书 `b194aa4` → 实现 `e7ec54c` → 审查修复 `4052466`
 > 本轮只做一个行为变量：阶段 D `gate=true` 时，完整 paint 使用最近一次 tick 的几何，不再额外外推；不涉及 P1 两阶段 N1、前缘 28 ms、显示时钟或 P3。
@@ -25,7 +25,7 @@ V-PROBES RESULT: ALL PASS
 
 D0：`D0_EXIT=0`；`git diff --check` 退出码 0。
 
-**未安装、未生成 0.9.168、未 push、未合并 main。** 实机断带是否改善仍必须由用户验收；本轮只证明插件内部绘制几何的额外前跳被压回最近 tick。
+**已安装 0.9.168（`-NoStart`），未 push、未合并 main。** 实机断带是否改善仍必须由用户验收；本轮只证明插件内部绘制几何的额外前跳被压回最近 tick。
 
 ---
 
@@ -193,18 +193,32 @@ D0_EXIT=0
 5. **样本量**：4 个事件、1 个会话、1 套配置（240 Hz、缩放 1.5、`crossShapeExperiment=true`）；不能外推到拖选、方向键、单行输入、其它 fps / preset。
 6. **AC-1 的 1e-6 字面值未达**：见 5.1。
 7. **`capDt` 非法值**：NaN / ≥maxDt 无专用探针。
-8. **安装与实机验收未做**：本轮没有生成或安装 0.9.168。
+8. **实机验收未做**：0.9.168 已安装，但屏幕断带、动画时长与拖选手感仍需用户实测。
 
 ---
 
 ## 10. 阶段 D：安装与实机验收
 
-**本轮未安装。** 按任务书，只有用户明确回复「已保存，装吧」才进入：
+用户确认「已保存，装吧」后已完成安装。
 
-1. `build\install.ps1 -Version 0.9.168 -DryRun`，先看备份/丢弃清单与结构指纹；
-2. 确认 IDEA 文件已保存后 `-NoStart` 安装；
-3. 读 jar 内 `META-INF/plugin.xml` 确认 `<version>0.9.168</version>`，记录 jar SHA256、配置恢复数、结构指纹；
-4. 用户实机：Enter×4 + Backspace×3、鼠标拖选约 15 秒，逐字记录反馈；若更差或拖选退化，停下，不自行换方案。
+### 10.1 安装记录
+
+- 版本：`0.9.168`
+- 命令：`build\install.ps1 -Version 0.9.168 -BaseJar D:\deepseekwork\neovim-cursor-pr\dist\jetbrains-neovide-cursor-0.9.14-conclusion.jar -NoStart`
+- 安装 jar：`%APPDATA%\JetBrains\IntelliJIdea2026.1\plugins\neovide-cursor-pawamamama\lib\jetbrains-neovide-cursor-0.9.8.jar`
+- jar 内版本：`0.9.168`；兼容区间：`since-build 242 ~ until-build 261.*`
+- jar SHA256：`cac8502b00eb8b661d704805bc28837fd3275a4d0e4be6b12aa4314382d91ab1`
+- 个人配置备份：`D:\deepseekwork\_config-backup\personal-state-20261122-200439.json`
+- 配置还原：**10/10 个字段，丢弃 0**
+- `-NoStart`：未自动启动 IDEA，下次手动打开时生效
+
+### 10.2 待用户实机验收
+
+1. 打开 IDEA，确认插件版本行显示 `0.9.168`；
+2. Enter×4 + Backspace×3，各观察 1–2 秒；
+3. 鼠标拖选上下来回约 15 秒；
+4. 逐字记录：断带是否变化、动画时长是否变化、拖选是否退化、是否出现新的跳变/冻结；
+5. 若更差或拖选退化，停下并报告，不自行换方案。
 
 ---
 
@@ -214,6 +228,7 @@ D0_EXIT=0
 - `b194aa4`：任务书
 - `e7ec54c`：N2-zero 实现与四个探针迁移
 - `4052466`：recovery / 兜底 paint 语义修复与新增断言
-- **未 push、未合并 main、未安装、未删 `.scratch/`。**
+- `7ff588c`：实验报告
+- **已安装 0.9.168（`-NoStart`）；未 push、未合并 main、未删 `.scratch/`。**
 
 工作树中 `.scratch/` 仍为未跟踪证据目录；上一轮 `docs/sessions/2026-11-22-duration-tradeoff/REPORT.md` 未被本轮修改或暂存。
