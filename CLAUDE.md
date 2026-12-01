@@ -11,7 +11,7 @@
 
 JetBrains IDE 插件（Java 21，IntelliJ Platform 2.x），Neovide 风格的光标拖尾：
 四角各挂一个阻尼弹簧，按运动方向分配时长，把规整矩形拉成平行四边形。
-**版本 / 探针数 / 工作区状态只看 §二**，不要在这里再抄一份（`VDocCheck` 守三处一致）。
+**状态快照看 `docs/STATE.md`；三处状态块由 `VDocCheck` 守门**，不要在这里再抄一份。
 
 ## 四条命令（可直接粘贴，PowerShell 7）
 
@@ -67,7 +67,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File build\offline-build.ps1 -Version <
 
 | 想知道 | 看 |
 |---|---|
-| 现状（版本 / 探针数 / 工作区） | **本文件 §二**（唯一真值） |
+| 现状（版本 / 探针数 / 工作区） | `docs/STATE.md`（P0 实测）+ 本文件 §二（`VDocCheck` 守卫） |
 | 为什么这么规定（14 条纪律） | `docs/WORK-DISCIPLINE.md` |
 | 每次按什么顺序做（五步展开） | `docs/WORKFLOW.md` |
 | 待办 / 已放弃方向 | `docs/NEXT-STEPS.md` |
@@ -949,9 +949,7 @@ ls tools/settings-probe/V*.java | wc -l
 pwsh -NoProfile -ExecutionPolicy Bypass -File tools/settings-probe/build-v-probes.ps1 -Repo <你的目录>
 ```
 
-**还有一个已知缺口**：`git tag` 停在 `v0.9.127`（`v0.9.126` / `v0.9.127` 已打），
-而实际已装 **0.9.131**（2026-11-04 实测）—— `0.9.128~0.9.131` 没有 tag。
-补 tag 需要逐个确认版本对应的 commit，是独立工作。**在那之前，不要用 tag 判断版本。**
+**tag 现状**：`v0.9.168` 已打并指向发布提交（完整哈希用 `git rev-list -n1 v0.9.168` 核对，不在文档写死）；0.9.128–0.9.167 未逐个打 tag。不要用 tag 判断已装版本。
 
 写完这份文档我核对时发现**自己写错两处**（探针通过数、两份文档行数），
 已修正。这不是谦虚 —— 是想说明这条规则的强度：

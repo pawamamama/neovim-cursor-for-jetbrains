@@ -5,7 +5,7 @@
 > `crossShapeExperiment` 仍是实验开关，默认关，不建议日常使用。
 > 版本 / 探针数 / 工作区等状态真值一律看 `docs/STATE.md`（P0 实测）与 `CLAUDE.md` §二（门禁守卫） · 当前分支是否同步用
 > `git rev-list --left-right --count fork/main...HEAD` 核实（**不写死 hash**）· v0.9.168 已打 tag；历史 tag 不要用于判断已装
-> 本文最后更新：2026-11-21
+> 本文最后更新：2026-12-01
 >
 > **下一阶段不是继续调动画参数，而是先做 IntelliJ / Swing 绘制瓶颈调查。**
 > 研究设计见 [design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md](design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md)；
