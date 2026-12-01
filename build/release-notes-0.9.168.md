@@ -1,7 +1,8 @@
 # Neovide Cursor 0.9.168
 
-> 状态：**发布资料草稿（release-ready 准备），尚未发布** —— 未 push、未打 tag、未创建 GitHub Release。
-> 生成日期：2026-12-01。版本内容以候选分支 `fix/nominal-step` 为准；发布 jar 必须从最终 HEAD 重建并重新核对。
+> 状态：**已发布** —— v0.9.168 tag 已推送，GitHub Release 已创建。
+> 生成日期：2026-12-01。版本内容以发布提交 `dafffb6` 为准；发布资产由源码提交 `bbdaeb9` 构建；
+> 之后的 docs-only 提交只改文档，不改 jar 代码。
 > 本文只描述「改了什么」，**不等于「问题已解决」**；所有已知限制见 §3。
 
 ---
@@ -173,9 +174,9 @@ JetBrains IDE 的 Neovide 风格光标拖尾：光标移动时不是整块平移
 
 ## 5. 安装与升级
 
-- 发布包：实际候选为 `dist/neovide-cursor-0.9.168-release.jar`，必须由最终发布的 HEAD 重新构建。
-  不带 `-release` 后缀的同版本旧 jar（如 `dist/neovide-cursor-0.9.168.jar`）是旧构建，**不得用于发布**；
-  发布一律以 `-release` 后缀的实际构建文件为准。
+- GitHub Release 资产是 `dist/neovide-cursor-0.9.168-release-main.jar`；
+  候选 worktree 的 `dist/neovide-cursor-0.9.168-release.jar` 仅用于本地对照，**不是已发布资产**；
+  不带 `-release` 后缀的旧 jar（如 `dist/neovide-cursor-0.9.168.jar`）是旧构建，**不得用于发布**。
 - 文件名恒为 `jetbrains-neovide-cursor-0.9.8.jar`（IDE 加载机制要求），
   **判断版本请读 jar 内 `META-INF/plugin.xml` 的 `<version>`，不要看文件名。**
 - 本机安装脚本会先备份个人配置，安装后全量还原；如发现配置丢失，按真 bug 排查，不要用「脚本清空」解释。
