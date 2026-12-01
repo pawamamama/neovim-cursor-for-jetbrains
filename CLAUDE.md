@@ -168,7 +168,8 @@ ui/         19 文件  绘制 + 帧调度 + Tools 菜单
    2026-11-04 与 2026-11-09 已两次因「重写状态块时顺手改了行格式」破契约，不要有第三次。
 
 ```
-版本         v0.9.165（0.9.164 + detail-painted 第七条遥测流 / 跨行 A-like 对照取证 / 拉伸上限对齐上游 100；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
+版本         v0.9.168（0.9.164 + detail-painted 第七条遥测流 / 跨行 A-like 对照取证 / 拉伸上限对齐上游 100；IDEA 2026.1 读 jar 内 META-INF/plugin.xml —— 文件名恒为 0.9.8.jar）
+             2026-12-01：0.9.168 已发布（tag v0.9.168 / GitHub Release 已公开）；以下 2026-11-16~21 段落为历史记录，勿当现状。状态真值见 docs/STATE.md；三处状态块仍由 VDocCheck 守卫。
              2026-11-21：`fix/nominal-step` 分支**已安装 0.9.167**（阶段 D：N1/N2 只对
              「跳变那一刻文档行数变化」的跨行跳变启用 —— Enter/Backspace；拖选 / 方向键 /
              点击恢复 0.9.165 逐位行为。jar 内版本 0.9.167；实机验收待用户执行。
@@ -185,18 +186,19 @@ ui/         19 文件  绘制 + 帧调度 + Tools 菜单
              14 列不变；0.9.163 起 detail-quads 记录的是 tick 时刻几何，不再等于 paint 实际画出的几何。
              0.9.160 仍是手感开发基线；用户 2026-11-14 验收："比之前好但整体不是最终目标"。
              PyCharm 2025.2 装的是**上游 0.6.0**，用于对比，不是本地版 —— 见 docs/UPSTREAM-COMPARE-2026-11-02.md。
-             git tag 停在 v0.9.127（0.9.128 起未打 tag）—— **不要用 tag 判断已装版本**。
+             tag 现状用 git tag 核实（v0.9.168 已打；历史 tag 不要用于判断已装版本）。
 HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过期一次）
 远程         fork/main 与本机 HEAD 是否同步，**用命令核实，不在此写快照数字**：
              git rev-list --left-right --count fork/main...HEAD  → 输出 0 0 表示已同步；
              左边的 0 = 远程没有本地缺的提交，右边 = 本地未 push 的提交数
              ⚠️ 推送必须走 SSH：https 经本机代理 127.0.0.1:7897 会 TLS 中途断开
              （`error:0A000126 SSL unexpected eof`），绕过代理直连 443 也会超时。
-             fork 的 remote 已改成 git@github.com:...，`git push fork main` 即可。
-工作区       @verified 2026-11-14：主仓库在 main；worktree **7 个**（实测），清单与建议见
+             fork 的 remote 已改成 git@github.com:...。
+             推送用显式 ssh:// URL；不要用裸 git push fork（全局 insteadOf 会改写 HTTPS）。
+工作区       @verified 2026-11-14：主仓库在 main；worktree **12 个**（实测），清单与建议见
              `docs/sessions/2026-11-14-engineering-baseline/WORKSPACE-INVENTORY.md` —— **不要 reset / checkout / clean**
 D0 门禁      @verified 2026-11-14：core/NeovideConfig.java 零 diff（D0_EXIT=0）
-探针         132 个 V*.java / 147 个 *.java / 56 个源码 / **131 个注册探针**（2026-11-21 本 worktree 实测 @verified；
+探针         132 个 V*.java / 147 个 *.java / 56 个源码 / **131 个注册探针**（2026-12-01 本 worktree 实测 @verified；
              本轮新增 `VDragScope`（阶段 D：N1/N2 判据 = 文档行数变化；64 条断言），
              另有 `VNominalStep`（跨行动画 N1/N2：每拍最多一个标称帧、欠账不补），契约变更非缺陷）；
              最近一次门禁见 `docs/sessions/2026-11-21-drag-scope/REPORT.md`；
@@ -802,6 +804,7 @@ RGB 换成色相循环  -> 140 行死代码 + 功能与名字对不上
 | 文档 | 内容 | 行数 |
 |---|---|---|
 | **本文件** | 接手入口（顶部是执行摘要） | — |
+| `docs/STATE.md` | **P0 状态实测快照**（版本 / tag / Release / worktree / 探针，均附复核命令） | — |
 | `docs/ARCHITECTURE.md` | **当前真实调用链 / 模块边界 / MAX_DT 职责** | 357 |
 | `docs/CHANGE-CONTRACT.md` | **每轮任务的权限、必跑检查与停止条件** | 176 |
 | `docs/WORKFLOW.md` | **五步工作流**（每次按顺序做什么） | 129 |

@@ -1,10 +1,10 @@
 # 下一步做什么
 
-> 状态：**已装 0.9.167（仅 `fix/nominal-step` 分支；实机验收待执行）**；
+> 状态：**0.9.168 已发布（tag/Release 已公开；实机验收仍待用户）**；
 > 0.9.166 已由用户验收 Enter/Backspace；0.9.160 仍是手感开发基线（用户 2026-11-14 验收："比之前好但整体不是最终目标"）。
 > `crossShapeExperiment` 仍是实验开关，默认关，不建议日常使用。
-> 版本 / 探针数 / 工作区等状态真值一律看 `CLAUDE.md` §二 · 当前分支是否同步用
-> `git rev-list --left-right --count fork/main...HEAD` 核实（**不写死 hash**）· tag 停在 v0.9.127（0.9.128 起未打）
+> 版本 / 探针数 / 工作区等状态真值一律看 `docs/STATE.md`（P0 实测）与 `CLAUDE.md` §二（门禁守卫） · 当前分支是否同步用
+> `git rev-list --left-right --count fork/main...HEAD` 核实（**不写死 hash**）· v0.9.168 已打 tag；历史 tag 不要用于判断已装
 > 本文最后更新：2026-11-21
 >
 > **下一阶段不是继续调动画参数，而是先做 IntelliJ / Swing 绘制瓶颈调查。**
@@ -27,7 +27,7 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | **v0.9.165**（0.9.164 + detail-painted 遥测流 / 跨行 A-like 对照取证 / 拉伸上限对齐上游 100；PyCharm 2025.2 装的是上游 0.6.0，用于对比。读 jar 内 `META-INF/plugin.xml` 确认，不是文件名） |
+| 版本 | **v0.9.168**（已发布；tag v0.9.168 / GitHub Release 已公开；读 jar 内 `META-INF/plugin.xml` 确认，不是文件名） |
 | 探针文件 | **132 个 `V*.java`**（全部 .java 147 个、56 个源码文件、131 个注册进门禁；2026-11-21 本 worktree 实测。新增 `VDragScope`（阶段 D：N1/N2 判据 = 文档行数变化）与 `VNominalStep`（跨行动画 N1/N2），契约变更非缺陷） |
 | 其余项 | 见 `CLAUDE.md` §二（版本 / 探针数 / 工作区 / D0 / 门禁结果） |
 
@@ -357,6 +357,6 @@ TR（前缘单角）   2.11     7.43    11.58
 
 | 项 | 现状 |
 |---|---|
-| `git tag` | 停在 `v0.9.127`；实际已装 **0.9.160**，中间版本无 tag。**不要用 tag 判断已装版本**；补 tag 需逐个确认版本对应提交，是独立工作 |
-| 探针总数 | **123 个** `V*.java`（2026-11-09 新增 `VDeleteLag`；此前新增 `VInputCommit` / `VFadeTick` / `VFadePreview` / `VMultiCursorFix` / `VTypingSpan` / `VCadence` / `VScheduler` / `VShortSnap` / `VFocusSnap`），文档数字已由 `VDocCheck` 纳入门禁 |
-| `CLAUDE.md` 状态数字 | 已同步为 0.9.127 / 121 个探针；**提交号一律写「见 `git log -1`」**，不写死 hash |
+| `git tag` | 实际已装 **0.9.168（2026-12-01）**；v0.9.168 已打 tag；历史 tag 不要用于判断已装版本；补历史 tag 需逐个确认版本对应提交，是独立工作 |
+| 探针总数 | **132 个** `V*.java`（131 个注册进门禁）；2026-12-01 本 worktree 实测，文档数字已由 `VDocCheck` 纳入门禁 |
+| `CLAUDE.md` 状态数字 | 已同步为 0.9.168 / 132 个探针（131 个注册）；**提交号一律写「见 `git log -1`」**，不写死 hash |

@@ -27,6 +27,7 @@
 
 | 文档 | 行数 | 内容 |
 |---|---|---|
+| [STATE.md](STATE.md) | 48 | **P0 状态实测快照**（版本 / tag / Release / worktree / 探针，附复核命令） |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 357 | **当前真实调用链 / 模块边界 / MAX_DT 职责 / 已验证 vs 待验证** |
 | [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md) | 176 | **每轮任务的权限、必跑检查与停止条件** |
 | [SCENARIOS.md](SCENARIOS.md) | 182 | **S01–S08 + E01 真实场景目录**（手工，未自动化） |
