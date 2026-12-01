@@ -17,7 +17,7 @@
 > ls *.md | wc -l                                # 根目录（不能用 git ls-files '*.md' 代替）
 > ```
 > 三个坑：① git 的 pathspec glob **跨目录分隔符也匹配**，`git ls-files 'docs/*.md'`
-> 会把 `docs/**` 全算上（183 条，不是顶层的 23 条）；② `git ls-files` 只数**已跟踪**文件，
+> 会把 `docs/**` 全算上（246 条，不是顶层的 29 条）；② `git ls-files` 只数**已跟踪**文件，
 > 未提交的新 PROMPT / REPORT 不计入，所以数字要在提交之后再核；③ 数总数时别漏
 > `tools/mask-analyzer/README.md` 这类不在 `docs/` 下的 md。
 
