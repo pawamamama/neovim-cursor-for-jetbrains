@@ -1,13 +1,13 @@
 # 文档索引
 
-> 本项目有 **281 个** git 跟踪的 md 文件，其中 **126 份在 `docs/archive/`**，**其余 155 份**在活跃目录。
+> 本项目有 **282 个** git 跟踪的 md 文件，其中 **126 份在 `docs/archive/`**，**其余 156 份**在活跃目录。
 >
-> 分布（2026-12-01 实测）：根 6 + `docs/` 顶层 28 + `docs/design/` 12 + `docs/sessions/` 76
-> + `docs/upstream/` 3 + `plans/` 18 + `build/` 10 + `tools/` 2 = 155。
+> 分布（2026-12-01 实测）：根 6 + `docs/` 顶层 29 + `docs/design/` 12 + `docs/sessions/` 76
+> + `docs/upstream/` 3 + `plans/` 18 + `build/` 10 + `tools/` 2 = 156。
 >
 > **只读下面标为「必读」的，其他按需查。** 归档目录里的东西**不是现状**。
 >
-> 最后更新：2026-12-01（登记 2026-11-22 三份会话）
+> 最后更新：2026-12-01（登记 2026-11-22 三份会话 + 2026-11-21 drag-scope）
 
 > **计数口径（写之前先跑，不要手抄上一版）**：
 > ```
@@ -41,6 +41,7 @@
 | [sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md](sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md) | 100 | **给决策会话的交接**：本轮改了什么、门禁出错的真相、下一轮该生成什么 |
 | [START-HERE.md](../START-HERE.md) | 234 | **导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么 |
 | [WORK-DISCIPLINE.md](WORK-DISCIPLINE.md) | 747 | **动手前必读**。13 条编号纪律 + 13 个专题（四-B~四-M） |
+| [PROJECT-DECISIONS.md](PROJECT-DECISIONS.md) | 232 | **用户拍板的产品 / 流程决策记录**（AI 不得自行改判；遇到取舍先读这里） |
 | [PARAMETER-MAP.md](PARAMETER-MAP.md) | 205 | 每个参数是否跟随预设，含字段归属表 |
 | [NEXT-STEPS.md](NEXT-STEPS.md) | 360 | 待办 / 已完成 / 已放弃方向（状态真值看 `CLAUDE.md` §二） |
 
@@ -62,6 +63,7 @@
 | 2026-11-22 | [2026-11-22-paint-no-extrapolate](sessions/2026-11-22-paint-no-extrapolate/) | `P+R` | 0.9.168 N2-zero：gate=true 的完整 paint 不再外推，recovery / 50 ms 兜底保留旧语义；同批四事件 tick 侧逐位不变，相邻完整 paint 最大内部几何位移 550.67/378.24/460.35/392.17 → 330.59 px；AC-1 字面 1e-6 未达（实测 0.000887–0.000975 px）；已安装 0.9.168，实机验收待用户，未 push |
 | 2026-11-22 | [2026-11-22-telemetry-167](sessions/2026-11-22-telemetry-167/) | `仅 R` | 0.9.167 只测量：Enter/Backspace 的 100 ms 动画墙钟 `wall100` 中位 103.0 → 141.2 ms（+37%），主因是 N1 丢弃时间（净 N1 全程中位 61.1 ms），不是 R4 定格帧；与 0.9.166 代码路径逐位一致，额外变长来自该会话 EDT 更卡；`dt_ns` 早于 N1/N2 上限，不能直接当弹簧步长 |
 | 2026-11-22 | [2026-11-22-duration-tradeoff](sessions/2026-11-22-duration-tradeoff/) | `P+R` | 只读离线取舍：A（gate 时慢角 100→85 ms）tick 侧收敛 318.0 → 280.5 ms（paint 侧 276.5 ms），最大单拍不变，代价是尾巴变短、斜度约减半；B（tick 上限 2 帧）`wall100` 省 20.7 ms 但卡顿后单拍跳到 452–575 px；C（累计丢弃上限）有「大跳变回归」风险；**没有 go/no-go，需用户裁决**；独立审查 1 个 HIGH（单调性断言取 min 会假绿）已修正 |
+| 2026-11-21 | [2026-11-21-drag-scope](sessions/2026-11-21-drag-scope/) | `P+R` | N1/N2 收窄到「跳变那一刻文档行数变化」的跨行跳变：Enter/Backspace 保持 0.9.166，拖选 / 方向键 / 点击回到 0.9.165 逐位行为（0.000 px）；`VDragScope` 64 条、D0=0；已安装 0.9.167，实机验收待用户，未 push |
 | 2026-11-21 | [2026-11-21-nominal-step](sessions/2026-11-21-nominal-step/) | `仅 P` | 待执行（试装 0.9.166，仅分支 `fix/nominal-step`）：跨行动画卡顿后每拍最多喂一个标称帧、超出时间丢弃不记账（N1），paint 外推上限同为一个标称帧（N2）；用户要求先改后实机试，拖选变差则收窄到 Enter/Backspace；理论最大单步 100ms 角 123.3→28.4px |
 | 2026-11-20 | [2026-11-20-first-paint-wallclock](sessions/2026-11-20-first-paint-wallclock/) | `仅 P` | 待执行（0.9.165→0.9.166）：决策会话裁决 D′-S1——第一次完整 paint 按墙钟、从跳变 tick 起算求姿势；**先做离线门槛（cur/dp/A × 4 类录制，go/no-go 先写死），通过才实现**；不消除 EDT 停顿，也不让后续 2–3 次 paint 各画不同姿势；D（后台直绘）本轮不做 |
 | 2026-11-20 | [2026-11-20-paint-stall-investigation](sessions/2026-11-20-paint-stall-investigation/) | `其他` | 只有 PROMPT v3 与 `FINAL-REPORT.md`（审查修正版 `338dc5b`，**子会话调查未验收**）：Enter/Backspace 断带＝EDT 排队 9–24ms + 第一次完整 paint 只画首帧 90.3px + R4 回退；`raw_dt` 25.29ms 是墙钟不是 dt；IDEA 实机未验证 |
@@ -97,6 +99,8 @@
 | 2026-11-05 | [2026-11-05-cross-shape-experiment](sessions/2026-11-05-cross-shape-experiment/) | `P+R` | 交付默认关的设备级「跨行形状实验」开关：独立四档公式接管跨行，不读 `trailSize` |
 | 2026-11-05 | [2026-11-05-doc-handoff](sessions/2026-11-05-doc-handoff/) | `其他` | 只有 `HANDOFF-TO-DECISION.md`：记录双会话流程落地与当时 6 个文档提交（**无 PROMPT/REPORT**） |
 | 2026-11-05 | ~~2026-11-05-cross-line-density~~ | `空` | **空目录**（0 个文件、0 条 git 跟踪），2026-11-10 已删除（无链接，勿恢复） |
+
+> 未跟踪会话（待 P1/P2 决定入库或忽略，未计入 38/76）：2026-11-15-e01-mask-align（P+R）、2026-11-17-leading-snap-typing（仅 P）、2026-11-21-reset-replay（REPORT-TO-DECISION）、2026-11-21-timeline-consolidation（REPORT）。
 
 ---
 

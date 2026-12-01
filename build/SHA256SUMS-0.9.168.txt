@@ -4,8 +4,8 @@
 # zip 内 entry name + CRC 三者完全一致（各 124 项，逐项比对相同），文件级 SHA 不同。
 #
 # 来源：
-#   neovide-cursor-0.9.168-release-main.jar = 仓库根 dist/（由 main HEAD 重建，发布用）
-#   neovide-cursor-0.9.168-release.jar      = 候选 worktree sharp-heisenberg-87e479 的 dist/（发布用）
+#   neovide-cursor-0.9.168-release-main.jar = 仓库根 dist/（源码提交 bbdaeb9 构建，发布用）
+#   neovide-cursor-0.9.168-release.jar      = 候选 worktree sharp-heisenberg-87e479 的 dist/（本地对照，不是发布资产）
 #   jetbrains-neovide-cursor-0.9.8.jar      = 本机已安装 jar
 #                                             （%APPDATA%\JetBrains\IntelliJIdea2026.1\plugins\neovide-cursor-pawamamama\lib\），
 #                                             仅用于本机核对，不是发布产物

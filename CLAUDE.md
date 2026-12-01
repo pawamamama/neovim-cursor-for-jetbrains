@@ -676,6 +676,8 @@ TR（前缘单角）   2.11     7.43    11.58
 完整数据见 `docs/archive/reports/LEADING-SNAP-ISSUES-2026-11-01.md` 与
 `docs/archive/decisions/LEADING-SNAP-DECISION-2026-11-01.md`。
 
+> 以下为 2026-11-01 历史记录，2026-11-08 已重新接线（TrailCorner.java:481/607、VLeadingSnap L-21/L-22 为准）。
+
 **回退保留的壳子（能勾、能记住，但不影响行为）**：
 1. State 字段 `leadingSnap = false` / `SettingsField.build()`（`bools` 组，runtimeSwitch=true）/
    `copyFrom()` / `loadState()` —— 持久化链路完整。
@@ -805,6 +807,7 @@ RGB 换成色相循环  -> 140 行死代码 + 功能与名字对不上
 | `docs/WORKFLOW.md` | **五步工作流**（每次按顺序做什么） | 129 |
 | `docs/SESSION-PROTOCOL.md` | **决策 / 执行会话**的交接协议与模板 | 170 |
 | `docs/WORK-DISCIPLINE.md` | **14 条纪律**，动手前必读 | 747 |
+| `docs/PROJECT-DECISIONS.md` | **用户拍板的产品 / 流程决策记录**（AI 不得自行改判） | 232 |
 | `docs/PARAMETER-MAP.md` | 每个参数是否跟随预设 | 205 |
 | `docs/SCENARIOS.md` | S01–S08 真实场景目录（手工，未自动化） | 167 |
 | `docs/NEXT-STEPS.md` | 待办与已放弃方向 | 360 |
