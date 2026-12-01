@@ -1,13 +1,13 @@
 # 文档索引
 
-> 本项目有 **237 个** git 跟踪的 md 文件，其中 **126 份在 `docs/archive/`**，**其余 111 份**在活跃目录。
+> 本项目有 **281 个** git 跟踪的 md 文件，其中 **126 份在 `docs/archive/`**，**其余 155 份**在活跃目录。
 >
-> 分布（2026-11-14 实测）：根 6 + `docs/` 顶层 26 + `docs/design/` 11 + `docs/sessions/` 37
-> + `docs/upstream/` 3 + `plans/` 18 + `build/` 9 + `tools/mask-analyzer/` 1 = 111。
+> 分布（2026-12-01 实测）：根 6 + `docs/` 顶层 28 + `docs/design/` 12 + `docs/sessions/` 76
+> + `docs/upstream/` 3 + `plans/` 18 + `build/` 10 + `tools/` 2 = 155。
 >
 > **只读下面标为「必读」的，其他按需查。** 归档目录里的东西**不是现状**。
 >
-> 最后更新：2026-11-20
+> 最后更新：2026-12-01（登记 2026-11-22 三份会话）
 
 > **计数口径（写之前先跑，不要手抄上一版）**：
 > ```
@@ -54,11 +54,14 @@
 > 完整性标记：`P+R` = PROMPT + REPORT 齐全 / `仅 R` = 只有 REPORT / `仅 P` = 只有 PROMPT /
 > `其他` = 只有交接文档 / `空` = 目录里没有文件。
 >
-> 计数口径：`ls -d docs/sessions/*/ | wc -l`（当前 **28 个目录**）·
-> `git ls-files 'docs/sessions/*.md' | wc -l`（当前 **37 份 md**）。
+> 计数口径：`ls -d docs/sessions/*/ | wc -l`（当前 **38 个目录**）·
+> `git ls-files 'docs/sessions/*.md' | wc -l`（当前 **76 份已跟踪 md**）。
 
 | 日期 | 目录 | 完整 | 一句话结论 |
 |---|---|---|---|
+| 2026-11-22 | [2026-11-22-paint-no-extrapolate](sessions/2026-11-22-paint-no-extrapolate/) | `P+R` | 0.9.168 N2-zero：gate=true 的完整 paint 不再外推，recovery / 50 ms 兜底保留旧语义；同批四事件 tick 侧逐位不变，相邻完整 paint 最大内部几何位移 550.67/378.24/460.35/392.17 → 330.59 px；AC-1 字面 1e-6 未达（实测 0.000887–0.000975 px）；已安装 0.9.168，实机验收待用户，未 push |
+| 2026-11-22 | [2026-11-22-telemetry-167](sessions/2026-11-22-telemetry-167/) | `仅 R` | 0.9.167 只测量：Enter/Backspace 的 100 ms 动画墙钟 `wall100` 中位 103.0 → 141.2 ms（+37%），主因是 N1 丢弃时间（净 N1 全程中位 61.1 ms），不是 R4 定格帧；与 0.9.166 代码路径逐位一致，额外变长来自该会话 EDT 更卡；`dt_ns` 早于 N1/N2 上限，不能直接当弹簧步长 |
+| 2026-11-22 | [2026-11-22-duration-tradeoff](sessions/2026-11-22-duration-tradeoff/) | `P+R` | 只读离线取舍：A（gate 时慢角 100→85 ms）tick 侧收敛 318.0 → 280.5 ms（paint 侧 276.5 ms），最大单拍不变，代价是尾巴变短、斜度约减半；B（tick 上限 2 帧）`wall100` 省 20.7 ms 但卡顿后单拍跳到 452–575 px；C（累计丢弃上限）有「大跳变回归」风险；**没有 go/no-go，需用户裁决**；独立审查 1 个 HIGH（单调性断言取 min 会假绿）已修正 |
 | 2026-11-21 | [2026-11-21-nominal-step](sessions/2026-11-21-nominal-step/) | `仅 P` | 待执行（试装 0.9.166，仅分支 `fix/nominal-step`）：跨行动画卡顿后每拍最多喂一个标称帧、超出时间丢弃不记账（N1），paint 外推上限同为一个标称帧（N2）；用户要求先改后实机试，拖选变差则收窄到 Enter/Backspace；理论最大单步 100ms 角 123.3→28.4px |
 | 2026-11-20 | [2026-11-20-first-paint-wallclock](sessions/2026-11-20-first-paint-wallclock/) | `仅 P` | 待执行（0.9.165→0.9.166）：决策会话裁决 D′-S1——第一次完整 paint 按墙钟、从跳变 tick 起算求姿势；**先做离线门槛（cur/dp/A × 4 类录制，go/no-go 先写死），通过才实现**；不消除 EDT 停顿，也不让后续 2–3 次 paint 各画不同姿势；D（后台直绘）本轮不做 |
 | 2026-11-20 | [2026-11-20-paint-stall-investigation](sessions/2026-11-20-paint-stall-investigation/) | `其他` | 只有 PROMPT v3 与 `FINAL-REPORT.md`（审查修正版 `338dc5b`，**子会话调查未验收**）：Enter/Backspace 断带＝EDT 排队 9–24ms + 第一次完整 paint 只画首帧 90.3px + R4 回退；`raw_dt` 25.29ms 是墙钟不是 dt；IDEA 实机未验证 |
