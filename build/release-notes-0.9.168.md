@@ -173,7 +173,9 @@ JetBrains IDE 的 Neovide 风格光标拖尾：光标移动时不是整块平移
 
 ## 5. 安装与升级
 
-- 发布包：实际候选为 `dist/neovide-cursor-0.9.168.jar`，必须由最终发布的 HEAD 重新构建；若发布构建使用 `-release` 后缀，以实际构建文件名为准。
+- 发布包：实际候选为 `dist/neovide-cursor-0.9.168-release.jar`，必须由最终发布的 HEAD 重新构建。
+  不带 `-release` 后缀的同版本旧 jar（如 `dist/neovide-cursor-0.9.168.jar`）是旧构建，**不得用于发布**；
+  发布一律以 `-release` 后缀的实际构建文件为准。
 - 文件名恒为 `jetbrains-neovide-cursor-0.9.8.jar`（IDE 加载机制要求），
   **判断版本请读 jar 内 `META-INF/plugin.xml` 的 `<version>`，不要看文件名。**
 - 本机安装脚本会先备份个人配置，安装后全量还原；如发现配置丢失，按真 bug 排查，不要用「脚本清空」解释。
@@ -183,7 +185,7 @@ JetBrains IDE 的 Neovide 风格光标拖尾：光标移动时不是整块平移
 
 | 角色 | 文件 | SHA256 | 字节 |
 |---|---|---|---|
-| 发布重建（main HEAD） | `dist/neovide-cursor-0.9.168-release-main.jar` | `a21401f5eab44f3e68f82cdabb6f84e65b86225be1424020b29e6652fd0ae451` | 361,328 |
+| 发布重建（源码提交 bbdaeb9） | `dist/neovide-cursor-0.9.168-release-main.jar` | `a21401f5eab44f3e68f82cdabb6f84e65b86225be1424020b29e6652fd0ae451` | 361,328 |
 | 候选 release jar | 候选 worktree 的 `dist/neovide-cursor-0.9.168-release.jar` | `5370dc94877731258102d1d315c70473d5ae39d2b769d57882ec0e927a26aae2` | 361,328 |
 | 本机已安装 jar（仅本机核对） | `%APPDATA%\JetBrains\IntelliJIdea2026.1\plugins\neovide-cursor-pawamamama\lib\jetbrains-neovide-cursor-0.9.8.jar` | `f884d3b064d05eea6b34c934c9543798736d24c30d8badfed7d3e44c176c8252` | 361,328 |
 
@@ -192,6 +194,7 @@ JetBrains IDE 的 Neovide 风格光标拖尾：光标移动时不是整块平移
 - **不要用 SHA256 或文件名判断版本**：三者 jar 内 `META-INF/plugin.xml` 的 `<version>` 均为 `0.9.168`。
 - 「本机已安装」一行只用于本机核对，**不是发布产物**；对外发布以上面两行为准。
 - 同组哈希也记录在 `build/SHA256SUMS-0.9.168.txt`（每行 `SHA256  文件名`，来源路径见该文件头注释）。
+- 最终 HEAD 相对源码提交 `bbdaeb9` 只多 `docs/` 与 `build/` 文件（文档与发布资料），jar 代码内容相同。
 
 ---
 
