@@ -179,6 +179,20 @@ JetBrains IDE 的 Neovide 风格光标拖尾：光标移动时不是整块平移
 - 本机安装脚本会先备份个人配置，安装后全量还原；如发现配置丢失，按真 bug 排查，不要用「脚本清空」解释。
 - 升级后如手感与预期不符，先核对 jar 内版本与兼容区间，再回退上一个版本包。
 
+### 发布产物 SHA256（2026-12-01 实测）
+
+| 角色 | 文件 | SHA256 | 字节 |
+|---|---|---|---|
+| 发布重建（main HEAD） | `dist/neovide-cursor-0.9.168-release-main.jar` | `a21401f5eab44f3e68f82cdabb6f84e65b86225be1424020b29e6652fd0ae451` | 361,328 |
+| 候选 release jar | 候选 worktree 的 `dist/neovide-cursor-0.9.168-release.jar` | `5370dc94877731258102d1d315c70473d5ae39d2b769d57882ec0e927a26aae2` | 361,328 |
+| 本机已安装 jar（仅本机核对） | `%APPDATA%\JetBrains\IntelliJIdea2026.1\plugins\neovide-cursor-pawamamama\lib\jetbrains-neovide-cursor-0.9.8.jar` | `f884d3b064d05eea6b34c934c9543798736d24c30d8badfed7d3e44c176c8252` | 361,328 |
+
+- 三个文件字节数相同（361,328），且 zip 内 **entry name + CRC 三者完全一致**（各 124 个条目，逐项比对相同）。
+  文件级 SHA256 不同，说明容器层面仍有差异；本轮**没有**逐字节定位差异来源，不做进一步推断。
+- **不要用 SHA256 或文件名判断版本**：三者 jar 内 `META-INF/plugin.xml` 的 `<version>` 均为 `0.9.168`。
+- 「本机已安装」一行只用于本机核对，**不是发布产物**；对外发布以上面两行为准。
+- 同组哈希也记录在 `build/SHA256SUMS-0.9.168.txt`（每行 `SHA256  文件名`，来源路径见该文件头注释）。
+
 ---
 
 ## 6. 证据入口（可复算）
@@ -189,7 +203,7 @@ JetBrains IDE 的 Neovide 风格光标拖尾：光标移动时不是整块平移
 | 0.9.165 对照工具与拉伸上限 ×100 | `docs/sessions/2026-11-16-cross-shape-upstream-diff/REPORT.md` |
 | N1 / N2 与门控 | `docs/sessions/2026-11-21-nominal-step/PROMPT.md`、`docs/sessions/2026-11-22-telemetry-167/REPORT.md` |
 | 0.9.168 N2-zero 实现与重放 | `docs/sessions/2026-11-22-paint-no-extrapolate/REPORT.md` |
-| 时长与单拍连续性的取舍对比 | `docs/sessions/2026-11-22-duration-tradeoff/REPORT.md`（取舍证据，**未入库**） |
+| 时长与单拍连续性的取舍对比 | `docs/sessions/2026-11-22-duration-tradeoff/REPORT.md`（取舍证据，已入库） |
 | 撕裂取证与视图层方向 | `docs/sessions/2026-11-16-cross-shape-upstream-diff/REPORT-OBJECTIVE-FOR-REVIEW.md` §7 |
 
 复算口径提醒：`detail-ticks.dt_ns` 记录在 `tickSpring()` 调用之前，**早于** `TrailClock` 的 N1/N2 上限；

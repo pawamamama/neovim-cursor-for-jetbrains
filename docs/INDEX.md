@@ -54,7 +54,7 @@
 > 完整性标记：`P+R` = PROMPT + REPORT 齐全 / `仅 R` = 只有 REPORT / `仅 P` = 只有 PROMPT /
 > `其他` = 只有交接文档 / `空` = 目录里没有文件。
 >
-> 计数口径：`ls -d docs/sessions/*/ | wc -l`（当前 **38 个目录**）·
+> 计数口径：`git ls-files 'docs/sessions/*.md' | cut -d/ -f3 | sort -u | wc -l`（当前 **38 个含已跟踪 md 的目录**）·
 > `git ls-files 'docs/sessions/*.md' | wc -l`（当前 **76 份已跟踪 md**）。
 
 | 日期 | 目录 | 完整 | 一句话结论 |

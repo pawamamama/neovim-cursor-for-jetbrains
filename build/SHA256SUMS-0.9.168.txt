@@ -1,0 +1,15 @@
+# Neovide Cursor 0.9.168 发布产物 SHA256（2026-12-01 实测）
+#
+# 三个文件字节数均为 361,328；jar 内 META-INF/plugin.xml 的 <version> 均为 0.9.168；
+# zip 内 entry name + CRC 三者完全一致（各 124 项，逐项比对相同），文件级 SHA 不同。
+#
+# 来源：
+#   neovide-cursor-0.9.168-release-main.jar = 仓库根 dist/（由 main HEAD 重建，发布用）
+#   neovide-cursor-0.9.168-release.jar      = 候选 worktree sharp-heisenberg-87e479 的 dist/（发布用）
+#   jetbrains-neovide-cursor-0.9.8.jar      = 本机已安装 jar
+#                                             （%APPDATA%\JetBrains\IntelliJIdea2026.1\plugins\neovide-cursor-pawamamama\lib\），
+#                                             仅用于本机核对，不是发布产物
+
+a21401f5eab44f3e68f82cdabb6f84e65b86225be1424020b29e6652fd0ae451  neovide-cursor-0.9.168-release-main.jar
+5370dc94877731258102d1d315c70473d5ae39d2b769d57882ec0e927a26aae2  neovide-cursor-0.9.168-release.jar
+f884d3b064d05eea6b34c934c9543798736d24c30d8badfed7d3e44c176c8252  jetbrains-neovide-cursor-0.9.8.jar
