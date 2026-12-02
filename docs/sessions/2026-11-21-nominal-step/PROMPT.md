@@ -19,7 +19,7 @@
 
 ## 1. 先读
 
-1. `D:\deepseekwork\neovim-cursor-pr\docs\sessions\2026-11-21-reset-replay\REPORT-TO-DECISION.md`（在**主仓库**工作目录，不在本分支）——用户思路的来源。其中三处已被决策会话判错（见 §2.3），以本 PROMPT 为准。
+1. `D:\deepseekwork\neovim-cursor-pr\docs\archive\sessions\2026-11\2026-11-21-reset-replay\REPORT-TO-DECISION.md`（在**主仓库**工作目录，不在本分支）——用户思路的来源。其中三处已被决策会话判错（见 §2.3），以本 PROMPT 为准。
 2. `docs/sessions/2026-11-20-paint-stall-investigation/FINAL-REPORT.md`——断带的时间线与口径。
 3. `src/main/java/com/github/yyyolo7a79/neovidecursor/ui/TrailClock.java`（全文，156 行）。
 4. `ui/SpringTrail.java` 的 `updateClocked` / `resolvePaintGeometry`（约 :295、:373）。

@@ -6,7 +6,7 @@
 > **三处已同步为 v0.9.168 / worktree 12 / 探针 132。** 改版本号或探针数仍必须同步那三处，
 > 否则门禁会红。
 >
-> **U0 决策（2026-12-01 用户确认）：** 本地保持不 push；worktree 只列清单；4 个未跟踪会话继续未跟踪；P1 保留三处 + STATE 指针。
+> **U0 决策（2026-12-01 用户确认）：** 本地保持不 push；worktree 只列清单；4 个未跟踪会话继续未跟踪；P1 保留三处 + STATE 指针。2026-12-02 已推送 P0/P1/P6 docs。
 >
 > 生成时间：首版生成 2026-12-01 14:40 UTC；本文件随提交更新，HEAD 与未推送数以命令为准。
 > 每项都标注了来源命令；数字来自本轮实测，不是手抄上一版。
@@ -21,7 +21,7 @@
 | tag | **`v0.9.168` → `dafffb6`** | `git tag -l 'v0.9.168'` + `git rev-list -n1 v0.9.168` |
 | Release | **已公开**：<https://github.com/pawamamama/neovim-cursor-for-jetbrains/releases/tag/v0.9.168> | `gh release view v0.9.168 --repo pawamamama/neovim-cursor-for-jetbrains` |
 | Release 资产 | `neovide-cursor-0.9.168-release-main.jar`，**361,328 字节**，sha256 **`a21401f5eab44f3e68f82cdabb6f84e65b86225be1424020b29e6652fd0ae451`** | `gh release view ... --json assets`（API `digest` 字段）；本地对照见 `build/SHA256SUMS-0.9.168.txt` |
-| 未推送提交 | **以 `git rev-list --count dafffb6..HEAD` 为准，不写死数字**（该数会随本地提交增长，不要当现状） | `git rev-list --count dafffb6..HEAD`；`git log --oneline dafffb6..HEAD` |
+| 未推送提交 | **以远程 main 为基线**：`git rev-list --count <gh api 返回的 main>..HEAD`；每次 push 后为 0，文档提交后可能为 1，以命令为准 | `gh api repos/pawamamama/neovim-cursor-for-jetbrains/commits/main --jq '.sha'` 取远程 main，再跑 `git rev-list --count <sha>..HEAD`；`git log --oneline <sha>..HEAD` |
 | worktree | **12 个** | `git worktree list \| wc -l` |
 | 探针文件 | **132 个 `V*.java` / 147 个 `*.java`** | `ls tools/settings-probe/V*.java \| wc -l`；`ls tools/settings-probe/*.java \| wc -l` |
 | 注册探针 | **131 个**（`$mains` 静态计数，去重后） | `$mains` 数组本身 131 个唯一主类名、无重复；全脚本 grep 引号内 V 类名共 135，差额来自 `$informational` 的 3 个（`VOrder` / `VOrtho` / `VRegr2`）与注释 1 个（`VTextFacts`），不是数组重复登记。 |
@@ -34,8 +34,10 @@
   的结果会随本地提交增长，不要用此数字判断远程差异；这是本地 `fork/main`
   跟踪引用久未 fetch 造成的，**不是远程差异**。远程真实 HEAD 以
   `gh api repos/pawamamama/neovim-cursor-for-jetbrains/commits/main --jq '.sha'` 为准。
-- **「未推送 N 个」是相对远程 `dafffb6` 的净差**：`dafffb6..HEAD` 的提交数就是它，
-  `HEAD..dafffb6` 为 0；命令是 `git rev-list --count dafffb6..HEAD`，不要手抄上一版。
+- **「未推送 N 个」以远程 main 为基线**：先用
+  `gh api repos/pawamamama/neovim-cursor-for-jetbrains/commits/main --jq '.sha'`
+  取远程 main，再算 `git rev-list --count <远程 main>..HEAD`；每次 push 后为 0，
+  文档提交后可能为 1，以命令为准，不要手抄上一版。
 - **`132 个 V*.java` 与 `131 个注册`不是同一口径。** 前者是磁盘文件数，后者是
   `$mains` 数组里的唯一主类名数；132 与 131 的差异来自 3 个无 main 的 helper（`V0Env` / `VFields` / `VUi`）与 2 个定义在其它文件里的 main（`VCrossShapeExperiment`@`VAddSetting.java`、`VMultiBranchDiag`@`VTrailCap.java`），不是数组重复登记；不要用文件数直接相减推「哪个没登记」。
 - **版本号不要信文件名**：安装目录里的 jar 恒名 `jetbrains-neovide-cursor-0.9.8.jar`，

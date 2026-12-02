@@ -93,7 +93,7 @@ M7 的逐帧比例（附录 C 的模型可复现；探针必须与之对得上�
 - EDT 卡顿的占用者；屏幕（240 Hz）实际呈现了几帧；
 - 改动后 EDT 卡顿时序是否不变（模拟假设不变）；
 - 240 Hz 档能否跑满（`targetFps` 白名单现在只有 125/144，本轮不改）；
-- C1.2 REPORT（主仓库 `D:\deepseekwork\neovim-cursor-pr\docs\sessions\2026-11-15-e01-mask-align\REPORT.md`）的 Q5 有方法错误（不同时刻相减），**不要引用它的 Q5 和 fixed-60 列**。
+- C1.2 REPORT（主仓库 `D:\deepseekwork\neovim-cursor-pr\docs\archive\sessions\2026-11\2026-11-15-e01-mask-align\REPORT.md`）的 Q5 有方法错误（不同时刻相减），**不要引用它的 Q5 和 fixed-60 列**。
 
 ---
 

@@ -195,8 +195,9 @@ mode unless you explicitly need it.
 
 ### From a release (recommended)
 
-1. Download `neovide-cursor-0.9.138-a1.jar` from
+1. Download `neovide-cursor-0.9.168-release-main.jar` from
    [Releases](https://github.com/pawamamama/neovide-cursor-for-jetbrains/releases).
+   SHA-256: `a21401f5eab44f3e68f82cdabb6f84e65b86225be1424020b29e6652fd0ae451`
 2. IDE: `Settings -> Plugins -> gear -> Install Plugin from Disk...`
 3. Select the jar and restart the IDE.
 
@@ -204,10 +205,10 @@ mode unless you explicitly need it.
 
 ```powershell
 # Preview the backup/drop list only; touches nothing
-pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version 0.9.138-a1 -DryRun
+pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version 0.9.168 -DryRun
 
 # Install without starting the IDE
-pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version 0.9.138-a1 -NoStart
+pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version 0.9.168 -NoStart
 ```
 
 The script closes IDEA, clears the plugin `lib` directory, the settings XML and
@@ -223,8 +224,8 @@ does not install into PyCharm.
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File build\offline-build.ps1 `
-  -Version 0.9.138-a1 `
-  -OutName neovide-cursor-0.9.138-a1.jar `
+  -Version 0.9.168 `
+  -OutName neovide-cursor-0.9.168-release-main.jar `
   -BaseJar "<path-to-an-idea-plugin-jar>"
 ```
 
@@ -240,7 +241,7 @@ with `jar`, using one bundled IDE jar as the classpath base.
 | IDE build range | `since-build="242"` / `until-build="261.*"` -> IntelliJ Platform **2024.2 through 2026.1** |
 | Java | 21 (class file version 65) |
 | Verified hands-on | **IntelliJ IDEA 2026.1.3** (build 261), Windows 11 |
-| Verified build | `0.9.138-a1`, jar SHA-256 `b81ec276b403eb81d2caaf68393daac492f0245c6542ef5bef99ede0252688ff` |
+| Verified build | `0.9.168`, jar SHA-256 `a21401f5eab44f3e68f82cdabb6f84e65b86225be1424020b29e6652fd0ae451` |
 | Not verified | 2024.2 runtime; other JetBrains products (WebStorm, GoLand, CLion, Rider, PhpStorm, ...); Linux / macOS |
 | Not supported | Fleet |
 
@@ -300,7 +301,7 @@ comparison; it is not this build.
 
 Further reading:
 
-- [docs/CURRENT-STATE-2026-11-04.md](docs/CURRENT-STATE-2026-11-04.md) — current version, trailSize, A–E status
+- [docs/CURRENT-STATE-2026-11-04.md](docs/CURRENT-STATE-2026-11-04.md) — historical snapshot (@stale)
 - [docs/WORKFLOW.md](docs/WORKFLOW.md) — five-step project workflow
 - [docs/WORK-DISCIPLINE.md](docs/WORK-DISCIPLINE.md) — the 14 project rules
 - [docs/PARAMETER-MAP.md](docs/PARAMETER-MAP.md) — which parameters follow presets

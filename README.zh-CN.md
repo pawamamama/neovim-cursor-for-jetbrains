@@ -168,7 +168,8 @@ A1 把两者统一成**一条规则**：
 ### 从 Release 安装（推荐）
 
 1. 从 [Releases](https://github.com/pawamamama/neovide-cursor-for-jetbrains/releases)
-   下载 `neovide-cursor-0.9.138-a1.jar`。
+   下载 `neovide-cursor-0.9.168-release-main.jar`。
+   SHA-256: `a21401f5eab44f3e68f82cdabb6f84e65b86225be1424020b29e6652fd0ae451`
 2. IDE：`Settings -> Plugins -> 齿轮 -> Install Plugin from Disk...`
 3. 选择 jar，重启 IDE。
 
@@ -176,10 +177,10 @@ A1 把两者统一成**一条规则**：
 
 ```powershell
 # 只预览备份/丢弃清单，不动任何文件
-pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version 0.9.138-a1 -DryRun
+pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version 0.9.168 -DryRun
 
 # 安装但不启动 IDE
-pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version 0.9.138-a1 -NoStart
+pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version 0.9.168 -NoStart
 ```
 
 脚本会关闭 IDEA、清空插件 `lib` 目录、设置 XML 和诊断日志，拷贝新 jar，
@@ -193,8 +194,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version 0.9.138
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File build\offline-build.ps1 `
-  -Version 0.9.138-a1 `
-  -OutName neovide-cursor-0.9.138-a1.jar `
+  -Version 0.9.168 `
+  -OutName neovide-cursor-0.9.168-release-main.jar `
   -BaseJar "<任意一个 IDEA 插件 jar 的路径>"
 ```
 
@@ -210,7 +211,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File build\offline-build.ps1 `
 | IDE 构建区间 | `since-build="242"` / `until-build="261.*"` -> IntelliJ Platform **2024.2 至 2026.1** |
 | Java | 21（class 文件版本 65） |
 | 已实机验证 | **IntelliJ IDEA 2026.1.3**（build 261），Windows 11 |
-| 已验证构建 | `0.9.138-a1`，jar SHA-256 `b81ec276b403eb81d2caaf68393daac492f0245c6542ef5bef99ede0252688ff` |
+| 已验证构建 | `0.9.168`，jar SHA-256 `a21401f5eab44f3e68f82cdabb6f84e65b86225be1424020b29e6652fd0ae451` |
 | 未验证 | 2024.2 运行时；其他 JetBrains 产品（WebStorm、GoLand、CLion、Rider、PhpStorm 等）；Linux / macOS |
 | 不支持 | Fleet |
 
