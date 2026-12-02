@@ -1,7 +1,12 @@
-# 参数归属地图（0.9.87 建立 · 2026-10-28 重构后重写）
+# 参数归属地图（0.9.87 建立 · 2026-10-28 重构后重写 · 2026-12-02 复核）
 
 > 由子代理核实 + 主会话验证。回答一个问题：**每个参数跟随预设吗？**
 > 依据全部来自代码（`文件:行号`），不是印象。
+>
+> **2026-12-02 复核（W1）**：当前仍是 `PRESET_FIELDS` **13** 项 =
+> `applyAnimPresetFields` 写入集合 = `matchAnimPreset` 比较集合（`VFieldDomain` 守门）。
+> 本文下面出现的 **26** 是 2026-10-28 重构前的历史口径，不是现状；`leadingSnap`
+> 的「占位/已回退」段落也已过期，当前三路径见 §三与 `docs/ARCHITECTURE.md` §5.4。
 
 ---
 
@@ -22,7 +27,7 @@
 
 ---
 
-## 一、为什么会有这个疑问
+## 一、为什么会有这个疑问（历史：重构前）
 
 重构前，项目里有**三份清单**，数量对不上：
 
@@ -41,15 +46,16 @@ applyAnimPresetFields 实写   13 个
 
 | | 内置预设 | 自定义预设（副本） |
 |---|---|---|
-| 写入方法 | `applyAnimPresetFields`（Config:2286-2334） | `restoreSkipping`（SettingsField:594） |
-| 数据来源 | `AnimPreset` 14 个常量 | `PRESET_FIELDS` 13 个字段的快照（2026-10-28 前是 26） |
+| 写入方法 | `applyAnimPresetFields` | `restoreSkipping`（`SettingsField`） |
+| 数据来源 | `AnimPreset` 的 **13 项生效观感值**（另有保留的 `smoothTicks`；实例字段/构造参数共 15 个，含 `name`） | `PRESET_FIELDS` **13 个字段**的快照（2026-10-28 前是 26） |
 | 入口 | Tools 菜单 / 面板下拉 / 恢复默认 | 新建 · 派生副本 · 重命名 |
-| 覆盖面 | 只写观感 | 写全部 26 个，**跳过**环境开关 |
+| 覆盖面 | 只写观感 13 项 | 写同一 13 项，**跳过**环境开关 |
 
-`PRESET_FIELDS` 的唯一生产使用点是 `SettingsField.java:512`（`snapshot()` 内部）。
+`PRESET_FIELDS` 的生产使用点主要在 `SettingsField.snapshot()` 内部（行号会漂）。
 `restore()` 在生产代码里**零调用**，一律走 `restoreSkipping()`。
 
-**所以 26 ≠ 14 是设计结果。**
+**历史口径**：2026-10-28 之前 `26 ≠ 14` 是两套机制的设计结果；现在
+`PRESET_FIELDS == applyAnimPresetFields == matchAnimPreset`，都是 **13**。
 
 ---
 
@@ -80,7 +86,7 @@ applyAnimPresetFields 实写   13 个
 | 输入平滑 | `typingSmoothness` | [G] 全局项（0.9.73 起不参与预设；2026-10-28 才真正移出快照） |
 | 拉伸强度 | `stretchRatioK` | [P] |
 | 斜度（单行倾斜） | `slopeTicks` | [P] —— 三个内置预设的常量是 **基础 0 / 缎带 0 / 纯平滑输入 100**，所以**切到「纯平滑输入」会把斜度改成 100**（设计如此，不是数据丢失，见 [BUG-LOG BUG-013](BUG-LOG.md)） |
-| 前缘贴合（半边拖尾 · 全局） | `leadingSnap` | [L]（2026-10-31 新增；**2026-11-01 已回退：开关存在但不影响任何行为**，实现已删、文案「待实现」，见 `plans/leading-snap-revert.md`）—— 设备级，**不跟随任何预设**：切预设不改它、不进自定义快照、不进 `matchAnimPreset`。默认关 |
+| 前缘贴合（半边拖尾 · 全局） | `leadingSnap` | [L]（2026-10-31 新增；2026-11-01 曾回退；**2026-11-08 已重新接线**）—— 设备级，**不跟随任何预设**：切预设不改它、不进自定义快照、不进 `matchAnimPreset`。默认关。当前三路径：短跳前缘 20ms；跨行且非 A-like 时对齐度 >0.5 的前缘角 0ms；A-like 不读它 |
 
 ### 多行缎带组（buildCrossGroup）
 
@@ -127,6 +133,7 @@ applyAnimPresetFields 实写   13 个
 | 控件 | 字段 | 归属 |
 |---|---|---|
 | 拖尾渲染模式 | `trailMode` | [L] |
+| 跨行形状实验 | `crossShapeExperiment` | [L]（设备级 `runtimeSwitch=true`，默认关；不进预设域） |
 
 ### 高级 / 诊断（折叠）
 
@@ -157,13 +164,17 @@ applyAnimPresetFields 实写   13 个
 后者一律跳过。按此标准，`cursorWidthPx` / `cursorHeightRatio` 虽然影响观感，
 但它们跟着**屏幕/字体**走而不是跟着**风格**走 —— 换机器该保持，所以也跳过。
 
-清单从 4 项扩到 **9 项**。守门探针：`VSwitchKeysGap`。
+清单从 4 项扩到 **9 项**（2026-10-28 当时的设备开关数）。守门探针：`VSwitchKeysGap`。
 
 > **【2026-10-27 后续】** 该数组已在 runtimeSwitch 重构中**删除**
 > （commit `016046a`，merge `4bbbcfc`）。现在由 `SettingsField` 每个字段自身的
-> `boolean runtimeSwitch` 标志表达，判定标准不变（仍是这 9 个字段），
-> 但「清单与字段表分家维护」这个根因消失了。
+> `boolean runtimeSwitch` 标志表达，判定标准不变。
 > **`RUNTIME_SWITCH_KEYS` 这个符号已经不存在**，`grep` 找不到它是正常的。
+>
+> **【2026-12-02 当前】** `runtimeSwitch=true` 共 **11 项**：
+> `enabled`、`trailMode`、`hideNativeCaret`、`alwaysHighFps`、`targetFps`、`diagLogging`、
+> `multiCursorNoGlow`、`leadingSnap`、`crossShapeExperiment`、`cursorWidthPx`、
+> `cursorHeightRatio`（`VLoadState` L-5 断言）。上面「9 项」是 2026-10-28 的历史数。
 
 ---
 
@@ -201,6 +212,6 @@ applyAnimPresetFields 实写   13 个
 
 **现在**：改用 `floatsGlobal` 工厂（`inPreset=false`），快照不再含它、恢复也不会碰它。
 
-**仍留的技术债**：`AnimPreset.smoothTicks` 字段与访问器已无生产用途（纯死数据）。
-删它会牵动 `AnimPreset` 构造器签名（14→13 参）+ 三个预设定义 + 探针，
-收益低于风险，保留并记录。
+**仍留的技术债**：`AnimPreset.smoothTicks` 字段与访问器不用于生产预设应用/匹配
+（构造器仍赋值、访问器供探针）。删它会牵动 `AnimPreset` 构造器签名（15→14 参，
+含 `name`）+ 三个预设定义 + 探针，收益低于风险，保留并记录。

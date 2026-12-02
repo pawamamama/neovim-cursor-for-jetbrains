@@ -45,8 +45,7 @@ public final class CursorDiag {
      * <p>位置（2026-10-30 起）：{@code <log>/neovide-cursor-diag-<pid>.log}
      * —— 走 {@code PathManager.getLogPath()}（不是 config：config 会被导出/漫游带走），
      * 文件名带 PID（双 IDE 实例不互相截断）。旧注释里的 config 路径已过期：
-     * 也就是 {@code %APPDATA%JetBrainsIntelliJIdea2026.1
-eovide-cursor-diag.log}
+     * 也就是 {@code %APPDATA%/JetBrains/IntelliJIdea2026.1/neovide-cursor-diag.log}
      */
     static java.nio.file.Path diagFile() {
         // ① 探针覆盖（唯一用途：把输出钉到临时文件，绝不碰用户的真实日志）
@@ -633,10 +632,25 @@ eovide-cursor-diag.log}
     }
 
     /**
-     * 帧级汇总 —— 检查 I1（不冻结）/ I4（块选区行对齐）/ I5（数量一致）。
+     * 行高变化触发的强制重同步（Ctrl+滚轮缩放字号）。
      *
-     * @param blockSpread 块选区各行目标 x 的最大差值；非块选区传 -1
+     * <p><b>为什么值得记一行</b>：这条判据命中说明「快速路径差点把光标留在旧位置」。
+     * 若日志出现大量本行，说明字号在频繁变化；若用户报漂移却<b>没有</b>本行，
+     * 说明问题不在字号判据上，要去查别处 —— 与本项目既有的
+     * {@link #imeSkipPicked} 同一套排查思路。
+     *
+     * @param fromLineHeight 变化前的行高
+     * @param toLineHeight   变化后的行高
      */
+    static void fontScaleResync(int fromLineHeight, int toLineHeight) {
+        if (!enabled()) {
+            return;
+        }
+        // 【U-L-8】与类注释的纪律一致：这类「证据」只写独立文件，不刷 idea.log。
+        writeFileAndReport("[font-scale] 行高 " + fromLineHeight + " -> " + toLineHeight
+                + "，强制重算光标几何");
+    }
+
     /**
      * 记录一次「被 IME 几何判据拦截」。
      *
@@ -655,26 +669,6 @@ eovide-cursor-diag.log}
      * @param offset 当前 caret offset
      * @param offX   offsetToXY 给出的 x（与 vpX 不同才会走到这里）
      */
-    /**
-     * 行高变化触发的强制重同步（Ctrl+滚轮缩放字号）。
-     *
-     * <p><b>为什么值得记一行</b>：这条判据命中说明「快速路径差点把光标留在旧位置」。
-     * 若日志出现大量本行，说明字号在频繁变化；若用户报漂移却<b>没有</b>本行，
-     * 说明问题不在字号判据上，要去查别处 —— 与本项目既有的
-     * {@link #imeSkipPicked} 同一套排查思路。
-     *
-     * @param fromLineHeight 变化前的行高
-     * @param toLineHeight   变化后的行高
-     */
-    static void fontScaleResync(int fromLineHeight, int toLineHeight) {
-        if (!enabled()) {
-            return;
-        }
-        // 【U-L-8】与类注释 515 的纪律一致：这类「证据」只写独立文件，不刷 idea.log。
-        writeFileAndReport("[font-scale] 行高 " + fromLineHeight + " -> " + toLineHeight
-                + "，强制重算光标几何");
-    }
-
     static void imeSkipPicked(int skipN, int vpX, int offset, int offX) {
         if (!enabled()) {
             return;
@@ -687,6 +681,11 @@ eovide-cursor-diag.log}
         }
     }
 
+    /**
+     * 帧级汇总 —— 检查 I1（不冻结）/ I4（块选区行对齐）/ I5（数量一致）。
+     *
+     * @param blockSpread 块选区各行目标 x 的最大差值；非块选区传 -1
+     */
     static void frameSummary(int animatorId, long frameSeq, int caretCount, int trailCount,
                              int glowLayers, boolean targetMoved, boolean anyOffsetMoved,
                              double blockSpread, double fps) {
@@ -925,13 +924,17 @@ eovide-cursor-diag.log}
      *       失败本身就是可接受的结局，接了只会制造噪声。</li>
      * </ol>
      *
-     * <p>当前接线点（都满足上面两条，且已带兜底值所以不会崩）：
+     * <p>0.9.88 的首批接线点（都满足上面两条，且已带兜底值所以不会崩）：
      * <ul>
      *   <li>{@code CaretAnimator.syncGlobalSettings} —— 读不到设置就退回默认值，
      *       表现为「我调了光标宽度它自己变回去」</li>
      *   <li>{@code CaretAnimator.resolveRgbWash} —— 取预设失败则彩虹静默失效，
      *       表现为「选了彩虹但颜色不对」</li>
      * </ul>
+     *
+     * <p>当前 {@code CaretAnimator} 里还有 caretAdded / caretRemoved / branchDiag /
+     * 块选区行号 / dispose 等调用点，{@code NeovideCaretManager}、{@code CaretSchemeWatcher}
+     * 与 {@code SpringTrail} 也直接调用本方法；上面的列表只是首批，不是全集。
      */
     public static void swallowed(String where, Throwable t) {
         // 【复查 M-2】catch 体自己不许抛：本方法被十几处 catch 调用，内部会走

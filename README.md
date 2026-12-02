@@ -125,9 +125,9 @@ engineering.
 
 | Tab | Contents |
 |---|---|
-| **1 Master** | Enable, hide native caret, always high FPS, target FPS (125 / 144), multi-caret no glow |
+| **1 Master** | Enable, hide native caret, always high FPS, target FPS (125 / 144 / 240), multi-caret no glow |
 | **2 Color** | Trail color, trail opacity, glow color, cursor gradient (dual-tone) |
-| **3 Cursor line** | Short-move duration, typing smoothness, stretch strength, slant, leading-edge snap (placeholder), cursor width/height |
+| **3 Cursor line** | Short-move duration, typing smoothness, stretch strength, slant, leading-edge snap (device-level; see below), cursor width/height |
 | **4 Multi-line** | Cross-line duration, trail density, cross-line shape experiment (default off) |
 | **5 Glow** | Live preview, glow layers, sharpness, opacity, fade hold/duration, glow fade toggle |
 | **6 Special** | Render mode (spring / afterimage), experimental options |
@@ -179,8 +179,20 @@ has **29 fields**, of which **13** are preset-scoped.
 
 ### Leading-edge snap (`leadingSnap`)
 
-A placeholder check box. It can be toggled and persisted, but **does not change
-any behaviour**; the UI label says the feature is not implemented.
+Device-level check box, default OFF. It is not part of any animation preset and
+does not change colours. When ON:
+
+- **Short jumps** (typing / backspace on the same visual line): the two leading
+  corners are fixed at **20 ms**; the other corners keep the normal gradient.
+  There is no "two keystrokes within 80 ms" gate.
+- **Cross-line jumps when `crossShapeExperiment` is OFF**: corners whose movement
+  alignment is **> 0.5** are fixed at **0 ms** (instant snap); the rest keep the
+  normal three-tier formula.
+- **A-like experiment ON**: `leadingSnap` is ignored; the A-like 20 ms rule applies.
+
+History: implemented on 2026-10-31, reverted on 2026-11-01 after hands-on
+rejection, and **re-wired on 2026-11-08**. The old "toggling it does nothing"
+text describes the reverted period, not the current build.
 
 ### Afterimage mode
 
@@ -258,8 +270,9 @@ comparison; it is not this build.
    about 5 px wide, while the overlay defaults to 2 px. Keep
    `hideNativeCaret = true` (the default) to avoid it.
 3. **Frame rate is limited by the EDT.** Rendering runs through `invokeLater`,
-   below native input events. Measured on 2609 log samples: median 36.4 fps,
-   median max gap 51 ms, P90 279 ms.
+   below native input events. Measured on 2609 log samples: median 36.4 **ticks**
+   per second (tick-level accounting, not screen-present rate), median max gap
+   51 ms, P90 279 ms.
 4. **Fast typing cannot use a long trail.** `TrailCorner.jump()` resets on every
    keystroke, so a trailing-corner duration longer than the key interval
    (80–150 ms) is not reached in practice.
@@ -272,7 +285,8 @@ comparison; it is not this build.
    "Fade duration" if it bothers you.
 7. **`crossShapeExperiment` is unfinished.** See the warning above; keep it off
    for daily use.
-8. **`leadingSnap` is a placeholder.** Toggling it changes nothing.
+8. **`leadingSnap` only affects some paths.** It changes short jumps and
+   non-A-like cross-line jumps; the A-like experiment ignores it.
 9. **Terminals are not animated.** Terminal carets are not controlled by
    `CARET_COLOR`; this is a known platform limitation.
 10. **A1 changes same-line large jumps.** `Tab`, `End`, `Ctrl+Arrow`,

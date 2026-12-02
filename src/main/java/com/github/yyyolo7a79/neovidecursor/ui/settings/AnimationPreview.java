@@ -924,7 +924,11 @@ public final class AnimationPreview extends JComponent {
     }
 
     /**
-     * 四角 rank（与生产代码 SpringTrail.assignRanks 同一套算法）。
+     * 四角 rank。<b>算法语义与生产 {@code SpringTrail.assignRanks} 一致，但这里是
+     * 独立实现</b>（不是调用生产方法）。{@code VPreviewRank} 只对既有场景逐角比对
+     * rank 排序结果，<b>不覆盖</b>两份角点顺序表（本类的 {@code rel} vs
+     * {@code SpringTrail.CORNER_RELATIVE}）或预览的其它独立路径 —— 见其类注释
+     * 「守不到的地方」。
      *
      * <p><b>【0.9.79 修复：预览曾用旧版塌缩算法】</b>
      *
@@ -963,8 +967,10 @@ public final class AnimationPreview extends JComponent {
      * 能喂<b>同一份对齐度</b>给两边、逐角比对 rank。
      *
      * <p>抽出来之后 {@link #assignRanks} 只剩「量对齐度」这一句 —— 它本来就没有第二份实现
-     * （{@code TrailCorner.calculateDirectionAlignment} 是生产的），于是
-     * 「预览与生产分家」的全部风险都收进了这一个函数，探针盯住它就够。
+     * （{@code TrailCorner.calculateDirectionAlignment} 是生产的）。但这只把「排序」
+     * 这一份风险收进了函数：{@code VPreviewRank} 喂同一份对齐度、比对既有场景的
+     * rank 排列，<b>发现不了</b>角点顺序表（{@code rel} vs {@code CORNER_RELATIVE}）
+     * 被改、也发现不了预览的其它独立路径。不要把「探针盯住它就够」当成整体同源保证。
      *
      * <p><b>稳定插入排序：只有严格大于才后移</b>，并列保持原始顺序（索引 tiebreak）。
      * 改成 {@code >=} 会让同侧上下角的拆法反向 —— {@code VPreviewRank} 会当场红。

@@ -15,6 +15,25 @@
 
 **没有变更契约，不开工；契约里没写的文件，不改；契约里没批的行为变化，不做。**
 
+### 1.1 角色、写权与验证负责人（2026-12-02）
+
+单主决策编排与手工双会话共用以下边界：
+
+| 角色 | 能写 | 不能写 |
+|---|---|---|
+| 主决策 | PROMPT、决策文档、据用户明确确认登记状态 | 产品源码、探针断言、自行改验收结论 / 范围 |
+| 执行 writer | `allowed_paths` 内的代码 / 探针 / REPORT | `allowed_paths` 之外、验收标准 |
+| 唯一验证负责人 | 门禁日志、验证记录 | 产品代码、为了绿而改断言 |
+| 独立审查 | 无（只读） | 任何文件 |
+
+- **一个文件一个写者**；README / INDEX / STATE / 注册表等公共或生成文件由集成负责人串行改。
+- 普通任务一名 writer + 一名独立只读 reviewer；不按每个 finding 扩增代理；**任何子代理不得再生成子代理**。
+- 写者全部停止后才跑门禁；**全量门禁只由唯一验证负责人跑**，审查者不跑第二份。
+- `acceptance_owner` 默认 `user`。验证负责人由 PROMPT **明确指派**（主决策本人、唯一指定验证人，或同一执行代理停止写入并冻结 diff 后的验证阶段）；**阶段互斥**：写者必须先停止写入、冻结本轮 diff，才能切换为验证角色。
+- **独立审查必须由未参与本轮实现的人执行**；同一代理可以「写者 → 验证」，但不能「实现 → 独立审查」。
+- 主决策不直接改产品源码 / 探针断言；整合事实由主决策，**落盘可委派原 writer**。主决策可以据用户明确确认登记状态，但**不得自行改动用户验收结论或范围**。
+- 模型默认沿用用户当轮指定；换模型先说明，**不静默替换**。
+
 ---
 
 ## 2. 每轮任务的最小契约
@@ -35,6 +54,7 @@ behavior_change: none | <逐条描述旧行为 → 新行为 → 用户可见差
 scenario_ids: [ S01, S03, ... ]
 required_checks: [ ... ]
 acceptance_owner: user
+verification_owner: main-or-one-explicit-verifier
 stop_conditions: [ ... ]
 ```
 
@@ -81,7 +101,7 @@ stop_conditions: [ ... ]
 
 | 类型 | 必跑 |
 |---|---|
-| `docs` | 文档链接检查；涉及三份状态文档时跑 `VDocCheck`；不强制全量门禁 |
+| `docs` | 文档链接检查；涉及三份状态文档时跑 `VDocCheck`；改分类 / 计数 / 会话目录时用 `VDocIndex --write` 重生成 INDEX；不强制全量门禁 |
 | `tooling` | 工具自身自检；不得改变生产 jar |
 | `refactor` | D0 + 全量门禁 + 至少一个"行为不变"场景/金表；改动探针时做变异测试 |
 | `behavior` | D0 + 全量门禁 + 场景前后对照 + 用户实机验收 |
@@ -89,10 +109,16 @@ stop_conditions: [ ... ]
 **门禁是唯一权威测试入口**：
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools\settings-probe\build-v-probes.ps1 -Repo D:\deepseekwork\neovim-cursor-pr
+# 先解析当前 Git 工作树根；根目录 / src 子目录都指向同一棵树，不要写死主库
+$repo = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) { throw '当前目录不在 Git 工作树中' }
+$repo = $repo.Trim()
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/settings-probe/build-v-probes.ps1') -Repo $repo
 ```
 
 看最后一行 `RESULT`，不要看中间某个探针的 PASS。**不得并发跑两次**（共用编译目录会假红）。
+命令里的 `-Repo` 必须指向当前工作树根（用 `git rev-parse --show-toplevel` 解析），
+**不要写死主库**：在任务树 / worktree 里漏传或传错会默认编译主库，得到假绿。
 
 ### 2.6 `stop_conditions`
 
@@ -132,10 +158,18 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\settings-probe\build-v-probe
    - 未验证项必须出现在 REPORT；未运行的命令不能写成结果。
 10. **两个会话不得同时跑门禁。**
     - 共用 `build\v2-probe\classes`；并发会 ClassNotFoundException → 假红。
+11. **`commit` / `push` / 安装 / 删除 / 移动默认不授权。**
+    - 只有当轮 PROMPT 明确授权才执行；归档终态是资格，不是自动搬迁命令。
+12. **不把「门禁绿 / 已安装 / REPORT 已写 / tag 已打」当作用户验收。**
+    - 这些只证明实现、安装或发布到了某一步；`accepted` 只能由用户明确记录触发。
 
 ---
 
-## 4. 当前基线（2026-11-14）
+## 4. 旧基线（2026-11-14 历史快照；当前事实见 STATE 与本轮证据）
+
+> **下面是 2026-11-14 的当时快照，不是现状。** 不要拿它判断当前已装版本、探针数、
+> 远程状态或分支；当前事实以 [STATE.md](STATE.md) 的复核命令与本轮验证证据为准。
+> 保留这些数字只为追溯当时的工程基线。
 
 | 项 | 值 |
 |---|---|
@@ -143,11 +177,11 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\settings-probe\build-v-probe
 | main | 已 ff-only 收编 `claude/maxdt-upstream-1over30-8c768b`，无 merge 提交 |
 | 安装 jar | 0.9.160，SHA256 与分支 `dist/neovide-cursor-0.9.160.jar` 相同 |
 | 配置快照 | 完整 XML 已备份，哈希见 [sessions/2026-11-14-engineering-baseline/BASELINE-MANIFEST.md](sessions/2026-11-14-engineering-baseline/BASELINE-MANIFEST.md) |
-| 探针 | 124 个 `V*.java` / 139 个 `*.java` / 123 个注册 |
+| 探针 | 124 个 `V*.java` / 139 个 `*.java` / 123 个注册（2026-11-14 当时） |
 | D0 | 零 diff |
-| 构建可复现性 | **未验证**：本轮不重打包，不声称能 bit-for-bit 重建 jar |
+| 构建可复现性 | **未验证**：当时不重打包，不声称能 bit-for-bit 重建 jar |
 
-**基线地位**：0.9.160 是当前开发基线，**不是最终手感目标**。
+**基线地位（历史）**：0.9.160 是 2026-11-14 的开发基线，**不是最终手感目标**。
 用户已明确：目标是统一四角弹簧模型上尽量还原多家手感；不得把"用户可能没测到"当理由。
 
 ---
@@ -155,13 +189,15 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\settings-probe\build-v-probe
 ## 5. 契约与 PROMPT / REPORT 的关系
 
 ```
-决策会话：写 PROMPT（含本文 §2 的契约字段）
+主决策：写 PROMPT（含本文 §2 的契约字段）
    ↓
-执行会话：按契约开工；越界即停；完成后写 REPORT（含契约核对表）
+执行（子代理或手工会话）：按契约开工；越界即停；完成后写 REPORT（含契约核对表）
    ↓
-审查会话：只读核对"做了什么 vs 契约允许什么"；不改文件
+唯一验证负责人：写者停止后串行跑权威门禁，保存日志与退出码
    ↓
-用户：验收体验与交付物
+独立审查：未参与实现、只读核对「做了什么 vs 契约允许什么」；不改文件
+   ↓
+用户：验收体验与交付物（accepted 只能由用户触发）
 ```
 
 - 契约字段不完整 → 执行会话停，不猜。

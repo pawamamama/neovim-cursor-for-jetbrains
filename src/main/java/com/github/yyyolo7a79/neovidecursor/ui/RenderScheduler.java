@@ -478,9 +478,10 @@ final class RenderScheduler {
     /**
      * 对本轮所有已到期的 animator <b>逐个</b>投递 —— 每个 animator 一次 {@code invokeLater}。
      *
-     * @return 本轮是否至少有一次投递<b>尝试</b>（用于区分"已到期"与"到期但任务都在途"）。
-     *         U-M-5 起：`invokeLater` 抛出的那一次也计入「尝试过」—— 它的失败由 catch 内部
-     *         回滚该 animator 自己的两个标志，不影响本轮其它 animator 的投递结论。
+     * @return 本轮是否至少有一次<b>成功</b>投递（用于区分"已到期"与"到期但任务都在途"）。
+     *         2026-11-07（U-M-5 · MEDIUM-1）起，只有 {@code invokeLater} 返回成功才置位；
+     *         抛出的那一次由 catch 回滚该 animator 自己的两个标志，<b>不计入 posted</b> ——
+     *         否则持续失败时会跳过退避，形成 100% CPU 紧循环（见下方 MEDIUM-1 注释）。
      */
     private static boolean dispatchDue() {
         long threshold = System.nanoTime() + DUE_TOLERANCE_NANOS;
@@ -514,8 +515,8 @@ final class RenderScheduler {
             // 那个 Runnable 永远不会执行 → runTick 里的复位代码也永远不会跑。
             //
             // 于是这个 animator 同时满足两个「跳过」条件：
-            //   :243  lastDispatchedDueNanos == due      -> 跳过
-            //   :247  framePending 已经是 true           -> 跳过
+            //   上面的 lastDispatchedDueNanos == due 判定  -> 跳过
+            //   上面的 framePending 判定                   -> 跳过
             // **该光标彻底不动，而且没有任何日志** —— 循环级 catch(Throwable)
             // 也盖不住，因为循环本身没抛。
             //

@@ -20,7 +20,7 @@ Gradle 也完整入库（`build.gradle.kts` / `gradlew` / `gradle/wrapper/`）�
 
 **规模**（2026-12-02 实测，`wc -l` 口径）：
 ```
-生产代码   src/main/java/.../neovidecursor/   56 文件 / 29,661 行
+生产代码   src/main/java/.../neovidecursor/   56 文件 / 29,834 行
 探针       tools/settings-probe/*.java        149 文件 / 46,035 行（134 个 V*.java）
 基准程序   tools/bench/Bench*.java            16 个
 ```
@@ -32,11 +32,17 @@ Gradle 也完整入库（`build.gradle.kts` / `gradlew` / `gradle/wrapper/`）�
 ## 1. 三道门禁（改完必跑）
 
 ```powershell
+# 0) 解析当前 Git 工作树根（根目录 / src 子目录都指向同一棵树；任务树里不要退回主库）
+$repo = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) { throw '当前目录不在 Git 工作树中' }
+$repo = $repo.Trim()
+
 # ① D0：core/NeovideConfig.java 必须零 diff
-git diff --exit-code -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java
+git -C $repo diff --exit-code HEAD -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java
 
 # ② 全量探针（从文件读清单，不要手写副本）
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools\\settings-probe\\build-v-probes.ps1
+#    ⚠️ 显式传 -Repo $repo；漏传会默认编译主仓库 → 假绿
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/settings-probe/build-v-probes.ps1') -Repo $repo
 ```
 
 **当前基线**：以最近一次全量门禁为准（**不要引用这里的旧数字**）——
@@ -158,10 +164,12 @@ TL+BL（后缘）   0.00     4.06     6.16   ← 后缘直 + 前缘斜 = 右半�
 **不需要新机制** —— `DampedSpring.setAnimationLength()` 是 public，物理层本来就支持。
 缺的只是「锁哪两个角」的判断（按 alignment 选 rank 2/3）。
 
-**用户已定形态（2026-10-25）：做成开关，默认关。2026-10-29 已排期**（见 `docs/THREE-DAY-PLAN.md` Day 2）。
-**2026-10-31 已实现；2026-11-01 已回退 —— 实机验收不可行（见 `docs/archive/reports/LEADING-SNAP-ISSUES-2026-11-01.md`），
-实现逻辑已删除，只留开关控件（勾选不影响行为，文案已写明「待实现」）。**
-以下「实现要点」是历史方案记录，不再是现状。
+**用户已定形态（2026-10-25）：做成开关，默认关。**
+**2026-10-31 已实现；2026-11-01 实机验收不可行后回退；2026-11-08 已重新接线。**
+当前三路径：短跳前缘 20ms；跨行且非 A-like 时对齐度 >0.5 的前缘角 0ms；
+A-like 实验不读该开关。源码见 `CaretAnimator` → `SpringTrail` → `TrailCorner.jump`，
+守门 `VLeadingSnap` L-21/L-22/L-23；完整说明见 `docs/ARCHITECTURE.md` §5.4。
+以下「实现要点」是 2026-10-29 的历史方案记录，细节以当前代码为准。
 
 实现要点（不需要新机制）：
 1. `TrailCorner` 加 `setLeadingSnap()` → `springX/springY.setAnimationLength(0.0)`（已是 public）
@@ -173,12 +181,14 @@ TL+BL（后缘）   0.00     4.06     6.16   ← 后缘直 + 前缘斜 = 右半�
 ### 参数归属的三套清单
 
 ```
-AnimPreset                    14 个观感参数
+AnimPreset                    14 个观感值（13 项生效 + smoothTicks；实例字段/构造参数 15 个，含 name）
 SettingsField.PRESET_FIELDS   13 个（自定义预设快照；2026-10-28 由 26 收缩，只留会生效的）
 applyAnimPresetFields 实写    13 个（给内置预设）
+matchAnimPreset 比较          13 个（与上面同源）
 ```
 
-**26 ≠ 14 是两套机制，不是 bug。** 详见 `PARAMETER-MAP.md`。
+**当前三份清单同源，都是 13 项。** 历史上的 `26 ≠ 14` 是两套机制，已统一；
+详见 `PARAMETER-MAP.md` 与 `VFieldDomain`。
 
 ---
 

@@ -13,28 +13,38 @@ JetBrains IDE 插件（Java 21，IntelliJ Platform 2.x），Neovide 风格的光
 四角各挂一个阻尼弹簧，按运动方向分配时长，把规整矩形拉成平行四边形。
 **状态快照看 `docs/STATE.md`；三处状态块由 `VDocCheck` 守门**，不要在这里再抄一份。
 
-## 四条命令（可直接粘贴，PowerShell 7）
+## 开工命令（PowerShell 7；分段执行，不要整块粘贴）
 
 ```powershell
+# 0) 先解析当前 Git 工作树根（在根目录或 src 子目录执行都指向同一棵树；不要写死主库）
+$repo = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) { throw '当前目录不在 Git 工作树中' }
+$repo = $repo.Trim()
+
 # 1) 全量门禁 = 本项目的「测试」，唯一权威；看最后一行 RESULT
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools\settings-probe\build-v-probes.ps1 -Repo D:\deepseekwork\neovim-cursor-pr
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/settings-probe/build-v-probes.ps1') -Repo $repo
 
 # 2) D0：核心配置必须零 diff
-git diff --exit-code -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java
+git -C $repo diff --exit-code HEAD -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java
 
 # 3) 打包安装（先 -DryRun 看备份/丢弃清单，再真装）
-pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version <版本> -DryRun
-pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version <版本> -NoStart
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/install.ps1') -Version <版本> -DryRun
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/install.ps1') -Version <版本> -NoStart
 
 # 4) 只打包不安装
-pwsh -NoProfile -ExecutionPolicy Bypass -File build\offline-build.ps1 -Version <版本> -OutName neovide-cursor-<版本>.jar -BaseJar <底包.jar>
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/offline-build.ps1') -Version <版本> -OutName neovide-cursor-<版本>.jar -BaseJar <底包.jar>
 ```
+
+**先只执行第 0 条**解析当前 Git 根；之后只运行当轮授权的具体命令组。
+`<版本>`、`<底包.jar>`、`<版本>` 是必须填入的模板，不是可直接执行的值。
+**禁止整块粘贴执行**：第 3、4 条是打包 / 安装示例，默认未授权；在任务树 / worktree 里也不要退回主库。
+`-Repo` 必须指向当前工作树根：漏传会默认编译主库，得到假绿。
 
 - **没有 JUnit**：探针就是测试；`build-v-probes.ps1` 是唯一入口，**不能只跑一个探针**
   （脚本没有选择参数，全部注册探针一起跑）。
 - 编译细节（裸 javac / 平台 classpath）见 §三。
 - Gradle 虽在库，但 `gradle.properties` 仍写 `pluginVersion=0.4.3` / `platformVersion=2025.2.1`，
-  与现状不符且未验证可跑 —— **日常一律用上面四条**。
+  与现状不符且未验证可跑 —— **日常用第 0–2 条；打包 / 安装按当轮授权，先 `-DryRun`**。
 
 ## 五步工作流
 
@@ -46,8 +56,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File build\offline-build.ps1 -Version <
 4. **全量门禁 + D0**：禁止并发跑；新增红先分辨「契约变更」还是「真回归」。
 5. **提交 + 交付**：三段式提交信息；安装先 `-DryRun`。
 
-> **两个会话怎么交接**（决策会话出提示词 → 执行会话交报告 → 用户验收 → 回读）
-> 见 `docs/SESSION-PROTOCOL.md`（170 行，含 PROMPT / REPORT 模板与代理、技能分工）。
+> **决策 / 执行怎么分工**（主决策出提示词并编排执行子代理；执行不改验收标准；写者停止、冻结 diff 后由唯一验证负责人串行跑门禁——同一执行代理可停写后担任验证；独立审查必须由未参与实现者只读执行）
+> 见 `docs/SESSION-PROTOCOL.md`：单主决策编排与手工双会话两种模式、PROMPT / REPORT 模板、代理与技能分工。
 
 ## 禁止（每条都真踩过）
 
@@ -133,7 +143,7 @@ do not hold back on token usage.
 ## 规模（实测 · 2026-12-02，命令见本节末尾）
 
 ```
-生产代码   src/main/java/.../neovidecursor/    56 文件 / 29,631 行
+生产代码   src/main/java/.../neovidecursor/    56 文件 / 29,834 行
 探针       tools/settings-probe/*.java        149 文件 / 46,035 行（134 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
@@ -262,12 +272,17 @@ javac --release 21 -nowarn -g -encoding UTF-8 -classpath $cp -d build\v2-probe\c
 ## 三道门禁（改完必跑）
 
 ```powershell
+# 0) 解析当前 Git 工作树根（根目录 / src 子目录都指向同一棵树）
+$repo = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) { throw '当前目录不在 Git 工作树中' }
+$repo = $repo.Trim()
+
 # ① D0：core/NeovideConfig.java 必须零 diff
-git diff --exit-code -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java
+git -C $repo diff --exit-code HEAD -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java
 
 # ② 全量探针（唯一权威入口）
-#    ⚠️ 在 worktree 里必须带 -Repo，否则脚本默认编译主仓库代码 → 假绿
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools\settings-probe\build-v-probes.ps1 -Repo <你的仓库根>
+#    ⚠️ 必须显式传 -Repo $repo；漏传或传错会默认编译主仓库代码 → 假绿
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/settings-probe/build-v-probes.ps1') -Repo $repo
 ```
 
 **⚠️ 不要并发跑两次门禁。** 两份门禁共用 `build\v2-probe\classes`，
@@ -564,8 +579,8 @@ TR（前缘单角）   2.11     7.43    11.58
 
 **结论**：锁「运动方向那一侧的两个角」能做出左半边（前缘斜度精确 0.00），
 而且**不需要新机制** —— `DampedSpring.setAnimationLength()` 是 public。
-缺的只是「锁哪两个角」的判断。**用户已决定做成开关、默认关；2026-10-29 已排期**
-（见 `docs/THREE-DAY-PLAN.md` Day 2）。
+缺的只是「锁哪两个角」的判断。**该开关已实现并接线（2026-11-08）**；
+当前三路径与历史回退边界见 §7.1。
 
 ---
 
@@ -683,18 +698,19 @@ TR（前缘单角）   2.11     7.43    11.58
 
 > 以下为 2026-11-01 历史记录，2026-11-08 已重新接线（TrailCorner.java:481/607、VLeadingSnap L-21/L-22 为准）。
 
-**回退保留的壳子（能勾、能记住，但不影响行为）**：
+**回退保留的壳子（2026-11-01 当时能勾、能记住，但不影响行为；2026-11-08 已重新接线）**：
 1. State 字段 `leadingSnap = false` / `SettingsField.build()`（`bools` 组，runtimeSwitch=true）/
    `copyFrom()` / `loadState()` —— 持久化链路完整。
-2. 面板复选框（位置不动），文案「待实现：此功能尚未实现，勾选不会改变观感」。
+2. 面板复选框（位置不动）。2026-11-01 回退期的文案是「待实现」；2026-11-08 起文案与行为已同步。
 3. `PRESET_FIELDS` / `AnimPreset` / `matchAnimPreset` 均不含它（设备级不变）。
-4. 行为层（TrailCorner / SpringTrail / CaretTrailPanel / CaretAnimator /
-   AnimationPreview）零消费点。
+4. 2026-11-01 回退期行为层零消费点；**2026-11-08 起**消费链为
+   `CaretAnimator` → `SpringTrail` → `TrailCorner.jump`（短跳前缘 20ms、
+   非 A-like 跨行前缘条件 0ms、A-like 不读）。
 
-**探针 `VLeadingSnap`（12 条断言，全绿）**：L-4a–d 开关存在与设备级四项；
-L-7 默认 false；L-5/L-6 拷贝与持久化；L-8/L-9/L-20 不进预设域；
-**L-21 真实 UI 链路下开关 true/false 四角时长逐位相同（AC-002）**；
-L-22 行为层五文件剥注释后零消费点（防复活守门）。
+**探针 `VLeadingSnap`（2026-11-01 回退期 12 条断言；当前以 L-21/L-22/L-23 为准）**：
+L-4a–d 开关存在与设备级四项；L-7 默认 false；L-5/L-6 拷贝与持久化；L-8/L-9/L-20 不进预设域；
+L-21 在回退期断言「开关 true/false 四角时长逐位相同」，**2026-11-08 重新接线后该断言方向
+已随契约变更**（当前断言见 `VLeadingSnap` 源码）；L-22 防复活守门。
 旧 22 条断言（L-1/L-1b/L-2/L-3/L-3a/L-10/L-11/L-12/L-13/L-14/L-15/L-16）
 为**契约变更（功能回退，2026-11-01 用户决定），非缺陷**，逐条去向见
 `plans/leading-snap-revert.md`。
@@ -804,20 +820,22 @@ RGB 换成色相循环  -> 140 行死代码 + 功能与名字对不上
 
 ## 必读（按顺序）
 
-| 文档 | 内容 | 行数 |
-|---|---|---|
-| **本文件** | 接手入口（顶部是执行摘要） | — |
-| `docs/STATE.md` | **P0 状态实测快照**（版本 / tag / Release / worktree / 探针，均附复核命令） | — |
-| `docs/ARCHITECTURE.md` | **当前真实调用链 / 模块边界 / MAX_DT 职责** | 357 |
-| `docs/CHANGE-CONTRACT.md` | **每轮任务的权限、必跑检查与停止条件** | 176 |
-| `docs/WORKFLOW.md` | **五步工作流**（每次按顺序做什么） | 129 |
-| `docs/SESSION-PROTOCOL.md` | **决策 / 执行会话**的交接协议与模板 | 170 |
-| `docs/WORK-DISCIPLINE.md` | **14 条纪律**，动手前必读 | 747 |
-| `docs/PROJECT-DECISIONS.md` | **用户拍板的产品 / 流程决策记录**（AI 不得自行改判） | 232 |
-| `docs/PARAMETER-MAP.md` | 每个参数是否跟随预设 | 205 |
-| `docs/SCENARIOS.md` | S01–S08 真实场景目录（手工，未自动化） | 167 |
-| `docs/NEXT-STEPS.md` | 待办与已放弃方向 | 360 |
-| `START-HERE.md` | 项目状态入口 | 234 |
+| 文档 | 内容 |
+|---|---|
+| **本文件** | 接手入口（顶部是执行摘要） |
+| `docs/STATE.md` | **P0 状态实测快照**（版本 / tag / Release / worktree / 探针，均附复核命令） |
+| `docs/ARCHITECTURE.md` | **当前真实调用链 / 模块边界 / MAX_DT 职责** |
+| `docs/CHANGE-CONTRACT.md` | **每轮任务的权限、必跑检查与停止条件** |
+| `docs/WORKFLOW.md` | **五步工作流**（每次按顺序做什么） |
+| `docs/SESSION-PROTOCOL.md` | **决策 / 执行角色**：单主决策编排、手工双会话、职责与模板 |
+| `docs/WORK-DISCIPLINE.md` | **14 条纪律**，动手前必读 |
+| `docs/PROJECT-DECISIONS.md` | **用户拍板的产品 / 流程决策记录**（AI 不得自行改判） |
+| `docs/PARAMETER-MAP.md` | 每个参数是否跟随预设 |
+| `docs/SCENARIOS.md` | S01–S08 真实场景目录（手工，未自动化） |
+| `docs/NEXT-STEPS.md` | 待办与已放弃方向 |
+| `START-HERE.md` | 项目状态入口 |
+
+> 行数、路径与会话结构由 `docs/INDEX.md` 从已跟踪文件生成；本节不再手抄行数（抄一次漂一次）。
 
 ## 按任务查
 
@@ -825,14 +843,14 @@ RGB 换成色相循环  -> 140 行死代码 + 功能与名字对不上
 |---|---|
 | **加/改一个设置项** | **本文件 §7.0 落点清单（A 生产 / B 探针 / C 控件定位）** |
 | 想知道「加参数到底要改几处」的原始论证 | `docs/design/NEXT-REFACTOR.md` §3（**0.9.5 时代原文，其中 ③④⑥⑦ 已被字段表自动化，勿当现状**） |
-| 设置系统重构的实测结论（8→6 而非 8→2） | `plans/settings-refactor.md`（830 行，含 `VUi.SPEC` 不许派生自生产等结论） |
+| 设置系统重构的实测结论（8→6 而非 8→2） | `plans/settings-refactor.md`（含 `VUi.SPEC` 不许派生自生产等结论） |
 | 清理清单与回收量 | `plans/cleanup-inventory.md` |
 | 改物理 / rank / 斜度 | `docs/design/RANK-COLLAPSE-FIX.md` |
 | **对齐真上游手感** | **`docs/upstream/SOURCE.md` / `BEHAVIOR.md` / `DEVIATIONS.md`**（先读这里，再读 `design/UPSTREAM-VSCODE-RESEARCH.md`） |
 | 改颜色 / 渐变 / 彩虹 | `docs/COLOR-STATE-DECISIONS.md` |
 | 优化性能 / 调查绘制瓶颈 | `docs/design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md`（下一轮研究设计） |
 | 发版 | `docs/RELEASE-SAFETY.md` |
-| 代码审计记录 | `docs/archive/reports/CODE-AUDIT-0.9.87.md`（722 行） |
+| 代码审计记录 | `docs/archive/reports/CODE-AUDIT-0.9.87.md` |
 | 全部文档索引 | `docs/INDEX.md` |
 
 ## 历史留痕（**不要当现状**）

@@ -12,8 +12,9 @@ package com.github.yyyolo7a79.neovidecursor.ui.telemetry;
  *
  * <h2>容量与上限</h2>
  *
- * <p>每类流容量默认 {@link #DEFAULT_CAPACITY}（32,768）。120 秒 × 240 次/秒 = 28,800，
- * 留了余量。写满后<b>不回绕覆盖</b>：{@link #isFull()} 返回 true，由
+ * <p>tick / paint / caret 流默认 {@link #DEFAULT_CAPACITY}（32,768）；repaint 流为它的
+ * 2 倍（{@code repaintCapacity}），未消费请求环 512 条、非 TARGET 汇总 64 条。
+ * 120 秒 × 240 次/秒 = 28,800，留了余量。写满后<b>不回绕覆盖</b>：{@link #isFull()} 返回 true，由
  * {@code FrameTelemetry} 以 {@code buffer-full} 停下并出报告 —— 覆盖会让分布失真，
  * 且用户无从知道数据被截断过。
  *
@@ -25,7 +26,7 @@ package com.github.yyyolo7a79.neovidecursor.ui.telemetry;
  */
 public final class TelemetryBuffers {
 
-    /** 每类流的默认容量。 */
+    /** tick / paint / caret 流的默认容量；repaint 流用它的 2 倍（见 {@link #repaintCapacity}）。 */
     public static final int DEFAULT_CAPACITY = 32_768;
 
     /** 尚未被 paint 消费的 repaint 请求上限。超过就丢最旧的（并计入 {@link #pendingDropped()}）。 */

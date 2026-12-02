@@ -19,7 +19,7 @@ public final class TelemetrySnapshot {
     public static final long PREWARM_MS = 500L;
 
     public final TelemetryBuffers buffers;
-    /** C1.1 detail 六条流；null = 本次没有 detail（旧探针构造的快照）。 */
+    /** C1.1 detail 七条流；null = 本次没有 detail（旧探针构造的快照）。 */
     public final TelemetryDetailBuffers detail;
     public final TelemetryScenario scenario;
     public final String stopReason;

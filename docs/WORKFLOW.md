@@ -3,17 +3,22 @@
 > 这是「按什么顺序做」，不是「为什么」。判据与血泪教训在 `docs/WORK-DISCIPLINE.md`；
 > 命令细节在 `CLAUDE.md` §三；**现状只看 `CLAUDE.md` §二**，真实调用链看
 > `docs/ARCHITECTURE.md`，任务权限与停止条件看 `docs/CHANGE-CONTRACT.md`。
-> `docs/CURRENT-STATE-2026-11-04.md` 已 @stale，**不再作为开工入口**。
+> `docs/CURRENT-STATE-2026-11-04.md` 已 @stale，**不再作为开工入口，也不再更新为今天事实**。
 >
 > 2026-11-04 建立。**改本文件时同步 `CLAUDE.md` 顶部的「五步工作流」一节**，
 > 否则两处说法会分家（这个项目已经因为「同一件事写在两处」翻过车）。
+>
+> 角色可以是**一个主决策会话编排执行子代理**，也可以是手工双会话；逻辑边界不变：
+> 主决策不改产品代码，执行不改验收标准，写者停止后由唯一验证负责人串行跑门禁，
+> 独立审查只读。见 `docs/SESSION-PROTOCOL.md`。
 
 ---
 
 ## 开工前 30 秒（每次）
 
 1. `git status --porcelain` —— 工作区若有别人的改动，先问，别顺手提交。
-2. `git log -1 --oneline`，再跑 `git rev-list --left-right --count fork/main...HEAD` 看有没有没推的提交。
+2. `git log -1 --oneline`；需要判断是否已推送时，**在线查询真实远程**（例如 `gh api repos/<owner>/<repo>/commits/main --jq .sha` 或 `git ls-remote`），
+   不要用本地缓存的 `fork/main` 跟踪引用下结论。网络不可用时写 `unknown`，**不得报告「已同步」**。
 3. 读 `CLAUDE.md` §二（版本 / 探针数 / 工作区 / D0）与 `docs/ARCHITECTURE.md`（真实调用链）。
 4. 判断任务类型：非平凡任务先按 `docs/CHANGE-CONTRACT.md` 写清 base / allowed_paths /
    behavior_change / 必跑检查 / 停止条件；再按文末「按任务类型裁剪」决定走几步。
@@ -74,12 +79,20 @@
 ## 第 4 步：全量门禁 + D0
 
 ```powershell
+# 0) 解析当前 Git 工作树根（根目录 / src 子目录都指向同一棵树）
+$repo = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) { throw '当前目录不在 Git 工作树中' }
+$repo = $repo.Trim()
+
 # 唯一权威测试入口；看最后一行 RESULT，不要看中间某个探针的 PASS
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools\settings-probe\build-v-probes.ps1 -Repo D:\deepseekwork\neovim-cursor-pr
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/settings-probe/build-v-probes.ps1') -Repo $repo
 
 # D0：核心配置必须零 diff
-git diff --exit-code -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java
+git -C $repo diff --exit-code HEAD -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java
 ```
+
+> **在任务树 / worktree 里不要 `Set-Location` 回主库测试**；`-Repo` 必须指向当前树。
+> 显式路径无效时应当失败，不要悄悄退回另一个仓库。
 
 - **不要并发跑第二次**：两份门禁共用 `build\v2-probe\classes`，编译会先删目录，
   另一份正在加载探针主类时会 ClassNotFoundException，失败数暴涨 —— 这是假红。
@@ -107,9 +120,14 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
 - 只 stage 自己改的文件；`git status --porcelain` 逐个确认（陷阱 10）。
 - 需要安装时：先 `install.ps1 -Version <ver> -DryRun` 看备份/丢弃清单，再 `-NoStart`。
 - 装完从 jar 内读 `<version>` 确认，不要用文件名。
-- 文档只改「该改的那一份」：现状改 `CURRENT-STATE`，待办改 `NEXT-STEPS`，
-  bug 记录改 `BUG-LOG` —— 同一个数字不要抄进三份。
-- `push` 走 SSH：`git push fork main`（https 经本机代理会 TLS 中断）。
+- 文档只改「该改的那一份」：状态数字看 `docs/STATE.md` 的实测快照与会话 sidecar，
+  文档路径/行数看 `docs/INDEX.md`（由 `VDocIndex` 生成），待办改 `NEXT-STEPS`，
+  bug 记录改 `BUG-LOG` —— 同一个数字不要抄进三份。`CURRENT-STATE-2026-11-04.md`
+  是 @stale 历史快照，不再更新为今天事实。
+- 没有推送授权时不 push。授权后走显式 SSH：
+  `git push ssh://git@github.com/pawamamama/neovim-cursor-for-jetbrains.git main`
+  （https 经本机代理会 TLS 中断；不要裸 `git push fork`，全局 `insteadOf` 会改写 HTTPS；
+  失败不自动重试、不改代理）。
 
 ---
 

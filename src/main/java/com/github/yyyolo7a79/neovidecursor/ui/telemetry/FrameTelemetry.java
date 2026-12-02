@@ -36,9 +36,11 @@ import java.util.Locale;
  *
  * <h2>线程模型</h2>
  *
- * <p>所有钩子都在 EDT 上（tick / paint / repaint 请求 / 光标事件都来自 EDT），
- * 开关动作也在 EDT 执行。因此热路径没有锁、没有 volatile。停止时把
- * {@link TelemetryBuffers} 整个交给后台线程，EDT 侧立刻置空 —— 之后两边不再共享写入。
+ * <p><b>常规热路径钩子</b>（tick / paint / repaint 请求 / 光标事件）都在 EDT 上，
+ * 开关动作也在 EDT 执行。因此热路径没有锁；唯一的 volatile 是 {@code enabled}
+ * —— 例外是<b>收尾边界</b>：{@code shutdownCleanup} 可能不在 EDT 上，所以它只读
+ * {@code enabled} 并转投 EDT 停止测量，不直接摘缓冲区（见字段注释与方法注释）。
+ * 停止时把 {@link TelemetryBuffers} 整个交给后台线程，EDT 侧立刻置空 —— 之后两边不再共享写入。
  *
  * <h2>热路径白名单</h2>
  *
@@ -47,6 +49,7 @@ import java.util.Locale;
  * 的方法体只允许：{@code System.nanoTime()}、基本类型字段读写、基本类型数组写入。
  * 唯一的例外是 {@link #captureDisplay}（每次测量只执行一次，读显示器刷新率）。
  * 探针 T-2 用 {@code com.sun.management.ThreadMXBean} 断言零分配。
+ * C1.1 的 {@code detail*} 门面包装（转发到 {@link FrameDetailTelemetry}）同样遵守这一白名单。
  */
 public final class FrameTelemetry {
 
@@ -119,8 +122,9 @@ public final class FrameTelemetry {
      *
      * <p>两层与门：C1 总开关 + detail 层已挂缓冲。TARGET 过滤不在这里做 ——
      * 由 {@code FrameDetailTelemetry.quadPainted} 内部的 {@code paintRow >= 0}
-     * 保证（只有 TARGET paint 才会有 paintRow），本方法只负责让预览面板 /
-     * 关闭状态零额外工作。两次 static boolean 读取，无分配。
+     * 保证（只有 TARGET paint 才会有 paintRow）。关闭状态零额外工作；
+     * 测量开启时预览面板仍会走一遍只读观测，最终因 {@code paintRow < 0} 丢弃，
+     * 不写遥测。两次 static boolean 读取，无分配。
      */
     public static boolean isPaintedTelemetryEnabled() {
         return enabled && FrameDetailTelemetry.isEnabled();

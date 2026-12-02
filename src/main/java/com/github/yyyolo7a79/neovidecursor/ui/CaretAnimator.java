@@ -59,7 +59,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 此时读到的仍是旧位置，而之后不会再有新事件，拖尾就会永久卡在旧位置。
  * 因此改为<b>每个 tick 都重新读取光标位置</b>，事件仅用于"唤醒"。
  *
- * <h3>性能设计（四项，缺一不可）</h3>
+ * <h3>性能设计（五项，缺一不可）</h3>
  *
  * <p><b>1. 高精度调度</b>：不用 {@code javax.swing.Timer}。
  * 项目内对计时器精度的历史记录<b>互相矛盾</b>，本轮未复核，也不构成跨环境保证：
@@ -319,7 +319,12 @@ public class CaretAnimator implements Disposable, CaretListener {
     /** 跨行形状实验（设备级，来自 State，不随预设变化） */
     private boolean crossShapeExperiment;
 
-    /** 前缘贴合（设备级，来自 State，不随预设变化；只在非短跳 / 非 A-like 分支生效） */
+    /**
+     * 前缘贴合（设备级，来自 State，不随预设变化）。
+     *
+     * <p>短跳分支（前缘两角固定 20ms）与「非短跳且非 A-like」分支（对齐度 &gt; 0.5 的前缘角
+     * 固定 0ms）读它；A-like 实验分支<b>不读</b>（见 {@code TrailCorner.jump}）。
+     */
     private boolean leadingSnap;
 
 
@@ -737,9 +742,8 @@ public class CaretAnimator implements Disposable, CaretListener {
      */
     final AtomicBoolean framePending = new AtomicBoolean(false);
 
-    /** 当前调度间隔：EDT 侧更新，调度线程读取 */
     /**
-     * 当前调度间隔（纳秒）。
+     * 当前调度间隔（纳秒）：EDT 侧更新，调度线程读取。
      *
      * <p><b>0.9.76：从 int 毫秒改为 long 纳秒</b> —— 毫秒取值把帧率钉在整毫秒档位，
      * 165Hz（6.06ms）/240Hz（4.17ms）都表达不出来。详见
@@ -858,6 +862,10 @@ public class CaretAnimator implements Disposable, CaretListener {
 
     /**
      * 最近一次由<b>本 animator 自己</b>测得的帧率（帧/秒），供诊断日志打印。
+     *
+     * <p><b>这是 tick 记账，不是屏幕 present 帧率</b>：{@code recordFrameStats} 每
+     * {@code runTick} 一次，统计的是本 animator 的 tick 频率；tick 不等于 paint，
+     * paint 调用也不等于屏幕真正呈现。没有屏幕级测量时不得把它写成「实际显示帧率」。
      *
      * <p><b>为什么不用 {@code CursorDiag} 里的全局计数器</b>：那个是 static 的，
      * 多个编辑器各自的 animator 会往同一个计数器里累加 —— 开两个编辑器时
@@ -1555,10 +1563,8 @@ public class CaretAnimator implements Disposable, CaretListener {
 
     // ==================== 光标监听 ====================
 
-    /**
-     * 光标事件只用于"唤醒"高帧率。
-     * 真正的目标点更新在 {@link #tick()} 中每帧进行，避免事件时序问题。
-     */
+    // 光标事件只用于"唤醒"高帧率。真正的目标点更新在 tick() 中每帧进行，
+    // 避免事件时序问题。
     /**
      * 多光标新增（Alt+拖拽列选、Alt+Shift+点击等）。
      *
@@ -1705,8 +1711,8 @@ public class CaretAnimator implements Disposable, CaretListener {
         // 与 wakeUp() 里的 fromIdleTier 是同一类问题的另一个入口。
         // 那个判据看的是「刚才是否在空闲调度档」，但有两种情况它抓不到：
         //
-        //   ① 开启常驻刷新（alwaysHighFps）时 currentDelayMs 恒为 8ms，
-        //      fromIdleTier 永远 false —— 切屏回来时三个修复全被跳过；
+        //   ① 开启常驻刷新（alwaysHighFps）时 currentDelayMs 恒为目标档
+        //      （默认 8ms，144/240 档更短），fromIdleTier 永远 false —— 切屏回来时三个修复全被跳过；
         //   ② 即使不开常驻刷新，窗口失去前台焦点 / 系统休眠期间
         //      AWT 会延迟派发 invokeLater 任务，tick() 整段不执行，
         //      而 currentDelayMs 可能仍停在活跃档，判据同样是 false。
@@ -1885,27 +1891,6 @@ public class CaretAnimator implements Disposable, CaretListener {
     }
 
     /**
-     * 计算下一次调度间隔。
-     *
-     * <p>三项策略叠加：
-     * <ol>
-     *   <li><b>自适应</b>：AWT 的 EventQueue 中，原生输入事件（键盘/鼠标）的优先级
-     *       高于 {@code invokeLater} 提交的任务 —— 编辑器繁忙时我们的渲染任务会被排到后面，
-     *       实测帧间隔远大于设定的 8ms。此时若继续按 8ms 提交，绝大多数任务会因
-     *       framePending 被直接丢弃，纯粹浪费 EDT 时间。改为跟随实测间隔，减少无效提交。</li>
-     *   <li><b>失焦降频</b>：编辑器没有焦点时光标不会移动，无需高响应度。</li>
-     *   <li><b>静止降频</b>：完全没有动画时只做低频看门狗轮询。</li>
-     * </ol>
-     */
-    /**
-     * 计算下一次调度间隔（纳秒）。
-     *
-     * <p><b>0.9.76：返回类型从 int 毫秒改为 long 纳秒</b>。
-     * 原来帧率被钉在整毫秒档位（8ms=125 / 6ms=166 / 5ms=200 / 4ms=250），
-     * 165Hz 屏想要的 6.06ms 表达不出来。实测连续 sleep(4) 能到 221~223fps，
-     * 说明系统粒度足够 —— 限制来自我们自己用整毫秒取值。
-     */
-    /**
      * 【BUG-007】不可见编辑器的调度间隔 —— 纯函数，探针直接调用。
      *
      * @return 不可见时返回空闲档间隔（纳秒）；可见时返回 {@code -1}，表示"交给原逻辑"
@@ -1924,10 +1909,35 @@ public class CaretAnimator implements Disposable, CaretListener {
         return showing ? -1L : IDLE_DELAY_MS * 1_000_000L;
     }
 
+    /**
+     * 计算下一次调度间隔（纳秒）。
+     *
+     * <p>三项策略叠加：
+     * <ol>
+     *   <li><b>常驻刷新（alwaysHighFps）</b>：返回 {@link #activeDelayNsForTarget()}
+     *       —— 用户选的目标档（默认 125fps ≈ 8ms；144 / 240 档约 6.94 / 4.17ms）。
+     *       它<b>与下面的自适应分支互斥</b>：开了常驻刷新就不再跟随实测间隔。</li>
+     *   <li><b>自适应</b>：AWT 的 EventQueue 中，原生输入事件（键盘/鼠标）的优先级
+     *       高于 {@code invokeLater} 提交的任务 —— 编辑器繁忙时我们的渲染任务会被排到后面，
+     *       实测帧间隔远大于设定的 8ms。此时若继续按 8ms 提交，绝大多数任务会因
+     *       framePending 被直接丢弃，纯粹浪费 EDT 时间。改为跟随实测间隔，减少无效提交。</li>
+     *   <li><b>失焦降频</b>：编辑器没有焦点时光标不会移动，无需高响应度。</li>
+     *   <li><b>静止降频</b>：完全没有动画时只做低频看门狗轮询。</li>
+     * </ol>
+     *
+     * <p><b>可见性门控不在本方法</b>：不可见编辑器由 {@link #hiddenTierDelayNs(boolean)}
+     * 在 {@code tick()} 的早退分支里降到空闲档；常驻刷新只承诺「可见且未被门控时的
+     * 调度目标」，不保证恒定投递、零延迟或屏幕呈现频率。
+     *
+     * <p><b>0.9.76：返回类型从 int 毫秒改为 long 纳秒</b>。
+     * 原来帧率被钉在整毫秒档位（8ms=125 / 6ms=166 / 5ms=200 / 4ms=250），
+     * 165Hz 屏想要的 6.06ms 表达不出来。实测连续 sleep(4) 能到 221~223fps，
+     * 说明系统粒度足够 —— 限制来自我们自己用整毫秒取值。
+     */
     private long computeNextDelayNs(boolean active) {
         // 常驻刷新：不区分有无动画，永远走活跃档。
-        // 这样停手后第一次操作也不会"冷启动"—— 下一帧最多 8ms 就到。
-        // 代价见 NeovideConfig#alwaysHighFps（会持续占用 EDT）。
+        // 这样停手后第一次操作也不会"冷启动"—— 调度目标最多一个活跃档间隔
+        // （默认 8ms；144/240 档更短）。这是调度目标，不保证实际投递间隔或屏幕帧率。
         if (config.alwaysHighFps) {
             // 0.9.78：跟随用户选的目标帧率（原来恒返回 ACTIVE_DELAY_NS，
             // 导致 targetFps 字段完全没被读取 —— 审查抓到的死字段）
@@ -1960,7 +1970,11 @@ public class CaretAnimator implements Disposable, CaretListener {
     }
 
     /**
-     * 帧率与重绘面积的统计（运动期间每秒输出一次到 IDE 日志）。
+     * 帧率与重绘面积的统计（运动期间每 5 秒窗口输出一次到 IDE 日志）。
+     *
+     * <p><b>口径</b>：每 tick 记一次账，{@code fps} 是 tick 频率，<b>不是屏幕 present
+     * 帧率</b>；{@code peakRepaintArea} 是请求重绘的面积，也不等于实际呈现。没有屏幕级
+     * 测量时不要把它当「实际显示帧率」引用。
      *
      * <p>用于客观区分两类卡顿：
      * <ul>
@@ -2145,14 +2159,6 @@ public class CaretAnimator implements Disposable, CaretListener {
         return ReadAction.compute(body);
     }
 
-    /**
-     * 无参重载：首次定位与反射探针用当前时刻。
-     *
-     * <p>保留这个签名是有意的：{@code VerifyApplyConfig} / {@code VFontScale} /
-     * {@code VInlay} / {@code VReadAction} / {@code VCatchRollback} 通过反射
-     * 精确查找 {@code refreshTarget()}；直接把签名改成 {@code refreshTarget(long)}
-     * 会让它们全部 {@code NoSuchMethodException}（2026-11-02 门禁实测）。
-     */
     /** 诊断：只把本帧现成只读量放进 pending 快照，不改任何赋值与判据。 */
     private void noteBranchDecision(int animatorId, SpringTrail trail, long frameSeq,
                                     int slot, boolean multiCaret,
@@ -2186,6 +2192,14 @@ public class CaretAnimator implements Disposable, CaretListener {
         }
     }
 
+    /**
+     * 无参重载：首次定位与反射探针用当前时刻。
+     *
+     * <p>保留这个签名是有意的：{@code VerifyApplyConfig} / {@code VFontScale} /
+     * {@code VInlay} / {@code VReadAction} / {@code VCatchRollback} 通过反射
+     * 精确查找 {@code refreshTarget()}；直接把签名改成 {@code refreshTarget(long)}
+     * 会让它们全部 {@code NoSuchMethodException}（2026-11-02 门禁实测）。
+     */
     private boolean refreshTarget() {
         return refreshTarget(System.nanoTime());
     }
@@ -2565,9 +2579,11 @@ public class CaretAnimator implements Disposable, CaretListener {
             //
             // 【与单光标版本的关键差异】
             // 1. 字符移动量必须【逐光标独立】—— 每个 Caret 有独立 offset。
-            //    若共用一份，光标 A 的读数会与 B 交错，算出荒谬的移动量，
-            //    直接破坏本项目最重要的差异点（按字符判断短跳）。
-            // 2. 新光标从【像素距离最近】的已初始化光标起飞，
+            //    若共用一份，光标 A 的读数会与 B 交错，算出荒谬的移动量。
+            //    注意：<b>当前短跳 / 跨行的分类判据是视觉行，不是 offset 差</b>
+            //    （见下方 A1 说明；旧的 |offset 差| 比 typingMaxChars 已删除）。
+            // 2. 新光标从【离原点最近】的已初始化光标起飞（{@link #nearestInitializedTrail}
+            //    的稳定排序口径；新光标此刻还没有目标点，所以是近似距离，不是「离新光标最近」），
             //    而不是遍历顺序的前一个（上游做法，Alt+散点选会从远处飞入）。
             // 3. 缓存键复用 hasCaretChanged() —— 见该方法的 IME 与时序说明。
 
@@ -3282,12 +3298,9 @@ public class CaretAnimator implements Disposable, CaretListener {
                     0f);    // 不绘制辉光：控制台不需要，也省掉这部分重绘开销
         }
 
-        // 【fps 基线测量】每秒输出一次真实帧率 + 光标数 + 辉光层数。
-        // 用于「多光标辉光该不该降级」的实测（没有基线就不做优化）。
-        //
-        // 注意这里用的是 config.glowLayers（用户设的持久值）——
-        // 静态光标路径不参与自适应降级，它的 quadGlow 恒为 0，本来就不画辉光。
-        // 【U-M-14】不再写 CursorDiag 的 static 字段：辉光层数由本帧调用方直接传给 frameSummary。
+        // 静态光标路径不参与自适应降级：它的 quadGlow 恒为 0（见上面的 addQuad 实参），
+        // 本来就不画辉光。辉光层数与 frameSummary 只在弹簧路径（tickSpring）里处理。
+        // 【U-M-14】不再写 CursorDiag 的 static 字段：多 animator 的 layers 不会串台。
 
         computeTrailBounds(currentBounds);
         submitRepaint();
@@ -3809,9 +3822,10 @@ public class CaretAnimator implements Disposable, CaretListener {
     //
     // 它曾是「每个光标按自己的 maxOffset 算辉光」的实现，参数里还带一个
     // {@code globalStrength} —— 但方法体内一次都没用过那个参数。
-    // 多光标分组落地后，tickSpring 改成先算组内最大偏移、再统一走
-    // glowStrengthForValue(offset, effectiveGlow, fading)（见本类末尾），
-    // 本方法从此零调用。
+    // 多光标分组落地后，tickSpring 曾改成先算组内最大偏移、再统一走
+    // glowStrengthForValue(offset, effectiveGlow, fading)；该 helper 后来也由
+    // core/GlowIntensity 取代（当前 tickSpring 走 GlowIntensity.advanceTrailGlow）。
+    // 本方法（glowStrengthFor）从分组落地起零调用。
     //
     // 核实方法：全仓 src 里 "glowStrengthFor(" 的调用点数为 0（只剩
     // glowStrengthForValue 这个同名前缀的另一个方法）；tools 下唯一提到它的是
@@ -3920,6 +3934,10 @@ public class CaretAnimator implements Disposable, CaretListener {
 
     /**
      * 解析「覆盖层该用多宽的光标」。
+     *
+     * <p><b>当前生产路径不调用本方法</b>：宽度由 State 的 {@code cursorWidthPx} 决定
+     * （见 {@code refreshTarget} 里的 {@code width = clamp(cursorWidthPx)}）；只有探针
+     * {@code VWidth} 直接调用它验证这个纯函数的决策。这里保留的是历史决策记录与测试入口。
      *
      * <p><b>为什么放在这里而不是 {@link NeovideConfig}</b>：
      * D0 门禁对 {@code core/NeovideConfig.java} 做 {@code git diff --exit-code}，

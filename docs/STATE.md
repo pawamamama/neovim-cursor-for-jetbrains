@@ -10,6 +10,9 @@
 >
 > 生成时间：首版生成 2026-12-01 14:40 UTC；本文件随提交更新，HEAD 与未推送数以命令为准。
 > 每项都标注了来源命令；数字来自本轮实测，不是手抄上一版。
+>
+> **2026-12-02 W1 边界**：本轮只做注释与共享文档核真，**未安装、未 commit/push**。
+> 已装版本仍以本表实测为准；W1 注释不构成发布内容，也不代表观感验收。
 
 ## 状态表
 
@@ -25,7 +28,7 @@
 | worktree | **12 个** | `git worktree list \| wc -l` |
 | 探针文件 | **134 个 `V*.java` / 149 个 `*.java`** | `ls tools/settings-probe/V*.java \| wc -l`；`ls tools/settings-probe/*.java \| wc -l` |
 | 注册探针 | **133 个**（`$mains` 静态计数，去重后） | `$mains` 数组本身 133 个唯一主类名、无重复；全脚本按 `grep -oE "'V[A-Za-z0-9_]+'" \| sort -u` 去重同为 133（`$informational` 的 3 个也在数组内，注释里的 `VTextFacts` 未加引号、不计入），不是数组重复登记。 |
-| 生产源码 | **56 个 `*.java`** | `find src/main/java -name '*.java' \| wc -l` |
+| 生产源码 | **56 个 `*.java` / 29,834 行**（2026-12-02 本 worktree，`wc -l`，含 W1 注释） | `find src/main/java -name '*.java' \| wc -l`；`find src/main/java -name '*.java' -exec cat {} + \| wc -l` |
 | D0 门禁 | **以命令为准** | 跑 `git diff --exit-code -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java`；输出为空且退出码 0 = 零 diff |
 
 ## 读法说明

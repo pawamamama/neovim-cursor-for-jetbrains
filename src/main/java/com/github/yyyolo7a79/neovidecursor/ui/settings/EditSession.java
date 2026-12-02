@@ -37,9 +37,9 @@ import com.github.yyyolo7a79.neovidecursor.settings.NeovideCursorSettings;
  *
  * <h2>它不做什么</h2>
  *
- * <p><b>不搬走 {@code pending} 字段本身</b>。面板里有 190 处引用 {@code pending}
- * （其中 88 处是 {@code pending.xxx} 成员访问、101 处把它当值传给别的方法）。
- * 把它改成 {@code session.get().xxx} 会让 190 处全部变长，而收益只是「名字更面向对象」——
+ * <p><b>不搬走 {@code pending} 字段本身</b>。面板里有数百处引用 {@code pending}
+ * （2026-10 重构时统计 190 处，之后还在增长；其中约一半是 {@code pending.xxx} 成员访问）。
+ * 把它改成 {@code session.get().xxx} 会让这些引用全部变长，而收益只是「名字更面向对象」——
  * 那不是本阶段要解决的问题。本阶段要的是：<b>让「改变 pending 指向」这件事只有本类能做</b>。
  *
  * <p>所以 {@code pending} / {@code baseline} 仍然是面板的字段，

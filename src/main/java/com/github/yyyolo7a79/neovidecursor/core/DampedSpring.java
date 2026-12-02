@@ -9,7 +9,7 @@ package com.github.yyyolo7a79.neovidecursor.core;
  * 给定"当前位置相对目标的偏移"和"速度"，按时间步长 dt 推进，指数式衰减到 0。
  * 公式与真上游逐行等价；额外的是本类的 NaN 守卫与若干访问器
  * （{@code getPosition} / {@code setPosition} / {@code setAnimationLength}
- * 由生产路径使用，探针访问器另有两个）；上游对照见
+ * 由生产路径使用，探针访问器另有三个）；上游对照见
  * {@code docs/upstream/BEHAVIOR.md} §3 与 {@code docs/upstream/DEVIATIONS.md}（D-13）。
  * （@verified 2026-11-14）
  *
@@ -24,8 +24,9 @@ public class DampedSpring {
     // 但代价是把临界阻尼曲线切成锯齿：大位移时每帧都触发截断、每帧清零速度，
     // 观感是「走到约二分之一处停顿一下」—— 那个"二分之一"就是 0.5。
     //
-    // 现在低帧率场景由别处接管（固定 12ms 调度 + 恢复检测归位异常 dt），
-    // 因此这里严格按原版 JS 的闭式解推进。
+    // 现在低帧率场景由别处接管（活跃档调度<b>目标</b>默认 8ms，可选 144/240fps 档；
+    // 异常 dt 由恢复检测归位）。这些都只是调度目标 / 异常兜底，不保证每拍 dt 稳定，
+    // 也不代表屏幕帧率保证 —— 因此这里严格按原版 JS 的闭式解推进。
 
     /** 当前相对位移（相对目标点的偏移量） */
     private double position = 0.0;
@@ -123,8 +124,10 @@ public class DampedSpring {
         // 那个"二分之一"正是 0.5 这个系数的数值痕迹。
         //
         // 该截断原本是为了防低帧率下一帧跳太远，但现在这个场景已由别处接管：
-        //   · ACTIVE_DELAY_MS 固定为 12ms，正常情况 dt 很稳定
-        //   · CaretAnimator 的「恢复检测」会在 dt 异常（>100ms）时把 dt 归位
+        //   · ACTIVE_DELAY_MS 默认 8ms（targetFps 125；可选 144/240），这只是调度目标，
+        //     不保证每拍 dt 稳定
+        //   · CaretAnimator 的「恢复检测」会在 dt 异常（>100ms）时把 dt 归位；
+        //     它是异常兜底，不代表屏幕帧率保证
         // 因此这里严格按原版 JS 的闭式解推进，不做任何截断 —— 运动才是连续的。
         //
         // 注意仍然<b>绝不能改衰减因子 c</b>：c 参与速度积分（b 里已含速度位移），
@@ -133,7 +136,8 @@ public class DampedSpring {
         position = newPosition;
         velocity = newVelocity;
 
-        // 位移仍大于 0.5 像素则视为"还在动"（原 JS 版用 0.01，此处按像素尺度说明）
+        // 位移仍至少 0.01 像素则视为"还在动"（与 JS 版一致；判据是 >= 0.01，含相等）。
+        // 注意 TrailCorner.update 的静止判据是 0.5px，两处阈值不同、用途不同，不要合并。
         return Math.abs(position) >= 0.01;
     }
 

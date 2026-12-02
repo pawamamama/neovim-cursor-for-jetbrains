@@ -216,12 +216,6 @@ public class TrailCorner {
     }
 
     /**
-     * 设备级「跨行形状实验」开关。默认 false；只影响跨行/大跨度分支。
-     *
-     * <p>由 {@code SpringTrail} / {@code AnimationPreview} 在每次推进前下发，
-     * 不经过 {@code NeovideConfig}（那是预设域，且 D0 零 diff）。
-     */
-    /**
      * 【2026-11-08】前缘贴合（半边拖尾）开关。
      *
      * <p>两条路径读它，语义不同：
@@ -248,6 +242,12 @@ public class TrailCorner {
         this.leadingSnap = leadingSnap;
     }
 
+    /**
+     * 设备级「跨行形状实验」开关。默认 false；只影响跨行/大跨度分支。
+     *
+     * <p>由 {@code SpringTrail} / {@code AnimationPreview} 在每次推进前下发，
+     * 不经过 {@code NeovideConfig}（那是预设域，且 D0 零 diff）。
+     */
     public void setCrossShapeExperiment(boolean enabled) {
         this.crossShapeExperiment = enabled;
     }

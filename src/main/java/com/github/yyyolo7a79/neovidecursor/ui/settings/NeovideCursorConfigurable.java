@@ -338,12 +338,13 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
     /**
      * 动画时序：「输入平滑」的说明。
      *
-     * <p><b>0.9.72 修正了两处错误陈述</b>：
-     * <ol>
-     *   <li>原文写「全局设置，不随预设变化」—— 0.9.67 已把它改回<b>预设域</b>
-     *       （三个预设各带 smooth 值）。文案不改就是在骗用户。</li>
-     *   <li>漏掉了它与「拉伸强度」<b>互相抵消</b>这个关键事实 —— 见下。</li>
-     * </ol>
+     * <p><b>当前（@verified 2026-12-02）</b>：平滑<b>不随预设变化</b>
+     * （0.9.73 用户澄清「平滑一直不参与预设」，{@code applyAnimPresetFields} 不写它）。
+     * 文案必须保留它与「拉伸强度」<b>互相抵消</b>这个关键事实。
+     *
+     * <p><b>历史 · 0.9.72</b>：当时曾把「全局设置，不随预设变化」判为错误陈述，
+     * 理由是 0.9.67 把平滑加进了预设（三个预设各带 smooth 值）。该判断已被 0.9.73
+     * 覆盖 —— 不要按 0.9.72 的口径改文案。
      */
     private static final String W_TYPING_SMOOTH =
             NeovideCursorBundle.message("settings.comment.typingSmooth");
@@ -934,11 +935,12 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
     }
 
     /**
-     * 把光标尺寸 / 渐变 / 彩虹推给三个预览窗 —— 改动立即生效，不需要点「应用」。
-     * （「前缘贴合」已回退，不再推给预览。）
+     * 把光标尺寸 / 渐变 / 彩虹 / 跨行形状实验 / 前缘贴合推给三个预览窗 ——
+     * 改动立即生效，不需要点「应用」。
      *
      * <p><b>名字为什么从 syncPreviewCursorSize 改过来（P-L-16）</b>：它经 {@code pushStyleTo}
-     * 推的不止尺寸，还有渐变与彩虹。旧名字与行为不符，正是纪律四-J ③「名字与行为不符 → 改名」。
+     * 推的不止尺寸，还有渐变、彩虹、跨行形状实验与前缘贴合。旧名字与行为不符，
+     * 正是纪律四-J ③「名字与行为不符 → 改名」。
      *
      * <p><b>为什么预览可以实时、编辑器不行</b>：预览是面板内部的 Swing 组件，
      * 改它不涉及任何持久化状态；而真实编辑器的光标尺寸是持久级配置，
@@ -952,10 +954,10 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
     }
 
     /**
-     * 把「光标尺寸 / 渐变 / 彩虹」三项推给一个预览窗。
+     * 把「光标尺寸 / 渐变 / 彩虹 / 跨行形状实验 / 前缘贴合」五项推给一个预览窗。
      *
      * <p><b>为什么抽成一个方法</b>：加第三个预览窗时，若沿用原来「每个预览各写一段」
-     * 的写法，同一组三项调用要在三处复制。将来加第四个预览就会漏推其中一项，
+     * 的写法，同一组五项调用要在三处复制。将来加第四个预览就会漏推其中一项，
      * 而「漏推」的症状正是本标签页要修的同类问题 —— 预览不跟随、用户盲调。
      * 现在推送点只有这一处，加预览只需在 {@link #syncPreviewStyle()} 里加一行。
      *
@@ -976,7 +978,8 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
         // 跨行形状实验：实例级开关，AnimationPreview 只让 Mode.CROSS 消费；
         // inlinePreview / glowPreview 的 setter 会直接 return。
         preview.setCrossShapeExperiment(pending.crossShapeExperiment);
-        // 前缘贴合：同为实例级开关，只有 CROSS 预览消费。
+        // 前缘贴合：2026-11-08 起短跳也消费它，所以所有预览模式都必须接收
+        // （AnimationPreview.setLeadingSnap 不再按 Mode 过滤）。
         preview.setLeadingSnap(pending.leadingSnap);
     }
 
@@ -1520,12 +1523,13 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
                 row.rowComment(W_SLOPE, COMMENT, NO_LINK).enabledIf(springMode);
                 return kotlin.Unit.INSTANCE;
             });
-            // 【2026-10-31 前缘贴合（半边拖尾）→ 2026-11-01 已回退，只留开关】
+            // 【2026-10-31 前缘贴合（半边拖尾）→ 2026-11-01 回退 → 2026-11-08 重新接线】
             //
             // 三版实现模型（前缘 0ms 吸附 / 四角同长 + 绘制层固定尾巴 /
-            // 前缘 0ms + 短后缘）实机验收全部不可行，实现逻辑已删除；
-            // 开关与 State 字段保留（能勾、能记住），但【不影响任何行为】。
-            // 决策依据：docs/archive/reports/LEADING-SNAP-ISSUES-2026-11-01.md、
+            // 前缘 0ms + 短后缘）实机验收全部不可行，2026-11-01 回退；
+            // 2026-11-08 以「短跳前缘 20ms + 普通跨行前缘 0ms（对齐度 > 0.5）」
+            // 重新接线（A-like 实验分支不读它）。当前【会改变观感】。
+            // 历史决策：docs/archive/reports/LEADING-SNAP-ISSUES-2026-11-01.md、
             // docs/archive/decisions/LEADING-SNAP-DECISION-2026-11-01.md。
             //
             // 位置不变：紧跟在「斜度」之后 —— 两者都涉及单行拖尾的形状；
@@ -2274,7 +2278,8 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
      *
      * <p><b>0.9.9 起下拉里有两类项</b>：
      * <ul>
-     *   <li>下标 {@code < ANIM_PRESETS.length} → <b>内置预设</b>（永久只读，只写那 6 个动画字段）；</li>
+     *   <li>下标 {@code < ANIM_PRESETS.length} → <b>内置预设</b>（永久只读，写
+     *       {@code SettingsField.PRESET_FIELDS} 的全部 13 项预设字段）；</li>
      *   <li>下标 {@code >= ANIM_PRESETS.length} → <b>自定义预设</b>（恢复它的<b>全参数快照</b>）。</li>
      * </ul>
      *
@@ -2379,13 +2384,13 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
      *
      * <p><b>与动画预设正交</b>：不碰任何时长 / 拉伸 / 辉光字段（硬判据）。
      *
-     * <p><b>0.9.75 新增 rgbGradient</b>：颜色预设现在还能表达「用不用色相循环」。
-     * 选「彩虹（动态）」→ {@code rgbGradient = true}（走色相循环，纯色填充被覆盖）；
-     * 选其余任何一项 → {@code rgbGradient = false}（回到纯色）。
+     * <p><b>当前（@verified 2026-12-02）</b>：只写两个 HEX + {@code colorPresetBase} /
+     * {@code colorCustomName}，<b>不写</b> {@code rgbGradient}（0.9.88 起删除）。
+     * 彩虹由 {@code CaretAnimator.resolveRgbWash()} 从「当前颜色匹配哪个预设」反推；
+     * {@code rgbGradient} 是独立的「光标渐变（双拼）」开关，颜色预设无权改写它。
      *
-     * <p><b>为什么必须双向写、不能只在彩虹时置 true</b>：
-     * 用户从「彩虹」切回「冰蓝」时，如果只写两个 HEX 而不关 rgbGradient，
-     * 绘制层仍走色相循环 —— 下拉显示「冰蓝」但光标是彩虹，**显示层撒谎**。
+     * <p><b>历史 · 0.9.75~0.9.85</b>：当时 rgbGradient 表示「走不走色相循环」，
+     * 所以选彩虹置 true、选其余置 false；0.9.85 改语义后这段写入被 0.9.88 删除。
      */
     private void onColorPresetPicked() {
         if (syncingControls || colorPresetCombo == null) {
@@ -2580,8 +2585,8 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
             // 下拉仍显示「基础」—— 而这个预设声明辉光=开。
             // 用户看到的是「已选中基础」，实际观感已经不是它了（显示层撒谎）。
             //
-            // 正确判据：**当前值必须真的等于该预设的全部 8 个字段**，否则视为"自定义"。
-            // 与 matchAnimPreset 同源（它也刚补上 useShadow/overlayFadeOut）。
+            // 正确判据：**当前值必须真的等于该预设的全部 13 个预设字段**，否则视为"自定义"。
+            // 与 matchAnimPreset 同源（它现在比较 SettingsField.PRESET_FIELDS 的全部字段）。
             int sel;
             if (selectedCustom >= 0) {
                 sel = CursorPresets.ANIM_PRESETS.length + selectedCustom;
@@ -2651,14 +2656,16 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
      * <p>规则（IntelliJ 配色方案 / GIMP 工具预设的模型）：
      * <ul>
      *   <li>当前选中<b>自定义预设</b> → 把它的快照更新成当前值（这就是「随便改」）；</li>
-     *   <li>当前选中<b>内置预设</b> → 一旦 6 个动画字段偏离该预设常量，
+     *   <li>当前选中<b>内置预设</b> → 一旦当前值与
+     *       {@code CursorPresetApplier.matchAnimPreset} 的 13 个预设字段不再完全一致，
      *       <b>立刻派生</b>一个「{内置名} 副本」并切过去，内置那份一位数都不动；</li>
      *   <li>没偏离 → 什么都不做（避免一打开面板就凭空多出一堆副本）。</li>
      * </ul>
      *
-     * <p><b>为什么判据只看那 6 个动画字段</b>：内置预设只定义这 6 项，
-     * 其余 13 个参数从来不属于预设（改它们不该fork 出新预设）。
-     * 但自定义预设的<b>快照存全部参数</b> —— 于是「存一份自定义预设」= 存下整套观感。
+     * <p><b>为什么判据覆盖 13 个预设字段</b>：判据直接复用
+     * {@code CursorPresetApplier.matchAnimPreset}（与 {@code SettingsField.PRESET_FIELDS}
+     * 同源），所以预设域内的滑块与复选框改动都会派生副本（设备开关 / 颜色 / 平滑不在其中）。
+     * 自定义预设的<b>快照也存这 13 项</b> —— 「存一份自定义预设」= 存下整套观感。
      *
      * <p>GIMP 官方文档的说法正好是这条规则的依据：编辑内置预设时自动创建副本，
      * 所以「Duplicate Tool Preset」命令永远是禁用的 —— 不需要。
@@ -3339,10 +3346,13 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
     // ==================== 预设覆盖值（0.9.8）====================
 
     /**
-     * 预设域的 6 个字段（顺序 = {@link CursorPresets#parseOverride} 的字段顺序）。
+     * 6 个动画标量的旧顺序表（0.9.8 覆盖值机制的遗留）。
      *
-     * <p><b>顺序是硬契约</b>：它必须与 {@code CursorPresets.AnimPreset} 的构造参数顺序逐位一致，
-     * 错一位就会出现「辉光层数写进拖尾密度」这种只有肉眼能发现的错。
+     * <p><b>已过期的契约（@stale 2026-12-02）</b>：{@code CursorPresets.parseOverride}
+     * 已于 0.9.88 删除；{@code AnimPreset} 的构造参数也早已扩到 15 个，
+     * 所以「与构造参数顺序逐位一致」不再成立。当前生产代码零调用，
+     * 保留它只是为了避免动探针 / 历史引用 —— 不要据它推断字段顺序。
+     * 当前预设域顺序以 {@code SettingsField.PRESET_FIELDS} 为准。
      */
     static float[] animValuesOf(NeovideCursorSettings.State s) {
         return new float[]{
@@ -3386,14 +3396,14 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
         // 一直是持久级配置。
         //
         // 这造成了「副本恢复默认值失效」：
-        //   副本快照存 24 个字段（SettingsField.PRESET_FIELDS）→ 切到副本全被覆盖
-        //   内置预设只写 9 个                                    → 恢复只拉回 9 个
-        //   剩下 15 个停在副本值 → 看起来「恢复没生效」。
+        //   副本快照当时存 24 个字段（SettingsField.PRESET_FIELDS）→ 切到副本全被覆盖
+        //   内置预设当时只写 9 个                                → 恢复只拉回 9 个
+        //   当时剩下 15 个停在副本值 → 看起来「恢复没生效」。
         //
-        // 【输入平滑为何改回预设域】用户 2026-10-23 实测：smooth 拖到 100 后
-        // 四角系数被压成 [1, 0.94, 0.87, 0.83]，梯度只剩 1.20×，
-        // 切任何预设都是规整矩形 —— 预设等于失效一半。它必须能被预设覆盖。
-        // 但默认值仍是 0（关闭），符合用户「其他持久化 比如平滑关闭」的要求。
+        // 【历史 · 0.9.67 的判断，已被 0.9.73 覆盖】用户 2026-10-23 实测：
+        // smooth 拖到 100 后四角系数被压成 [1, 0.94, 0.87, 0.83]，梯度只剩 1.20×，
+        // 切任何预设都是规整矩形 —— 当时据此判断它必须能被预设覆盖。
+        // 0.9.73 用户澄清「平滑一直不参与预设」，所以本方法不写 typingSmoothness（见本节末尾）。
         s.tailOpacity = p.tailOpacity();
         s.cursorDisappearDelay = p.cursorDisappearDelay();
         s.cursorFadeOutDuration = p.cursorFadeOutDuration();
@@ -3980,9 +3990,10 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
     /**
      * 字符串逐字相等，{@code null} 一律当 {@code ""}。
      *
-     * <p>覆盖串永远是「有则非空、无则空串」（见 CursorPresets#removeOverride），
-     * 但 {@code State} 是可以被外部 new 出来并塞 null 的（探针 / 手写测试），
-     * 直接 {@code equals} 会 NPE —— 在 {@code isModified()} 里 NPE 就是整页打不开。
+     * <p>自定义预设串对 null 一律按空串处理（覆盖值机制已随 0.9.88 删除，
+     * 这里只是防御），但 {@code State} 是可以被外部 new 出来并塞 null 的
+     * （探针 / 手写测试），直接 {@code equals} 会 NPE —— 在 {@code isModified()}
+     * 里 NPE 就是整页打不开。
      */
     static boolean eqText(String a, String b) {
         String x = (a == null) ? "" : a;
@@ -4225,12 +4236,13 @@ public final class NeovideCursorConfigurable extends BoundConfigurable
      * <p><b>这是本类里唯一给 {@code pending} / {@code baseline} 赋值的地方</b>
      * （RF-4 的判据就是 grep 这两个字段的赋值点 = 0）。
      *
-     * <p>为什么不直接把 190 处 {@code pending} 改成 {@code session.pending()}：
+     * <p>为什么不直接把数百处 {@code pending} 引用改成 {@code session.pending()}
+     * （2026-10 重构时统计为 190 处，之后还在增长）：
      * 那样每处都变长，却不减少任何风险 —— 风险在于「谁能改变指向」，
      * 而这一点已经由「只有本方法能赋值 + 本方法只被 session 操作调用」保证。
      *
      * <p>为什么不做成「每次读都从 session 取」：{@code pending} 被当成值传给
-     * {@code dirtyAnyField(pending, cur)} 之类的方法 101 次，每次都调方法没有收益。
+     * {@code dirtyAnyField(pending, cur)} 之类的方法有很多次，每次都调方法没有收益。
      */
     private void syncSessionViews() {
         pending = session.pending();

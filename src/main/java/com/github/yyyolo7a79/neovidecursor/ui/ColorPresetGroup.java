@@ -9,7 +9,7 @@ import com.intellij.openapi.actionSystem.ToggleAction;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Tools | Neovide 光标：颜色预设 ▸ —— 5 个颜色预设的快捷切换（契约 §8）。
+ * Tools | Neovide 光标：颜色预设 ▸ —— 6 个颜色预设的快捷切换（契约 §8）。
  *
  * <p>与 {@link AnimPresetGroup} 结构完全同构，只是写入的是 2 个 HEX。
  * 两者<b>完全正交</b>：换颜色不动任何动画字段，换动画不动任何颜色字段。

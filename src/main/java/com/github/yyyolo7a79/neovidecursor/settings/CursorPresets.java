@@ -46,16 +46,26 @@ public final class CursorPresets {
     // ==================== 动画预设 ====================
 
     /**
-     * 一个动画预设：6 个字段，全部是<b>刻度整数</b>。
+     * 一个动画预设：实例字段 / 构造参数共 <b>15 个</b>（含 {@code name}）。
+     * 其中<b>观感值 14 个</b> = 13 个参与预设写入 / 匹配 + 1 个保留的
+     * {@code smoothTicks}；观感值全部是<b>刻度整数</b>或布尔，
+     * {@code name} 是字符串、不计入观感值。
      *
-     * <p>这 6 个字段就是契约 §5.3「匹配维度表」里参与比对的全部维度 ——
-     * 多一个字段就多一种「永远匹配不上」的可能。
-     * {@code trailFactors} / {@code stretchRatioK} / {@code trailMode}
-     * <b>刻意不参与</b>：
+     * <p><b>当前参与写入与匹配的是 13 项</b>（@verified 2026-12-02）：
+     * {@code animationLength / shortAnimationLength / trailSize / glowLayers /
+     * shadowBlurFactor / glowOpacity / useShadow / overlayFadeOut / stretchRatioK /
+     * tailOpacity / cursorDisappearDelay / cursorFadeOutDuration / slopeTicks}。
+     * 它们与 {@code SettingsField.PRESET_FIELDS}、{@code applyAnimPresetFields}
+     * 的写入集合一致，由 {@code VFieldDomain} 守门。
+     *
+     * <p><b>刻意不参与的字段</b>：
      * <ul>
-     *   <li>{@code stretchRatioK}：方案 §4.1 明写「预设一律沿用 4.5×」。若参与比对，
-     *       用户调过拉伸强度后所有预设都会变「自定义」，违背「动画/颜色正交」；</li>
-     *   <li>{@code trailMode}：它是独立开关，参与比对会让「残影模式」与「自定义」混淆。</li>
+     *   <li>{@code typingSmoothness}：0.9.73 起是全局设备 / 习惯设置，不进预设。
+     *       {@code smoothTicks} 构造器仍赋值、访问器供探针使用，但生产预设的
+     *       <b>应用与匹配都不读它</b>；</li>
+     *   <li>{@code trailMode}：它是独立开关，参与比对会让「残影模式」与「自定义」混淆；</li>
+     *   <li>{@code trailFactors}：由 {@code stretchRatioK / typingSmoothness / slopeTicks}
+     *       派生，不是独立参数。</li>
      * </ul>
      */
     public static final class AnimPreset {
@@ -86,18 +96,15 @@ public final class CursorPresets {
         /** 是否启用淡出。理由同 {@link #useShadow}。 */
         private final boolean overlayFadeOut;
 
-        /**
-         * 输入平滑（{@code typingSmoothness} ×100，0–100）。
+        /*
+         * 【历史 · 0.9.67 的论证，已被 0.9.73 覆盖，勿当现状】
          *
-         * <p><b>为什么它必须在预设里（用户实测反馈 2026-10-23）</b>：
-         * 这个字段直接乘进四角系数（{@code f'[i] = f[i] + (1-f[i]) × smooth × 0.8}），
-         * 是<b>拉伸强度的头号旋钮</b>。它不在预设域时会出现：
-         * <pre>
-         *   用户把 smooth 拖到 100 → 四角系数 [1, 0.94, 0.87, 0.83]，梯度只剩 1.20×
-         *   → 切任何预设都是规整矩形（"横向拉伸变小了，全部预设都这样"）
-         *   → 且四角几乎同步，整个矩形滞后 22.81px（"连续删除光标跟不上"）
-         * </pre>
-         * 也就是说：<b>预设如果管不了它，预设就等于失效一半</b>。
+         * 0.9.67 曾把输入平滑纳入预设，理由是它直接乘进四角系数
+         * （f'[i] = f[i] + (1-f[i]) × smooth × 0.8），是拉伸强度的头号旋钮；
+         * 不在预设域时，用户把 smooth 拖到 100 后切任何预设都是规整矩形。
+         *
+         * 0.9.73 用户澄清「平滑一直不参与预设」：applyAnimPresetFields 不再写它，
+         * smoothTicks 字段仅为兼容探针保留（见下方字段自己的 javadoc）。
          */
 
         /**
@@ -121,15 +128,16 @@ public final class CursorPresets {
         // 一直是持久级配置。
         //
         // 后果是两套清单不一致造成的「恢复默认值失效」：
-        //   · 自定义副本的快照存 24 个字段（SettingsField.PRESET_FIELDS）
-        //   · 内置预设只写 9 个（applyAnimPresetFields）
-        // 于是切到副本后点「恢复为默认值」，只有 9 个字段被拉回，
-        // 剩下 15 个（含 tailOpacity）停在副本值 —— 看起来就是「恢复没生效」。
+        //   · 自定义副本的快照当时存 24 个字段（SettingsField.PRESET_FIELDS）
+        //   · 内置预设当时只写 9 个（applyAnimPresetFields）
+        // 于是切到副本后点「恢复为默认值」，当时只有 9 个字段被拉回，
+        // 当时剩下 15 个（含 tailOpacity）停在副本值 —— 看起来就是「恢复没生效」。
         //
         // 【原则】预设 = 一整套观感。凡是「拖尾长什么样」的字段都该在这里；
-        // 凡是「设备/功能开关」都不该（rgbGradient / cursorWidthPx /
-        // cursorHeightRatio / enabled / hideNativeCaret / alwaysHighFps /
-        // trailMode / multiCursorNoGlow / diagLogging）。
+        // 凡是「设备/功能开关」都不该（enabled / hideNativeCaret / alwaysHighFps /
+        // targetFps / trailMode / multiCursorNoGlow / diagLogging / cursorWidthPx /
+        // cursorHeightRatio / leadingSnap / crossShapeExperiment）；
+        // 颜色域（tailColor / shadowColor / rgbGradient）另由颜色预设管。
 
         /** 拖尾不透明度（×100，0–100）。0.9.67 补入 —— 与 glowOpacity 同级。 */
         private final int tailOpacityTicks;
@@ -154,8 +162,9 @@ public final class CursorPresets {
          *
          * <p><b>这个字段和它的访问器为什么还留着</b>：
          * {@code VRegr2} / {@code VPreset9} 等探针在做「预设字段域」比对时会调
-         * {@code typingSmoothness()}。删它要改一串探针，而它已不再被
-         * <b>任何生产代码</b>读写 —— 保留成本低于删除成本。这是明确记录的技术债。
+         * {@code typingSmoothness()}。删它要改一串探针，而<b>生产预设的应用与匹配
+         * 已不读它</b>（{@code applyAnimPresetFields} 不写、{@code matchAnimPreset} 不比；
+         * 构造器仍赋值，访问器供探针）。保留成本低于删除成本。这是明确记录的技术债。
          *
          * <p>真实行为是：用户调好的平滑值在任何预设切换中都保持不变。
          */
@@ -167,9 +176,11 @@ public final class CursorPresets {
          * <p><b>0.9.80 进预设域</b>（用户要求「这个参数进预设吧，初始就是对齐上游的参数，
          * 改这个参数会生成副本」）。
          *
-         * <p><b>82 是「对齐上游」的值</b>：反推自 {@code trailFactors = {1.0, 0.72, 0.42, 0.22}}，
-         * slope=82 时我的公式产出 [1.000, 0.720, 0.420, 0.220]，与上游逐位相同。
-         * （推导见 tools/bench/ZzSlopeReverse.java）
+         * <p><b>【历史 · 0.9.80 的旧公式】82 曾是对齐上游的值</b>：在当时的公式下
+         * slope=82 产出 {@code [1.000, 0.720, 0.420, 0.220]}。
+         * <b>0.9.81 改成当前插值后，100 才等于上游原值</b>（0 = 纯矩形，100 = 完全斜），
+         * 三个内置预设的实际取值是 0 / 0 / 100（见 {@link #slopeTicksValue()}）。
+         * 不要再把 82 当「对齐上游」写进新代码或新文档（@verified 2026-12-02）。
          */
         private final int slopeTicks;
 
@@ -323,7 +334,9 @@ public final class CursorPresets {
      * <p>第 8 个「残影模式」<b>不在表里</b>（契约 §0.2 的 R-3）：它只改 {@code trailMode}，
      * 不改任何动画字段；混进预设会让「预设」同时承载两种语义。它归 Tools 菜单既有第 3 项。
      *
-     * <p>全部落在各自滑块的刻度网格上（契约 §6.2 的 10 滑块刻度表）：
+     * <p>全部落在各自滑块的刻度网格上（刻度表由
+     * {@code NeovideCursorConfigurable} 的 {@code SliderSpec} 定义；旧契约 §6.2
+     * 的「10 个滑块」已过期，当前滑块数见 {@code VAddSetting} / {@code VerifyPanel} 的断言）：
      * {@code animationLength} 步长 1、{@code shortAnimationLength} 步长 1、
      * {@code trailSize}/{@code shadowBlurFactor}/{@code glowOpacity} 步长 5、
      * {@code glowLayers} 步长 1。
@@ -416,18 +429,20 @@ public final class CursorPresets {
      * 预设表若写小写会造成 {@code equalsIgnoreCase} 匹配但 {@code equals} 不匹配的双口径。
      *
      * <p><b>0.9.75 新增 rgbWash</b>：颜色预设不再只是「两个 HEX」，
-     * 它还能决定「用不用色相循环」。
+     * 它还能标记「用不用色相循环」。
      *
      * <p><b>为什么 RGB 归颜色预设而不是动画预设</b>（用户要求）：
-     * 它改变的是「颜色怎么呈现」，与动画时长/拉伸完全无关；
-     * 而且选中它时必须同时关掉混色 —— 这正是颜色预设的职责。
+     * 它改变的是「颜色怎么呈现」，与动画时长/拉伸完全无关。
      *
-     * <p><b>rgbWash = true 时</b>：
-     * <ul>
-     *   <li>{@code rgbGradient} 置 true（走色相循环绘制）</li>
-     *   <li>混色（tailColor 纯色填充）自动被覆盖 —— 由绘制层的 if/else 保证</li>
-     *   <li>两个 HEX 仍写进 State，作为「关掉 RGB 后回到的颜色」</li>
-     * </ul>
+     * <p><b>当前语义（@verified 2026-12-02）</b>：{@code rgbWash} 只是<b>读路径的标记</b>。
+     * {@code applyColorPreset} 自 0.9.88 起<b>不再写</b> {@code rgbGradient}；
+     * 彩虹由 {@code CaretAnimator.resolveRgbWash()} → {@code matchColorPreset()} →
+     * {@code p.rgbWash()} 反推。{@code rgbGradient} 已改表示「光标渐变（双拼）」，
+     * 与彩虹互斥，由绘制层的 if/else 保证。两个 HEX 仍写进 State，作为「关掉彩虹后
+     * 回到的颜色」。
+     *
+     * <p>【历史 · 0.9.75~0.9.85】旧实现会在选中彩虹时把 {@code rgbGradient} 置 true、
+     * 选其余预设置 false；0.9.85 改语义后判据失效，0.9.88 已删除写入。
      */
     public static final class ColorPreset {
         private final String name;
@@ -474,9 +489,11 @@ public final class CursorPresets {
     /**
      * 颜色预设。与动画预设<b>完全正交</b>：不碰任何时长/拉伸字段。
      *
-     * <p><b>「彩虹」是唯一的例外性质</b>：它会把 {@code rgbGradient} 置 true，
-     * 因为色相循环本身就是一种颜色方案。其余预设都会把它置 false
-     * （否则用户选「冰蓝」却看到彩虹，那是撒谎）。
+     * <p><b>「彩虹」的 {@code rgbWash=true} 是唯一例外性质</b>：它表示「走色相循环」。
+     * 当前实现<b>不写</b> {@code rgbGradient}（0.9.88 起删除），彩虹由
+     * {@code matchColorPreset()} 的 HEX 匹配 + {@code rgbWash()} 反推；
+     * {@code rgbGradient} 是独立的「光标渐变（双拼）」开关。
+     * 见 {@link ColorPreset} 的当前语义说明（@verified 2026-12-02）。
      */
     public static final ColorPreset[] COLOR_PRESETS = {
             new ColorPreset("原版粉色", "#FFC0CB", "#FFC0CB"),   // = NeovideConfig 默认值

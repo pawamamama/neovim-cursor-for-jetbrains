@@ -16,8 +16,10 @@ import com.github.yyyolo7a79.neovidecursor.core.TrailCorner;
  *       而官方文档明确「两个 caret 落到同一视觉位置时平台会合并成一个」，
  *       合并时一增一减、数量不变，清理不触发，死 {@code Caret} 条目滞留。
  *       本类用帧号标记，配合无条件清除，不依赖数量比较。</li>
- *   <li><b>{@link #startFrom} 由调用方按像素距离选源</b> —— 上游取「遍历顺序的
- *       前一个」，Alt+点击散点选时会让新光标从远处飞入。</li>
+ *   <li><b>{@link #startFrom} 由调用方按「离原点最近」选源</b> —— 上游取「遍历顺序的
+ *       前一个」，Alt+点击散点选时会让新光标从远处飞入。本项目的
+ *       {@code CaretAnimator.nearestInitializedTrail} 用「离原点最近」作稳定排序
+ *       （新光标此刻还没有目标点，这是近似距离，不是「离新光标最近」）。</li>
  *   <li><b>缓存键含文档修改戳</b> —— 只比 (行, 列) 会在第三方输入法上屏后误判
  *       「没移动」（列号不变但像素位置已变）。这是上游 issue #6 的修复，保留。</li>
  *   <li><b>上一帧视觉行逐光标独立</b> —— A1（2026-11-06）起，分支判据是
@@ -272,7 +274,10 @@ final class SpringTrail {
 
     /**
      * 本 trail 的首帧时钟（只对跨行动画生效；见 {@link TrailClock}）。
-     * 预览 / 探针走旧的 {@link #update(double)}，不经过它。
+     * 设置页预览不经过本类（{@code AnimationPreview} 直接驱动 {@code TrailCorner.update}）；
+     * 探针既有走旧 {@link #update(double)} 的（{@code FirstFrameClockProbe.legacyTick}），
+     * 也有经 {@code FirstFrameClockProbe.clockedTick / clockedTickGated} 走
+     * {@link #updateClocked} 的。
      */
     final TrailClock clock = new TrailClock();
 
@@ -369,9 +374,13 @@ final class SpringTrail {
      *   <li>本 trail 不在跨行首帧时钟里：候选 = tick 时刻的四角（与旧逻辑逐位一致）。</li>
      *   <li>在时钟里：候选 = 「最近一次 tick 后的弹簧状态」按闭式解再推进
      *       {@link TrailClock#paintDelta}（暂停期间为 0）。公式与 {@code DampedSpring.update}
-     *       共用 {@code DampedSpring.advance}。<b>2026-11-22 起 gate=true（N1 生效）时
+     *       共用 {@code DampedSpring.advance}。<b>2026-11-22 起 N1 生效
+     *       （{@code 0 < capDt < maxDt}）且未处于 recovery / 50ms 兜底后的 bypass 期间时
      *       {@code paintDelta} 恒为 0</b>，候选就是最近一次 tick 的几何，不再额外外推；
-     *       gate=false（拖选 / 方向键 / 点击）仍按 {@code MAX_DT} 外推。</li>
+     *       gate=false（拖选 / 方向键 / 点击）或上限非法（NaN / ≤0 / ≥ maxDt）时仍外推，
+     *       上限退回 {@code MAX_DT}。recovery / 兜底后的 bypass 要等下一次正常正步长 tick
+     *       才清除，期间每张 paint 都保留外推，但上限仍走 {@code stepCap}：cap 有效时
+     *       按标称帧限幅，只有非 gate / 非法 cap 才退回 {@code MAX_DT}。</li>
      *   <li><b>R4</b>：裁剪区没有完整覆盖候选的包围盒 + 辉光余量时，不能出新状态，
      *       只能画「上一次完整画出的几何」，否则同一块像素会一半新一半旧（撕裂）。</li>
      * </ul>
@@ -627,9 +636,10 @@ final class SpringTrail {
     /**
      * assignRanks 的下标暂存数组（复用，避免每次调用分配数组）。
      *
-     * <p><b>为什么是 {@code Integer[]} 而不是 {@code int[]}</b>：排序时要用
-     * {@link java.util.Arrays#sort(Object[], java.util.Comparator)} 或自定义
-     * 比较器，它只接受对象数组。用 {@code int[]} 就得手写一套排序。
+     * <p><b>为什么是 {@code Integer[]} 而不是 {@code int[]}</b>：当前 {@link #assignRanks()}
+     * 用的是手写插入排序，{@code int[]} 在技术上同样可行；保留 {@code Integer[]} 是历史选择，
+     * 改它没有行为收益。不要因为「数组元素是下标」就顺手改成 {@code int[]} 并重写排序 ——
+     * rank 路径已有探针锁定，任何改动都要重新做变异测试。
      *
      * <p>注意：这里**确实会有装箱**（{-128..127} 之外每次装箱成新对象）。
      * 但 rank 恒为 0..3，全部命中 {@code Integer} 缓存，实际零分配。

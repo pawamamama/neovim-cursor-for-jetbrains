@@ -548,7 +548,7 @@ public final class FrameDetailTelemetry {
 
     // ==================== quad ====================
 
-    /** 一次真实 {@code panel.addQuad(...)} 之后：读取面板实际槽位。 */
+    /** 一次真实 {@code panel.addQuad(...)} / {@code addTrailQuad(...)} 之后：读取面板实际槽位。 */
     public static void quadAdded(int ordinal, CaretTrailPanel panel) {
         if (!enabled) {
             return;

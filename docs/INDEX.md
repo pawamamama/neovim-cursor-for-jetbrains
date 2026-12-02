@@ -3,34 +3,33 @@
 > 本文件由 tools/settings-probe/VDocIndex.java 生成，不要手改。
 > 生成：java ... VDocIndex --write ；校验：java ... VDocIndex
 > 统计口径：只统计 git ls-files 已跟踪的 md；未跟踪文件不计入。
-> 本项目有 292 个已跟踪 md：126 份在 docs/archive/，166 份在活跃目录。
-> 分布：根 6 + docs 顶层 31 + design 12 + sessions 81 + upstream 3 + _templates 3 + plans 18 + build 10 + tools 2 = 166。
-> 会话：38 个目录 / 81 份 md（直接位于会话目录的 79 份，嵌套 evidence 2 份）。
+> 本项目有 298 个已跟踪 md：126 份在 docs/archive/，172 份在活跃目录。
+> 分布：根 6 + docs 顶层 31 + design 12 + sessions 87 + upstream 3 + _templates 3 + plans 18 + build 10 + tools 2 = 172。
+> 会话：40 个目录 / 87 份 md（直接位于会话目录的 85 份，嵌套 evidence 2 份）。
 
 ## 第一层：必读
 
 | 文档 | 行数 | 内容 |
 |---|---|---|
-| [STATE.md](STATE.md) | 50 | **P0 状态实测快照**（版本 / tag / Release / worktree / 探针，附复核命令） |
-| [AUTHORITY.md](AUTHORITY.md) | 191 | **文档权威层级 / 状态机 / frontmatter 契约**（P2） |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 372 | **当前真实调用链 / 模块边界 / MAX_DT 职责 / 已验证 vs 待验证** |
-| [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md) | 176 | **每轮任务的权限、必跑检查与停止条件** |
+| [STATE.md](STATE.md) | 53 | **P0 状态实测快照**（版本 / tag / Release / worktree / 探针，附复核命令；2026-12-02 标注 W1 未安装边界） |
+| [AUTHORITY.md](AUTHORITY.md) | 205 | **文档权威层级 / 状态机 / frontmatter 契约**（P2） |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 520 | **当前真实调用链**：六参 updateClocked / 阶段 D / N1/N2 / 7 条 detail 流 / 预览边界（2026-12-02 核真） |
+| [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md) | 212 | **每轮任务的权限、必跑检查与停止条件**；§4 旧基线已标为 2026-11-14 历史 |
 | [SCENARIOS.md](SCENARIOS.md) | 182 | **S01–S08 + E01 真实场景目录**（手工，未自动化） |
 | [E01-FRAME-EVIDENCE.md](E01-FRAME-EVIDENCE.md) | 272 | **C1.1 E01 逐帧取证**：schema=2 字段、data_flags、离线重放与录屏标记步骤 |
 | [upstream/SOURCE.md](upstream/SOURCE.md) | 66 | 真上游来源、版本、文件哈希、复核命令 |
 | [upstream/BEHAVIOR.md](upstream/BEHAVIOR.md) | 117 | 真上游行为规则表（参数 / jump / 弹簧 / rank / dt） |
 | [upstream/DEVIATIONS.md](upstream/DEVIATIONS.md) | 105 | 与真上游的偏差，逐条分类为源码事实 / 产品选择 / 待验证 |
 | [design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md](design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md) | 168 | **下一轮 UI 绘制瓶颈调查设计**（未执行） |
-| [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md) | 154 | ⚠️ **@stale 历史快照，不是现状**（2026-11-04 的 A–E 状态与 `trailSize` 讨论）。现状看 `CLAUDE.md` §二 |
-| [WORKFLOW.md](WORKFLOW.md) | 132 | **每次干活的五步顺序**（bug 第一步 = 复现 + 证据） |
-| [SESSION-PROTOCOL.md](SESSION-PROTOCOL.md) | 213 | **决策会话 ↔ 执行会话**：PROMPT / REPORT 模板、代理与技能分工 |
+| [WORKFLOW.md](WORKFLOW.md) | 150 | **每次干活的五步顺序**（bug 第一步 = 复现 + 证据） |
+| [SESSION-PROTOCOL.md](SESSION-PROTOCOL.md) | 271 | **主决策 ↔ 执行 / 手工双会话**：单主决策编排、PROMPT / REPORT 模板、代理与技能分工 |
 | [sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md](sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md) | 100 | **给决策会话的交接**：本轮改了什么、门禁出错的真相、下一轮该生成什么 |
-| [START-HERE.md](../START-HERE.md) | 234 | **导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么 |
+| [START-HERE.md](../START-HERE.md) | 244 | **导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么 |
 | [WORK-DISCIPLINE.md](WORK-DISCIPLINE.md) | 747 | **动手前必读**。13 条编号纪律 + 13 个专题（四-B~四-M） |
 | [PROJECT-DECISIONS.md](PROJECT-DECISIONS.md) | 232 | **用户拍板的产品 / 流程决策记录**（AI 不得自行改判；遇到取舍先读这里） |
-| [PARAMETER-MAP.md](PARAMETER-MAP.md) | 205 | 每个参数是否跟随预设，含字段归属表 |
+| [PARAMETER-MAP.md](PARAMETER-MAP.md) | 216 | 每个参数是否跟随预设；当前 29 工厂 / 13 预设同源，26 为历史口径 |
 | [NEXT-STEPS.md](NEXT-STEPS.md) | 362 | 待办 / 已完成 / 已放弃方向（状态真值看 `CLAUDE.md` §二） |
-| [DECISIONS-PENDING.md](DECISIONS-PENDING.md) | 54 | **待裁决 / 待验收事项汇总**（P3 手工种子） |
+| [DECISIONS-PENDING.md](DECISIONS-PENDING.md) | 52 | **待裁决 / 待验收事项汇总**（P3 手工种子） |
 
 ## 第二层：按任务查
 
@@ -86,7 +85,7 @@
 
 ### docs/ 顶层
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — 当前架构（0.9.161 开发基线）
+- [ARCHITECTURE.md](ARCHITECTURE.md) — 当前架构（2026-12-02 核真）
 - [AUTHORITY.md](AUTHORITY.md) — 文档权威模型（AUTHORITY）
 - [BUG-LOG.md](BUG-LOG.md) — Bug 记录（按发现顺序，含已被推翻的错误结论）
 - [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md) — 变更契约（AI 与人类执行会话共用）
@@ -99,13 +98,13 @@
 - [GITHUB-SUPPORT-CONTRIBUTORS-FORK.md](GITHUB-SUPPORT-CONTRIBUTORS-FORK.md) — GitHub Support ticket draft — fork Contributors sidebar is empty
 - [IDEA-PLATFORM-OPTIMIZATION.md](IDEA-PLATFORM-OPTIMIZATION.md) — IDEA 平台优化指南 + 240Hz 支持核查
 - [NEXT-STEPS.md](NEXT-STEPS.md) — 下一步做什么
-- [PARAMETER-MAP.md](PARAMETER-MAP.md) — 参数归属地图（0.9.87 建立 · 2026-10-28 重构后重写）
+- [PARAMETER-MAP.md](PARAMETER-MAP.md) — 参数归属地图（0.9.87 建立 · 2026-10-28 重构后重写 · 2026-12-02 复核）
 - [PERFORMANCE-FPS.md](PERFORMANCE-FPS.md) — 帧率上限实测报告
 - [PROJECT-DECISIONS.md](PROJECT-DECISIONS.md) — 项目决策记录（PROJECT-DECISIONS）
 - [REFACTOR-FEASIBILITY.md](REFACTOR-FEASIBILITY.md) — 重构的真实收益：能解决什么、不能解决什么
 - [RELEASE-SAFETY.md](RELEASE-SAFETY.md) — 发布安全：升级不掉用户配置
 - [SCENARIOS.md](SCENARIOS.md) — 真实场景目录（S01–S08）
-- [SESSION-PROTOCOL.md](SESSION-PROTOCOL.md) — 会话交接协议（决策会话 ↔ 执行会话）
+- [SESSION-PROTOCOL.md](SESSION-PROTOCOL.md) — 会话交接协议（主决策 ↔ 执行 / 手工双会话）
 - [SKILL-jetbrains-plugin-offline-build.md](SKILL-jetbrains-plugin-offline-build.md) — 1. IDE 装在哪
 - [SKILL-neovide-cursor-plugin-handoff.md](SKILL-neovide-cursor-plugin-handoff.md) — 接手这个项目之前
 - [SKILL-upstream-lessons-before-patching.md](SKILL-upstream-lessons-before-patching.md) — 改别人的项目之前，先读它自己的教训
@@ -187,10 +186,12 @@
 
 | 日期 | 目录 | 完整 | 状态 | 一句话结论 |
 |---|---|---|---|---|
+| 2026-12-02 | [2026-12-02-workspace-w1](sessions/2026-12-02-workspace-w1/) | `P+R` | 已交付待验收 | W1 注释与当前地图已交付；56 文件分级核查、28 个 Java 仅注释、109 class 全字节等价；全量 FAILED 2 个既有计时探针；Java 独审 PASS，文档两轮问题修正，末段由主决策核实未做第三轮独审 |
+| 2026-12-02 | [2026-12-02-workspace-w0](sessions/2026-12-02-workspace-w0/) | `P+R` | 已交付待验收 | W0 已完成并做第 1 轮定点修正：开工命令/协议/模板/状态收口 + 第一轮审查 1 HIGH/1 MEDIUM/1 LOW 修正；最终独立复审 PASS 0 阻塞；全量门禁原日志 FAILED 2 个环境敏感探针（VSleep/VSleep2），本轮未重跑 |
 | 2026-11-22 | [2026-11-22-telemetry-167](sessions/2026-11-22-telemetry-167/) | `仅 R` | 已交付待验收 | 0.9.167 只测量：Enter/Backspace 的 100 ms 动画墙钟 `wall100` 中位 103.0 → 141.2 ms（+37%），主因是 N1 丢弃时间（净 N1 全程中位 61.1 ms），不是 R4 定格帧；与 0.9.166 代码路径逐位一致，额外变长来自该会话 EDT 更卡；`dt_ns` 早于 N1/N2 上限，不能直接当弹簧步长 |
 | 2026-11-22 | [2026-11-22-paint-no-extrapolate](sessions/2026-11-22-paint-no-extrapolate/) | `P+R` | 已交付待验收 | 0.9.168 N2-zero：gate=true 的完整 paint 不再外推，recovery / 50 ms 兜底保留旧语义；同批四事件 tick 侧逐位不变，相邻完整 paint 最大内部几何位移 550.67/378.24/460.35/392.17 → 330.59 px；AC-1 字面 1e-6 未达（实测 0.000887–0.000975 px）；已安装 0.9.168，实机验收待用户，未 push |
 | 2026-11-22 | [2026-11-22-duration-tradeoff](sessions/2026-11-22-duration-tradeoff/) | `P+R` | 已交付待验收 | 只读离线取舍：A（gate 时慢角 100→85 ms）tick 侧收敛 318.0 → 280.5 ms（paint 侧 276.5 ms），最大单拍不变，代价是尾巴变短、斜度约减半；B（tick 上限 2 帧）`wall100` 省 20.7 ms 但卡顿后单拍跳到 452–575 px；C（累计丢弃上限）有「大跳变回归」风险；**没有 go/no-go，需用户裁决**；独立审查 1 个 HIGH（单调性断言取 min 会假绿）已修正 |
-| 2026-11-21 | [2026-11-21-nominal-step](sessions/2026-11-21-nominal-step/) | `P+R` | 部分验收 | 0.9.166 Enter/Backspace 已验收；0.9.167 两组逐字闭环与拖选残影仍待验收 |
+| 2026-11-21 | [2026-11-21-nominal-step](sessions/2026-11-21-nominal-step/) | `P+R` | 部分验收 | 0.9.166 Enter/Backspace 已验收；0.9.167（drag-scope）尚缺 Enter/Backspace 与拖选两组逐字验收 |
 | 2026-11-21 | [2026-11-21-drag-scope](sessions/2026-11-21-drag-scope/) | `P+R` | 已交付待验收 | N1/N2 收窄到「跳变那一刻文档行数变化」的跨行跳变：Enter/Backspace 保持 0.9.166，拖选 / 方向键 / 点击回到 0.9.165 逐位行为（0.000 px）；`VDragScope` 64 条、D0=0；已安装 0.9.167，实机验收待用户，未 push |
 | 2026-11-20 | [2026-11-20-paint-stall-investigation](sessions/2026-11-20-paint-stall-investigation/) | `P+R` | 已交付待验收 | 只有 PROMPT v3 与 `FINAL-REPORT.md`（审查修正版，**子会话调查未验收**）：Enter/Backspace 断带＝EDT 排队 9–24ms + 第一次完整 paint 只画首帧 90.3px + R4 回退；`raw_dt` 25.29ms 是墙钟不是 dt；IDEA 实机未验证 |
 | 2026-11-20 | [2026-11-20-first-paint-wallclock](sessions/2026-11-20-first-paint-wallclock/) | `仅 P` | 待执行 | 待执行（0.9.165→0.9.166）：决策会话裁决 D′-S1——第一次完整 paint 按墙钟、从跳变 tick 起算求姿势；**先做离线门槛（cur/dp/A × 4 类录制，go/no-go 先写死），通过才实现**；不消除 EDT 停顿，也不让后续 2–3 次 paint 各画不同姿势；D（后台直绘）本轮不做 |

@@ -244,7 +244,7 @@ public final class NeovideCursorSettings implements PersistentStateComponent<Neo
         //
         // 【这是 BLOCKER：它们是「重启即失效」的根因】
         //
-        // 本方法手写逐字段赋值（不是整份拷贝），而 State 有 28 个字段，
+        // 本方法手写逐字段赋值（不是整份拷贝），当时 State 有 28 个字段，
         // 原来只写了 23 个 —— 漏的 5 个是：
         //   diagLogging / multiCursorNoGlow / cursorWidthPx / cursorHeightRatio / rgbGradient
         //
@@ -950,10 +950,19 @@ public final class NeovideCursorSettings implements PersistentStateComponent<Neo
      * 且不应被「切动画预设」顺带改掉（与 {@link #multiCursorNoGlow} 同一判据：
      * 设备/环境开关不进预设域）。
      *
-     * <p><b>当前状态（2026-11-01 回退）</b>：字段与开关控件保留（能勾、能记住、
-     * 不进预设域），但<b>没有任何行为层消费点</b> —— 勾选不改变观感。
-     * 三版实现模型实机验收均不可行后删除，决策依据见
-     * docs/archive/reports/LEADING-SNAP-ISSUES-2026-11-01.md。
+     * <p><b>当前行为（@verified 2026-12-02）</b>：2026-11-01 三版实现实机验收均不可行后
+     * 曾整体回退；<b>2026-11-08 已重新接线</b>，由 {@code CaretAnimator.syncGlobalSettings()}
+     * 读本字段 → {@code SpringTrail.setLeadingSnap()} → {@code TrailCorner.jump()}：
+     * <ul>
+     *   <li><b>短跳</b>（同一视觉行打字 / 删除）：开 → 前缘两角（rank 最高的两个）固定
+     *       {@code A_LIKE_LEADING_ANIMATION_LENGTH}（20ms），其余角保持原梯度；
+     *       <b>没有</b>「两次输入间隔 &lt; 80ms」的时间门控。</li>
+     *   <li><b>跨行且 {@code crossShapeExperiment=false}</b>：开 → 对齐度 &gt; 0.5 的前缘角
+     *       固定 0ms（瞬时贴合），独立于 {@code trailSize}；其余角仍走原三档公式。</li>
+     *   <li><b>A-like 实验分支（{@code crossShapeExperiment=true}）不读它</b>。</li>
+     * </ul>
+     * 守门探针：{@code VLeadingSnap} 的 L-21 / L-22 / L-23。
+     * 历史决策：docs/archive/reports/LEADING-SNAP-ISSUES-2026-11-01.md。
      */
     public boolean leadingSnap = false;
 
@@ -970,10 +979,15 @@ public final class NeovideCursorSettings implements PersistentStateComponent<Neo
     public boolean crossShapeExperiment = false;
 
     /**
-     * 光标宽度（像素，0–5）。<b>0 = 跟随 IDEA 原生宽度</b>。
+     * 光标宽度（像素，<b>1–5</b>）。
      *
      * <p><b>用户需求（2026-10-24）</b>：「光标自由大小…宽度最大 5px
      * 应该是 idea 原光标宽度…记住是静止的时候也这么大」。
+     *
+     * <p><b>0 档已于 0.9.59 取消</b>（用户说看不出区别）：字段表区间是
+     * {@code .range(1, 5)}，消费者 {@code CaretAnimator} 也把宽度夹在
+     * {@code Math.max(1.0, Math.min(5.0, cursorWidthPx))}。所以「0 = 跟随 IDEA 原生宽度」
+     * 是旧行为，不要按它写迁移或 UI 文案（@verified 2026-12-02）。
      *
      * <p><b>为什么不进预设</b>：它是设备级设置（和屏幕/字体相关），
      * 不是观感风格 —— 与输入平滑同理。
@@ -1028,7 +1042,8 @@ public final class NeovideCursorSettings implements PersistentStateComponent<Neo
         /**
          * 5b. 斜度（0–100，-1 = 用 {@code stretchRatioK} 推导）。
          *
-         * <p><b>为什么加它</b>（用户 2026-09-79 要求拆职责）：{@code stretchRatioK}
+         * <p><b>为什么加它</b>（用户要求拆职责；原注释记的「2026-09-79」不是有效日期，
+         * 具体来源日期未核）：{@code stretchRatioK}
          * 同时表达「四角梯度差（=斜度）」与「标称倍率」两件事，
          * 想更斜只能把它拉到 8，而它的标签是「拉伸强度」，容易误解。
          *
@@ -1146,7 +1161,9 @@ public final class NeovideCursorSettings implements PersistentStateComponent<Neo
          * 20. 当前动画预设的「基准」下标（0.9.6 / M5-fix 起持久化）。
          *
          * <p><b>只存「基准是谁」，不存「有没有改过」</b>：已修改是算出来的
-         * （6 个预设字段与该下标的预设常量逐项比对）。存布尔会撒谎 —— 值改回去它还是 true。
+         * （{@code CursorPresetApplier.matchAnimPreset} 拿当前值与 13 个预设字段逐项比对，
+         * 与 {@code SettingsField.PRESET_FIELDS} 同源）。存布尔会撒谎 —— 值改回去它还是 true。
+         * @verified 2026-12-02
          */
         public int animPresetBase = 0;
 

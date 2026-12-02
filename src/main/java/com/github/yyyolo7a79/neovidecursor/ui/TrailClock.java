@@ -23,13 +23,21 @@ package com.github.yyyolo7a79.neovidecursor.ui;
  *       非 recovery / 非兜底的 tick，物理步长 = {@code min(tickNanos − clockNanos, nominalDt)}。
  *       超出一个标称帧的部分<b>丢弃</b>，之后不补。卡顿结束后拖尾按标称帧一帧一帧播完，
  *       不会在一拍里走完一大段（用户看到的「跳变」）。
- *       <b>仅当本次跳变的阶段 D 判据通过（{@code capDt > 0}）时生效。</b></li>
- *   <li><b>N2 paint 不外推</b>（2026-11-22 起）：N1 生效（阶段 D 判据通过、{@code capDt > 0}）时，
+ *       <b>仅当本次跳变的阶段 D 判据通过且标称帧有效（{@code 0 < capDt < maxDt}，
+ *       见 {@link #stepCap}）时生效。</b></li>
+ *   <li><b>N2 paint 不外推</b>（2026-11-22 起）：N1 生效（阶段 D 判据通过、
+ *       {@code 0 < capDt < maxDt}）且本张 paint 不属于 recovery / 50ms 兜底拍时，
  *       完整 paint <b>只画最近一次 tick 的几何</b>，{@link #paintDelta} 恒为 0，不再额外外推。
  *       旧行为（公式为「时钟 + min(paintStart−时钟, 标称帧)」）会让卡顿后连续两张完整
  *       paint 累计推进接近两个标称帧；改为不外推后，paint 与 tick 的几何严格同源，
- *       不会画出去又缩回。判据不通过（{@code capDt == 0}）时仍按 {@code MAX_DT} 外推，
- *       与 0.9.165 逐位一致。</li>
+ *       不会画出去又缩回。判据不通过（{@code capDt == 0}）时仍按旧逻辑外推，
+ *       上限是 {@code stepCap(maxDt)} = {@code maxDt}；上限非法（NaN / ≤0 / ≥ {@code maxDt}）
+ *       同样退回 {@code maxDt}，与 0.9.165 逐位一致。
+ *       <b>recovery / 50ms 兜底</b>会把 {@code bypassPaintExtrapolation} 置 true，
+ *       它只在<b>下一次正常正步长 tick</b> 才清零（{@link #onFullPaint} 不清零），
+ *       所以其后<b>每一张</b> paint 都保留旧外推，不是只第一张；外推量仍走
+ *       {@code stepCap}：有效 cap 下按标称帧限幅，只有非 gate / 非法 cap 才退回
+ *       {@code MAX_DT}。</li>
  * </ul>
  *
  * <h2>阶段 D（2026-11-21）：N1 / N2 只对「行数变化」的跨行跳变启用</h2>
@@ -81,6 +89,8 @@ final class TrailClock {
      *       R1 / R2 / R3 / R4 不受影响。</li>
      * </ul>
      * 只在 {@link #active} 期间有意义；{@link #deactivate()} 清零。
+     * <p>注意 {@link #stepCap} 还会与 {@code maxDt} 取小：标称帧 ≥ {@code maxDt} 时
+     * 退回 {@code maxDt}（非法上限边界），不会因为「启用」反而把动画冻住。
      */
     private double capDt;
 
@@ -201,13 +211,15 @@ final class TrailClock {
     /**
      * R3：本次 paint 应当在「最近一次 tick 后的弹簧状态」上再外推多久（秒）。
      *
-     * <p><b>gate=true（N1 生效，{@code 0 < capDt < maxDt}）</b>：正常动画恒返回 0 ——
-     * 完整 paint 只画最近一次 tick 的几何，不再额外外推（2026-11-22 N2-zero 契约）。
-     * 暂停期间（R2）同样为 0。
+     * <p><b>gate=true（N1 生效，{@code 0 < capDt < maxDt}）且未处于 bypass 期间</b>：
+     * 正常动画恒返回 0 —— 完整 paint 只画最近一次 tick 的几何，不再额外外推
+     * （2026-11-22 N2-zero 契约）。暂停期间（R2）同样为 0。
      *
-     * <p><b>recovery / 50 ms 兜底</b>：这两个 tick 的既有语义是一次性推进 providedDt；
-     * 其后的第一张 paint 仍按旧逻辑外推（{@link #bypassPaintExtrapolation}），
-     * 避免 N2-zero 改变 recovery / 兜底路径。下一个正常正步长 tick 恢复 N2-zero。
+     * <p><b>recovery / 50 ms 兜底</b>：这两个 tick 的既有语义是一次性推进 providedDt，
+     * 并把 {@link #bypassPaintExtrapolation} 置 true；它<b>只在下一个正常正步长 tick
+     * 才清零</b>（{@link #onFullPaint} 不清零）。因此其后<b>每一张</b> paint 都保留旧外推，
+     * 不是只第一张。外推量仍走 {@link #stepCap}：cap 有效时按标称帧限幅，
+     * 只有非 gate / 非法 cap 才退回 {@code maxDt}。
      *
      * <p><b>gate=false（{@code capDt == 0}，拖选 / 方向键 / 点击）</b>：保持 0.9.165 语义，
      * 外推 {@code paintStart − clock}，夹在 {@code [0, maxDt]}。{@code capDt} 非法

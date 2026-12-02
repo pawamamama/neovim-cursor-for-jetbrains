@@ -95,8 +95,16 @@ public final class SettingsField {
     /**
      * 是否属于「自定义预设快照」。
      *
-     * <p>{@code false} 的只有 {@code animPresetBase}：它是「当前选中了谁」的<b>指针</b>，
-     * 存进快照会形成「预设指向自己」的循环。
+     * <p>{@code false} 的字段有三类（@verified 2026-12-02）：
+     * <ul>
+     *   <li>{@code animPresetBase}：它是「当前选中了谁」的<b>指针</b>，
+     *       存进快照会形成「预设指向自己」的循环；</li>
+     *   <li>所有 {@link #runtimeSwitch} 设备开关（当前 11 项）：快照整份还原会把插件
+     *       关掉，或改掉帧率 / 光标尺寸；</li>
+     *   <li>颜色域（{@code tailColor} / {@code shadowColor} / {@code rgbGradient}）与
+     *       全局项 {@code typingSmoothness}：它们分别归颜色预设与设备 / 习惯级设置管。</li>
+     * </ul>
+     * 因此 {@link #PRESET_FIELDS} 当前是 13 项，而不是「{@link #FIELDS} 减 1」。
      */
     public final boolean inPreset;
 
@@ -129,11 +137,17 @@ public final class SettingsField {
      * 漏了 5 个设备级字段 —— 切自定义预设会把用户的帧率和光标尺寸一起改掉。
      * 补到 9 项修好了，但「两份清单各自维护」的病根还在，于是有了本次重构。
      *
+     * <p><b>当前</b>（@verified 2026-12-02）：{@code runtimeSwitch=true} 共 <b>11 项</b>
+     * = 0.9.87 的 9 项 + 2026-10-31 的 {@code leadingSnap} + 2026-11-05 的
+     * {@code crossShapeExperiment}。{@code VLoadState} 的 L-5 直接断言这个数。
+     *
      * <p><b>不在本清单里的三个颜色字段</b>（{@code tailColor} / {@code shadowColor} /
-     * {@code rgbGradient}）是另一回事：它们属于<b>颜色预设</b>域。目前它们同时在
-     * {@code inPreset} 里，导致自定义<b>动画</b>预设也会写它们 —— 这是已知的机制重叠
-     * （见 docs/PARAMETER-MAP.md），暂不改，因为改了会破坏
-     * 「自定义预设恢复全部观感」的预期。
+     * {@code rgbGradient}）是另一回事：它们属于<b>颜色预设</b>域。
+     * 【历史 · 2026-10-28 已解除重叠】此前它们同时在 {@code inPreset} 里，导致自定义
+     * <b>动画</b>预设也会写它们；现在 {@code hexColors} 工厂与 {@code boolsGlobal} 工厂
+     * 都把 {@code inPreset} 置为 {@code false}，动画预设不再碰颜色（见
+     * docs/PARAMETER-MAP.md）。{@code rgbGradient} 也不再表示「彩虹」，彩虹由
+     * {@code CaretAnimator.resolveRgbWash()} 从颜色预设反推（@verified 2026-12-02）。
      */
     public final boolean runtimeSwitch;
 
@@ -808,7 +822,15 @@ public final class SettingsField {
     /** 全部字段（顺序 = 契约 §6.2 书写顺序）。 */
     public static final List<SettingsField> FIELDS = build();
 
-    /** 参与自定义预设快照的字段（{@link #FIELDS} 去掉 {@code animPresetBase}）。 */
+    /**
+     * 参与自定义预设快照的字段（{@link #FIELDS} 中 {@code inPreset=true} 的项，当前 13 项）。
+     *
+     * <p>它<b>不等于</b>「FIELDS 去掉 {@code animPresetBase}」：设备开关
+     * （{@code runtimeSwitch}）、颜色域与 {@code typingSmoothness} 也都不进快照
+     * （见 {@link #inPreset}）。本集合、{@code applyAnimPresetFields} 的实际写入集合、
+     * {@code CursorPresetApplier.matchAnimPreset} 的比较集合三者一致，由
+     * {@code VFieldDomain} 的 D-1/D-3 守门（@verified 2026-12-02）。
+     */
     public static final List<SettingsField> PRESET_FIELDS = buildPresetFields();
 
     private static List<SettingsField> build() {
@@ -968,7 +990,8 @@ public final class SettingsField {
         // 把它纳入判脏会造成两个问题：
         //   ① 装载一份与内置常量不同的历史 state 时，pending 的派生快照可能比 state
         //      的多/少一个字符（数值位数差异），于是 isModified() 恒为真 —— 假脏；
-        //   ② 真正的「值改了」已经由上面 20 个字段覆盖，比它没有额外信息量。
+        //   ② 真正的「值改了」已经由上面 FIELDS 的全部字段覆盖（当前 29 项），
+        //      比它没有额外信息量。
         // 「当前选中了哪个自定义预设」必须比：重命名/切换后要让应用按钮亮起来。
         // 2026-10-29：颜色预设的「当前选中项 / 基准」也要点亮应用按钮。
         // customAnimPresets / customColorPresets 仍不比 —— 它们是派生数据（理由同上）。
@@ -1063,9 +1086,9 @@ public final class SettingsField {
     /**
      * 同 {@link #restore}，但<b>跳过所有「运行环境开关」字段</b>。
      *
-     * <p><b>为什么需要它（第三轮审查 ②，high）</b>：自定义预设快照存的是全部预设域参数，
-     * 其中包含 {@code enabled} / {@code hideNativeCaret} / {@code trailMode} 这类
-     * <b>运行环境开关</b>。直接整份 restore 会造成：
+     * <p><b>为什么需要它（第三轮审查 ②，high；下面是当时的场景）</b>：当时自定义预设快照
+     * 存的是全部预设域参数，其中包含 {@code enabled} / {@code hideNativeCaret} /
+     * {@code trailMode} 这类 <b>运行环境开关</b>。直接整份 restore 会造成：
      * <ul>
      *   <li>快照里 {@code enabled=false} → 点一下预设<b>把整个插件关掉</b>；</li>
      *   <li>反向：已经关掉的插件被点开；</li>
@@ -1074,6 +1097,11 @@ public final class SettingsField {
      *
      * <p>而内置预设路径（{@code applyAnimPreset}）<b>从不碰</b>这些字段 ——
      * 两条路径语义必须一致，否则「切内置预设安全、切自定义预设危险」。
+     *
+     * <p><b>当前边界（@verified 2026-12-02）</b>：字段表已让所有 {@code runtimeSwitch}
+     * 字段的 {@code inPreset=false}，所以 {@link #snapshot} 不再写入它们，
+     * {@link #restore} 也会在 {@code !f.inPreset} 处跳过。下面的 {@code runtimeSwitch}
+     * 分支保留为双保险 —— 当前没有任何字段同时 {@code inPreset} 且 {@code runtimeSwitch}。
      *
      * <p><b>跳过哪些</b>由字段自身的 {@link #runtimeSwitch} 决定，判定标准与历史见该字段的 javadoc。
      * 本次重构前是一份独立的 {@code RUNTIME_SWITCH_KEYS} 字符串数组，与字段表分家维护，

@@ -1,22 +1,21 @@
 section	label	paths	description	last_checked
-必读		docs/STATE.md	**P0 状态实测快照**（版本 / tag / Release / worktree / 探针，附复核命令）	-
+必读		docs/STATE.md	**P0 状态实测快照**（版本 / tag / Release / worktree / 探针，附复核命令；2026-12-02 标注 W1 未安装边界）	2026-12-02
 必读		docs/AUTHORITY.md	**文档权威层级 / 状态机 / frontmatter 契约**（P2）	-
-必读		docs/ARCHITECTURE.md	**当前真实调用链 / 模块边界 / MAX_DT 职责 / 已验证 vs 待验证**	-
-必读		docs/CHANGE-CONTRACT.md	**每轮任务的权限、必跑检查与停止条件**	-
+必读		docs/ARCHITECTURE.md	**当前真实调用链**：六参 updateClocked / 阶段 D / N1/N2 / 7 条 detail 流 / 预览边界（2026-12-02 核真）	2026-12-02
+必读		docs/CHANGE-CONTRACT.md	**每轮任务的权限、必跑检查与停止条件**；§4 旧基线已标为 2026-11-14 历史	2026-12-02
 必读		docs/SCENARIOS.md	**S01–S08 + E01 真实场景目录**（手工，未自动化）	-
 必读		docs/E01-FRAME-EVIDENCE.md	**C1.1 E01 逐帧取证**：schema=2 字段、data_flags、离线重放与录屏标记步骤	-
 必读		docs/upstream/SOURCE.md	真上游来源、版本、文件哈希、复核命令	-
 必读		docs/upstream/BEHAVIOR.md	真上游行为规则表（参数 / jump / 弹簧 / rank / dt）	-
 必读		docs/upstream/DEVIATIONS.md	与真上游的偏差，逐条分类为源码事实 / 产品选择 / 待验证	-
 必读		docs/design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md	**下一轮 UI 绘制瓶颈调查设计**（未执行）	-
-必读		docs/CURRENT-STATE-2026-11-04.md	⚠️ **@stale 历史快照，不是现状**（2026-11-04 的 A–E 状态与 `trailSize` 讨论）。现状看 `CLAUDE.md` §二	-
 必读		docs/WORKFLOW.md	**每次干活的五步顺序**（bug 第一步 = 复现 + 证据）	-
-必读		docs/SESSION-PROTOCOL.md	**决策会话 ↔ 执行会话**：PROMPT / REPORT 模板、代理与技能分工	-
+必读		docs/SESSION-PROTOCOL.md	**主决策 ↔ 执行 / 手工双会话**：单主决策编排、PROMPT / REPORT 模板、代理与技能分工	-
 必读		docs/sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md	**给决策会话的交接**：本轮改了什么、门禁出错的真相、下一轮该生成什么	-
 必读		START-HERE.md	**导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么	-
 必读		docs/WORK-DISCIPLINE.md	**动手前必读**。13 条编号纪律 + 13 个专题（四-B~四-M）	-
 必读		docs/PROJECT-DECISIONS.md	**用户拍板的产品 / 流程决策记录**（AI 不得自行改判；遇到取舍先读这里）	-
-必读		docs/PARAMETER-MAP.md	每个参数是否跟随预设，含字段归属表	-
+必读		docs/PARAMETER-MAP.md	每个参数是否跟随预设；当前 29 工厂 / 13 预设同源，26 为历史口径	2026-12-02
 必读		docs/NEXT-STEPS.md	待办 / 已完成 / 已放弃方向（状态真值看 `CLAUDE.md` §二）	-
 必读		docs/DECISIONS-PENDING.md	**待裁决 / 待验收事项汇总**（P3 手工种子）	-
 按任务查	改物理 / rank / 斜度	docs/design/RANK-COLLAPSE-FIX.md		0.9.77，未核对

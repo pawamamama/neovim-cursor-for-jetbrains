@@ -26,7 +26,7 @@ implementation: built
 | 层级 | 来源 | 为什么可信 |
 |---|---|---|
 | **1** | 代码 / 探针输出、安装 jar 内 `META-INF/plugin.xml` 的版本、提交 SHA | 可执行、可复现、可逐字节核对；不依赖人的记忆 |
-| **2** | 全量门禁最后一行 `RESULT`、D0 退出码 | 是层级 1 的批量投影；一次运行给出全局结论 |
+| **2** | 全量门禁最后一行 `RESULT`、D0 退出码 | 是层级 1 的批量投影；一次运行给出该源码快照的检查结论（**不证明安装、发布或用户验收**） |
 | **3** | `docs/STATE.md` 与 `CLAUDE.md` §二 | 状态快照，数字附复核命令；但**快照会过期**，冲突时回层级 1/2 复核 |
 | **4** | `docs/ARCHITECTURE.md`、`docs/PARAMETER-MAP.md`、ADR / 契约类文档（含本文件） | 描述结构与规则；改代码后可能滞后，需按注释标记判断新鲜度 |
 | **5** | `docs/sessions/` 的 PROMPT / REPORT、`docs/reference` 类资料、`docs/design/` 调研 | 过程与建议；**PROMPT / 设计文档不是「已实现」证据** |
@@ -115,7 +115,17 @@ installed   已打进 jar 并安装（以 jar 内 META-INF/plugin.xml 版本为�
 accepted    用户已验收（口头或书面）
 ```
 
-只有**门禁输出、安装 jar 版本、REPORT 里的实测数据**能支撑 `built` / `installed` / `accepted`。
+证据边界（**实现、安装、发布、用户验收是四件事**）：
+
+| 升级到 | 能支撑的证据 | 不能支撑 |
+|---|---|---|
+| `built` | 当前源码 + 探针 / 门禁输出；REPORT 里可复现的实测数据 | 已安装、已发布、用户观感 |
+| `installed` | jar 内 `META-INF/plugin.xml` 版本 + 安装记录 | 用户已接受观感 |
+| `accepted` | 用户明确验收的原话 / 记录 | 门禁绿、已安装、REPORT 写完、tag / Release |
+
+**结构校验只证明格式合法，不证明事实真实。** `VDocMeta` / `VDocIndex` 通过只说明
+frontmatter、路径、计数符合规则；文档里的散文结论仍要按第 1 节的层级核对。
+REPORT 写「已修复」不等于用户已验收；安装脚本自检通过也不等于用户已接受。
 
 ---
 
@@ -125,8 +135,8 @@ accepted    用户已验收（口头或书面）
 2. **同层且没有明确替代关系时，不要猜。** 在结论里显式输出：
    - `NEEDS_VERIFICATION`：能通过跑命令 / 读代码解决，但本轮没做；
    - `USER DECISION REQUIRED`：属于产品决策，必须由用户裁决。
-3. **PROMPT / 设计文档不是「已实现」证据。** 只有在代码、探针、门禁、jar、REPORT 实测里
-   找到证据，才能把状态升到 `built` / `installed` / `accepted`。
+3. **PROMPT / 设计文档不是「已实现」证据。** 代码、探针、门禁、jar 能支撑 `built` / `installed`；
+   `accepted` 只能由用户明确验收记录支撑。
 4. 两份 `current` 文档声明同一个 `scope` = 冲突，`VDocMeta` 的 M-5 会直接判红。
    处理方式：合并、给其中一份改 `scope`，或把旧的一份改为 `superseded`。
 
@@ -174,18 +184,22 @@ implementation: built
 ```
 
 `implementation: built` 表示这套模型和 `VDocMeta` 已落地，但**尚未经用户验收**；
-用户验收后才可由决策会话改为 `accepted`。本轮不要写 `accepted`。
+用户明确验收后，由主决策**据用户确认**登记 `accepted`（不得自行改判验收结论或扩大范围）。本轮不要写 `accepted`。
 
 ---
 
 ## 8. 复核命令
 
-```bash
+```powershell
+# 0) 解析当前 Git 工作树根（根目录 / src 子目录都指向同一棵树；主库只读时不要写死主库）
+$repo = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) { throw '当前目录不在 Git 工作树中' }
+$repo = $repo.Trim()
+
 # 单独跑元数据门禁（需先跑过一次全量门禁，生成 build/v2-probe/probe）
-java -Dfile.encoding=UTF-8 -Dneovide.repo=D:/deepseekwork/neovim-cursor-pr \
-     -cp build/v2-probe/probe VDocMeta
+java -Dfile.encoding=UTF-8 "-Dneovide.repo=$repo" `
+     -cp (Join-Path $repo 'build/v2-probe/probe') VDocMeta
 
 # 全量门禁（唯一权威入口）
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools\settings-probe\build-v-probes.ps1 \
-     -Repo D:\deepseekwork\neovim-cursor-pr
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/settings-probe/build-v-probes.ps1') -Repo $repo
 ```

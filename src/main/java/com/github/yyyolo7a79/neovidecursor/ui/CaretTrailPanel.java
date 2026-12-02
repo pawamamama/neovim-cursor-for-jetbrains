@@ -58,8 +58,9 @@ public class CaretTrailPanel extends JComponent {
     /**
      * {@link #updateCorners} 的中转数组（复用，避免每次调用两次 new double[4]）。
      *
-     * <p><b>预览与探针专用</b>（U-M-23）：生产绘制走 {@code beginQuads() + addQuad()}，
-     * 从不调用 {@code updateCorners}。保留它是为了探针能像旧版本一样写入单个四边形。
+     * <p><b>预览与探针专用</b>（U-M-23）：生产绘制走 {@code beginQuads()} +
+     * {@code addQuad()} / {@code addTrailQuad()}，从不调用 {@code updateCorners}。
+     * 保留它是为了探针能像旧版本一样写入单个四边形。
      */
     private final double[] ucX = new double[4];
     private final double[] ucY = new double[4];
@@ -67,14 +68,12 @@ public class CaretTrailPanel extends JComponent {
     // 【0.9.74 已删除 polyX / polyY】
     //
     // 这对数组原属「单四边形快捷路径」，存的是「最后一次 updateCorners 写入的四边形」。
-    // 多光标重构后生产代码全改走 beginQuads() + addQuad()，updateCorners 零调用，
+    // 多光标重构后生产代码全改走 beginQuads() + addQuad() / addTrailQuad()，updateCorners 零调用，
     // 于是它们恒为初值 0 —— 而 cornersForProbe() 仍在读它们，
     // 导致探针"验证通过"却验的是死数据。现在 cornersForProbe(int) 直接读 quads 存储。
 
     /** 四边形路径（复用，避免每帧分配）。用 Path2D 而非 Polygon 以保留亚像素精度。 */
     private final Path2D.Double quadPath = new Path2D.Double();
-
-    /** 是否已有可绘制的四边形 */
 
     // ===== 多光标：N 个四边形（扁平数组 + 步长，零分配）=====
 
@@ -82,8 +81,8 @@ public class CaretTrailPanel extends JComponent {
      * 每个四边形占用的 double 个数：4 个角 × 2 坐标 + 1 个辉光强度 = 9。
      *
      * <p>步长式布局（而不是 {@code List<Quad>}）是为了<b>零对象分配</b>：
-     * 数组按需扩容，稳定后不再产生垃圾。多光标每帧最多 32 个四边形，
-     * 若每帧新建 32 个对象，GC 压力会直接反映到 EDT 掉帧。
+     * 数组按需扩容，稳定后不再产生垃圾。多光标每帧最多 64 个四边形
+     * （{@code CaretAnimator.MAX_TRAILS}），若每帧新建 64 个对象，GC 压力会直接反映到 EDT 掉帧。
      */
     private static final int QUAD_STRIDE = 9;
 
@@ -162,7 +161,6 @@ public class CaretTrailPanel extends JComponent {
     private Color fillColor;
     private Color glowColor;
 
-    /** 辉光最大外扩量：= shadowBlurFactor × 光标较长边，与原版 shadowBlur 语义一致 */
     /**
      * 【T3 实验性：RGB 渐变】默认关闭。
      *
@@ -423,6 +421,7 @@ public class CaretTrailPanel extends JComponent {
         return new java.awt.GradientPaint(0f, top, fillColor, 0f, bottom, end);
     }
 
+    /** 辉光最大外扩量：= shadowBlurFactor × 光标较长边，与原版 shadowBlur 语义一致。 */
     private float glowWidth = 12f;
 
     /**
@@ -480,21 +479,26 @@ public class CaretTrailPanel extends JComponent {
     /**
      * 设置全局辉光乘子（0~1，超出范围截断）。
      *
-     * <p>0.9.126 起生产只写 1；<b>当前无读者</b>，保留仅为阶段 2 的兼容过渡，
-     * 应尽快删除。真正的淡出在 {@code GlowIntensity.advanceTrailGlow}。
+     * <p>0.9.126 起生产与设置页预览都只写 1；字段仍被 {@link #drawQuadGlow}
+     * 与 {@code recordPaintedQuad} 的早退判据读取，{@code setGlowFade} 也仍被
+     * 预览与 bench 调用，<b>不能按「无读者」直接删除</b>。真正的淡出在
+     * {@code GlowIntensity.advanceTrailGlow}（逐 trail 亮度）。
      */
     public void setGlowFade(float fade) {
         this.glowFade = fade < 0f ? 0f : (fade > 1f ? 1f : fade);
     }
 
     /**
-     * 当前辉光淡出系数（供探针断言）。
+     * 当前辉光淡出系数（探针读取口）。
      *
-     * <p><b>为什么需要它</b>：2026-10-29 之前预览窗从不调用 {@link #setGlowFade}，
-     * 于是本字段在预览里恒为初值 1 —— 预览的辉光永不熄灭，而真实编辑器会熄灭。
-     * 这个差异没有任何探针盯着（{@code VPreviewParity} 当时只校验 trailFactors
-     * 与 cursorRgbWash），所以一直没人发现。加了读取口之后，探针才能断言
-     * 「预览也收到了淡出系数」。
+     * <p><b>历史（2026-10-29）</b>：此前预览窗从不调用 {@link #setGlowFade}，
+     * 本字段在预览里恒为初值 1 —— 预览的辉光永不熄灭，而真实编辑器会熄灭；
+     * 当时没有任何探针盯着这个差异，为便于断言才加了本读取口。
+     *
+     * <p><b>当前（2026-12-02）</b>：淡出已改由逐 trail 的 {@code quadGlow}
+     * （{@code GlowIntensity}）携带，生产与预览都把 {@code setGlowFade} 固定为 1；
+     * 本读取口目前没有探针调用（{@code VFadePreview} 读的是
+     * {@link #getGlowStrengthForPreview()}）。保留它只为兼容历史接口。
      */
     public float glowFadeForProbe() {
         return glowFade;
@@ -583,11 +587,11 @@ public class CaretTrailPanel extends JComponent {
                               double x2, double y2,
                               double x3, double y3) {
         // 【0.9.74】不再经过 polyX/polyY 中转 ——
-        // 那对数组在重构后恒为初值 0（生产代码全走 addQuad），
+        // 那对数组在重构后恒为初值 0（生产代码全走 addQuad / addTrailQuad），
         // 中转只会让人误以为它是真相源。直接转发，路径更短也更诚实。
         //
         // 直接存 double，不做任何取整 —— 取整就是抖动的来源。
-        // 调用方负责先 beginQuads()（本方法的契约与 addQuad 一致）。
+        // 本方法内部先 beginQuads()，因此一次只写一个四边形；调用方不必也不应再调。
         //
         // 【为什么用复用的中转数组而不是 new double[]{...}】
         // 本类多处注释承诺「零分配热路径」。虽然 updateCorners 目前只有探针调用，
@@ -812,8 +816,11 @@ public class CaretTrailPanel extends JComponent {
     /**
      * 设置辉光强度（0~1），超出范围会被截断。
      *
-     * <p>由 animator 每帧按「拖尾展开程度」写入：完全静止时为 0（不画光晕），
-     * 正常移动时为 1（满强度，与之前的观感完全一致）。
+     * <p>生产弹簧路径<b>不</b>调用它：每个四边形把自己的 {@code trailGlow} 经
+     * {@link #addTrailQuad} 传下去。当前写入者是设置页预览
+     * （{@code AnimationPreview.step()} 每帧写 {@code GlowIntensity} 算出的亮度）
+     * 与 bench；读取者见 {@link #getGlowStrengthForPreview()} 和
+     * {@link #updateCorners}（零生产调用，探针用）。
      */
     public void setGlowStrength(float strength) {
         this.glowStrength = strength < 0f ? 0f : (strength > 1f ? 1f : strength);
@@ -825,7 +832,7 @@ public class CaretTrailPanel extends JComponent {
      * <p><b>0.9.74 修复：原实现读的是 {@code polyX/polyY}，而那对数组已恒为 0。</b>
      *
      * <p>历史：这对数组原属「单四边形快捷路径」（{@link #updateCorners}）。
-     * 但多光标重构后，生产代码全部改走 {@code beginQuads() + addQuad()}，
+     * 但多光标重构后，生产代码全部改走 {@code beginQuads() + addQuad() / addTrailQuad()}，
      * {@code updateCorners} 变成**零调用**，于是 {@code polyX/polyY} 永远是初值 0。
      *
      * <p>后果：探针读到 8 个 0，却"验证通过"——是**假的安全感**
@@ -957,7 +964,7 @@ public class CaretTrailPanel extends JComponent {
             }
         }
         // 【审查修正】必须一并清 quadCount —— 绘制循环看的是 quadCount，
-        // 只清 quadCount 的话下一帧仍会把旧四边形画出来（清不干净）。
+        // 只清 quadTrails / quads 而不清 quadCount，下一帧仍会把旧四边形画出来（清不干净）。
         quadCount = 0;
         ghosts.clear();
     }
@@ -966,8 +973,8 @@ public class CaretTrailPanel extends JComponent {
      * 【BUG-007】带原因的清空。
      *
      * <p>「谁把画面清掉了」是排查「光标消失」的第一现场：清空之后如果那一帧没有
-     * 重新 {@code addQuad}，面板就是空的，而原生光标又是隐藏的 → 屏幕上什么都不剩。
-     * 所以每次清空都留一行原因。
+     * 重新 {@code addQuad} / {@code addTrailQuad}，面板就是空的，而原生光标又是隐藏的
+     * → 屏幕上什么都不剩。所以每次清空都留一行原因。
      */
     public void clearCorners(String reason) {
         // 【C1.1】在真实清空调用处记录原因位图；测量关闭时首句返回。
@@ -990,7 +997,11 @@ public class CaretTrailPanel extends JComponent {
     @Override
     protected void paintComponent(Graphics g) {
         // 【BUG-007】诊断：本帧画了多少、花了多久。
-        // 两次 nanoTime 约 50ns，144fps 下可忽略；关闭 diag 时只多这两个调用。
+        // 注意：即使 diag 与帧测量都关闭，这里仍会先求三次直接 nanoTime 实参
+        // （paintStart、onPaintEnd 的实参、paintTrace 的耗时实参）—— Java 先求实参
+        // 再进方法，方法首句早退也省不掉这三次取时。开启观测时还可能更多
+        // （例如 detail-painted 的 quadStart / quadEnd）。本轮未实测这部分开销，
+        // 不要写成「几十 ns / 可忽略」。
         long paintStart = System.nanoTime();
         // 【C1 帧测量】paint 开始：记录裁剪区并消费尚未被画的 repaint 请求。
         // 关闭测量时首句即返回（一次 static boolean 读取），不影响下面的绘制。
@@ -1270,15 +1281,15 @@ public class CaretTrailPanel extends JComponent {
 
         // 峰值再乘上本四边形的 quadGlow：光标静止时 quadGlow 为 0，此处直接返回，光晕完全不绘制
         //
-        // 【0.9.126】glowFade 生产恒为 1，保留乘法只为兼容旧探针；
+        // 【0.9.126】glowFade 在生产与预览里都恒为 1；保留乘法以兼容旧探针。
         // 真正的淡出已由 quadGlow（逐 trail 亮度）携带。
         // 【多光标】强度改为逐四边形传入（quadGlow），不再读全局 glowStrength。
         //
         // 为什么要改：多光标时每个光标独立运动，有的在动（辉光满强度）、
         // 有的已静止（辉光应为 0）。若仍读全局字段，静止的光标也会发光。
         //
-        // 单光标路径由 updateCorners() 把 glowStrength 写进四边形槽位，
-        // 因此行为与改造前完全一致。
+        // 单光标路径由 CaretAnimator 逐 trail 传入 trailGlow（addTrailQuad），
+        // 静态光标由 addQuad 传 0f；两者都不经过 updateCorners / glowStrength。
         float peak = config.glowOpacity * (glowColor.getAlpha() / 255f)
                 * quadGlow * glowFade;
         // 写成 `!(peak > 0f)` 而不是 `peak <= 0f`：前者把 NaN 也挡在这里
@@ -1358,7 +1369,7 @@ public class CaretTrailPanel extends JComponent {
      * 外法线的工作数组（复用，避免每次调用都 new double[4]）。
      *
      * <p>本方法是<b>每帧 × 每光标</b>调用：8 光标 @125fps = 1000 次/秒，
-     * 每次原要分配两个 double[4]（共 64 字节）= 每秒 64KB 的纯垃圾。
+     * 每次原要分配两个 double[4]（数据区共 64 字节，不含数组头）= 每秒 64KB 的纯垃圾。
      * 虽然不大，但这类小数组正好落在 TLAB 之外、容易触发年轻代回收。
      * 本类只在 EDT 上使用，单线程访问，复安全。
      */

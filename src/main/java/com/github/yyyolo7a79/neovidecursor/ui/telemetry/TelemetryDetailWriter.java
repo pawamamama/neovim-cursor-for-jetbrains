@@ -7,7 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * 把 C1.1 的 detail 六条流写成 CSV（schema=2）。
+ * 把 C1.1 的 detail 七条流写成 CSV（schema=2）。
  *
  * <p>只在停止后的后台线程运行：这里的字符串拼接、{@code Double.toString} 都不在热路径。
  * 行数由定长缓冲区容量封顶（写满会自动停止），所以文件大小有界；报告写实际字节数。
@@ -56,7 +56,7 @@ public final class TelemetryDetailWriter {
     private TelemetryDetailWriter() {
     }
 
-    /** 六份文件的写出结果；失败时 {@link #error} 非 null，已写出的路径仍保留。 */
+    /** 七份文件的写出结果；失败时 {@link #error} 非 null，已写出的路径仍保留。 */
     public static final class DetailWriteResult {
         public final boolean ok;
         public final Path[] paths;

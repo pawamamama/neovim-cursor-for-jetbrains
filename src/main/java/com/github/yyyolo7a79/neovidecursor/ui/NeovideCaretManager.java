@@ -307,7 +307,11 @@ public class NeovideCaretManager implements EditorFactoryListener {
     }
 
     /**
-     * 运行期 → 持久化：把 {@link #CONFIG} 里能持久化的 15 项回写进 State 并落盘。
+     * 运行期 → 持久化：把 {@link #CONFIG} 里有映射的字段回写进 State 并落盘。
+     *
+     * <p>回写循环遍历 {@code SettingsField.FIELDS} 的 <b>29 个条目</b>；
+     * 没有 CONFIG 映射的字段（{@code configToState} 为空操作）不参与实际写入。
+     * 数量口径与 {@code SettingsField.build()} 的工厂调用数一致（@verified 2026-12-02）。
      *
      * <p><b>0.9.73 加初始化守卫（原本是数据丢失 bug）</b>
      *
@@ -625,7 +629,8 @@ public class NeovideCaretManager implements EditorFactoryListener {
      * <p><b>顺序即契约</b>（每一步都有反例，见下）：
      * <pre>
      *   S0  取快照：记下"改之前"的 5 个关键值（用于支路判断与幂等；必须在写 CONFIG 之前）
-     *   S1  syncStateToConfig()        15 个字段一次性写到位 + 重建 trailFactors
+     *   S1  syncStateToConfig()        29 个 SettingsField 条目一次性写到位 + 重建 trailFactors
+     *                                  （无 CONFIG 映射的字段为空操作）
      *   S2  setTrailMode / S3 setHideNativeCaret / S4 setAlwaysHighFps
      *   S5  setOverlayFadeOut / S6 setEnabled      —— 仅当该值真的变了
      *   S7  遍历 ANIMATORS 调 onModeChanged()      —— 刷新三类被缓存的值

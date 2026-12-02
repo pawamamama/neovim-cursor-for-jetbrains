@@ -14,12 +14,14 @@ import com.intellij.openapi.diagnostic.Logger;
  * 否则预设表就变成第四个真相源。写入职责因此放在这里。
  *
  * <p><b>为什么预设是「全量替换」而面板是「脏字段合并」</b>（契约 §8.6）：
- * 预设是<b>用户明确要求的整套替换</b>（用户知道它会改 6 个字段）；
+ * 预设是<b>用户明确要求的整套替换</b>（用户知道它会改一整套预设字段，当前 13 项）；
  * 面板 apply 是<b>用户可能只改了 1 个字段</b>。两者语义不同，不能合并成一个方法。
  *
  * <p><b>正交性是硬判据</b>（方案 §4 与契约 §5.3）：
- * {@link #applyAnimPreset} 只碰 8 个预设字段，<b>绝不</b>碰 {@code tailColor} / {@code shadowColor}；
- * {@link #applyColorPreset} 只碰 2 个 HEX，<b>绝不</b>碰任何动画字段。
+ * {@link #applyAnimPreset} 只碰 {@code SettingsField.PRESET_FIELDS} 的 13 项，
+ * <b>绝不</b>碰 {@code tailColor} / {@code shadowColor}；
+ * {@link #applyColorPreset} 只碰 2 个 HEX，<b>绝不</b>碰任何动画字段
+ * （含 {@code stretchRatioK}）。
  */
 public final class CursorPresetApplier {
 
@@ -32,11 +34,15 @@ public final class CursorPresetApplier {
      * Tools 菜单专用：对<b>内置预设</b>做全量替换（与面板的「脏字段合并」语义不同，不可合并）。
      *
      * <p><b>不碰</b>：{@code tailColor} / {@code shadowColor}（颜色正交）、
-     * {@code stretchRatioK} / {@code trailFactors}（预设一律沿用 4.5×）、
      * {@code trailMode}（独立开关）。
+     * 【0.9.46 起 {@code stretchRatioK} 已在预设域】它由
+     * {@code AnimPreset.stretchTicks} 写入，不再是「一律沿用 4.5×」；
+     * {@code trailFactors} 仍不直接写 —— 它由 {@code stretchRatioK /
+     * typingSmoothness / slopeTicks} 派生。
      *
      * <p><b>0.9.9 起不再读覆盖表</b>：内置预设<b>永久只读</b>，用户改动一律落在
-     * 自定义预设上（见 {@code CustomPresets}）。所以本方法只写那 6 个预设常量，
+     * 自定义预设上（见 {@code CustomPresets}）。本方法写
+     * {@code applyAnimPresetFields} 的全部 13 个预设字段（当前口径），
      * 不存在「冲掉用户改动」的可能 —— 0.9.8 的 F7 那条数据销毁路径随模型一起消失。
      *
      * <p>同时把 {@code animCustomName} 清空：从 Tools 选内置预设 = 明确「我要回到这个内置预设」。
@@ -82,7 +88,8 @@ public final class CursorPresetApplier {
      * Tools 菜单专用：应用一个<b>自定义预设</b>（全参数快照）。
      *
      * <p><b>与 {@link #applyAnimPreset} 的区别</b>：内置预设只定义固定几个字段；
-     * 自定义预设是<b>全部 19 个参数的快照</b>，所以整份还原。
+     * 自定义预设是<b>全部预设域字段的快照</b>（当前 {@code SettingsField.PRESET_FIELDS}
+     * 13 项），所以整份还原。
      *
      * <p><b>为什么 Tools 必须有这个入口</b>：用户既然能在面板里存自定义预设，
      * 就应该能在 Tools 里一键切换 —— 否则「快捷切换」对自建预设是残废的
@@ -105,7 +112,7 @@ public final class CursorPresetApplier {
             return false;                       // 名字不存在（可能在别处被删了）
         }
         // 【第三轮审查 ②，high：恢复预设不能把插件关掉】
-        // 原实现直接 SettingsField.restore(s, snap) 整份 19 字段还原，其中包含
+        // 原实现直接 SettingsField.restore(s, snap) 整份快照还原（当时 19 个字段），其中包含
         // enabled / hideNativeCaret / trailMode / alwaysHighFps ——
         // 实测：快照里 enabled=false 时点该预设会把插件整体关掉；
         // 反向会把已经关掉的插件打开；hideNativeCaret 还会触发配色方案的不可逆写入。
@@ -170,7 +177,7 @@ public final class CursorPresetApplier {
     /**
      * Tools 菜单专用：全量替换 2 个颜色字段。
      *
-     * <p><b>不碰</b>任何动画字段（6 个）、{@code stretchRatioK}、{@code trailMode}。
+     * <p><b>不碰</b>任何动画预设字段（当前 13 项，含 {@code stretchRatioK}）与 {@code trailMode}。
      *
      * @return 实际被应用的颜色预设；{@code null} 输入时不做任何事并返回 {@code null}
      */
@@ -211,7 +218,8 @@ public final class CursorPresetApplier {
         //
         // 现在彩虹的判定完全靠**读路径反推**：
         //   CaretAnimator.resolveRgbWash() → matchColorPreset(s) → p.rgbWash()
-        // 彩虹有独有 HEX（#4FC3F7 / #B388FF），能唯一匹配，不需要写 rgbGradient。
+        // 彩虹有独有 HEX（#4FC3F7 / #FFFFFF；0.9.105 把辉光色从 #B388FF 改成中性白），
+        // 唯一性由 tailColor 保证，不需要写 rgbGradient。
         svc.persistQuietly();
         NeovideCaretManager.applyConfig();
         LOG.info("neovide-cursor: 已应用颜色预设 " + p.name()
@@ -283,8 +291,8 @@ public final class CursorPresetApplier {
         }
         for (CursorPresets.AnimPreset p : CursorPresets.ANIM_PRESETS) {
             // 【第二轮审查 F3，high：判据必须与写入字段域一致】
-            // applyAnimPreset 现在写 8 个字段（6 动画 + useShadow + overlayFadeOut），
-            // 但 match 只比 6 个 → 三个已实测的撒谎：
+            // F3 当时 applyAnimPreset 写 8 个字段（6 动画 + useShadow + overlayFadeOut），
+            // 但 match 只比 6 个 → 三个已实测的撒谎（当前写入 / 比较都是 13 项）：
             //   ① Tools 勾选态：用户关了辉光，preset 仍被 match 上 → 菜单显示「已选中」，
             //      但实际观感已经不是它了；
             //   ② 点已勾选项的「取消」语义被吃掉（isSelected 为 true 时平台回调 false，
@@ -353,7 +361,8 @@ public final class CursorPresetApplier {
         //
         // 【新判据：纯 HEX 比对】
         //
-        // 0.9.88 给彩虹换成了独有的 HEX（#4FC3F7 / #B388FF），
+        // 0.9.88 给彩虹换成了独有的 HEX（当前是 #4FC3F7 / #FFFFFF；
+        // 辉光色在 0.9.105 由 #B388FF 改为中性白），
         // 与任何纯色预设都不再重叠 —— 所以不需要额外维度，比 HEX 就够。
         //
         // 为什么不比 rgbWash / rgbGradient：那个字段的语义已被

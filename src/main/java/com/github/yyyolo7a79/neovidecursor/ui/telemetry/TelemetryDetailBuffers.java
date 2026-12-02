@@ -14,22 +14,23 @@ package com.github.yyyolo7a79.neovidecursor.ui.telemetry;
  * <h2>为什么全部是预分配基本类型数组</h2>
  *
  * <p>与 C1 相同：热路径（每 tick / 每 trail / 每 quad / 每 repaint / 每 paint /
- * 每光标事件）只允许 {@code System.nanoTime()} 与数组写入。这里没有
+ * 每 painted 四边形 / 每光标事件）只允许 {@code System.nanoTime()} 与数组写入。这里没有
  * {@code List}、没有字符串、没有锁、没有 I/O。
  *
  * <h2>容量与内存</h2>
  *
- * <p>tick / paint / event 默认 32,768 行；trail / quad / repaint 默认 65,536 行
+ * <p>tick / paint / event 默认 32,768 行；trail / quad / repaint / painted 默认 65,536 行
  * （一帧可多个光标、可两个 repaint）。写满不回绕：{@link #isFull()} 为 true，
  * 由 C1 的 {@code buffer-full} 停止流程处理。详细内存估算见 {@link #estimatedBytes()}，
- * 报告会写实际值。逐帧四角几何是主要内存项，这是 C1.1 超过 C1 约 8MB 目标的唯一原因，
- * 已在 {@code docs/E01-FRAME-EVIDENCE.md} 写明。
+ * 那是按数组容量与元素宽度的<b>数组口径估算</b>，不是实际堆 / 进程内存实测；
+ * 报告不得把它写成「实测内存」。逐帧四角几何是主要内存项，也是 C1.1 超过 C1 约 8MB
+ * 目标的主要原因，已在 {@code docs/E01-FRAME-EVIDENCE.md} 写明。
  */
 public final class TelemetryDetailBuffers {
 
     /** tick 流默认容量（120 秒 × 273 次/秒足够）。 */
     public static final int DEFAULT_TICK_CAPACITY = 32_768;
-    /** trail / quad / repaint 流默认容量（单光标 120 秒的 2 倍余量）。 */
+    /** trail / quad / repaint / painted 流默认容量（单光标 120 秒的 2 倍余量）。 */
     public static final int DEFAULT_ROW_CAPACITY = 65_536;
     /** 每 tick 最多观测的 trail 数；超过时该 tick 标 ordinal-overflow，不伪造行。 */
     public static final int MAX_TRAILS_PER_TICK = 64;
@@ -447,7 +448,9 @@ public final class TelemetryDetailBuffers {
     }
 
     /**
-     * 粗略内存估算（字节）。逐帧四角几何是主要项；报告写实际值。
+     * 粗略内存估算（字节）。按各定长数组的容量 × 元素宽度累加，
+     * <b>不是实际堆 / 进程内存测量</b>；报告引用时必须标明是估算口径。
+     * 逐帧四角几何是主要项。
      */
     public long estimatedBytes() {
         long tick = (long) tickCapacity * (8L * 7 + 4L * 9 + 3L);
