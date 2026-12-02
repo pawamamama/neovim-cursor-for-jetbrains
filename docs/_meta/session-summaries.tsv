@@ -1,0 +1,39 @@
+dir	summary
+2026-11-05-cross-shape-experiment	交付默认关的设备级「跨行形状实验」开关：独立四档公式接管跨行，不读 `trailSize`
+2026-11-05-doc-handoff	只有 `HANDOFF-TO-DECISION.md`：记录双会话流程落地与当时 6 个文档提交（**无 PROMPT/REPORT**）
+2026-11-06-a-like-hard-snap	`crossShapeExperiment` 开启后改走 A-like（前缘正 20ms 走弹簧，不瞬移）；短跳逐位不变
+2026-11-06-a1-visual-line	A1 视觉行分支统一：同一视觉行 → SHORT，视觉行变化 → CROSS；手感待用户验收
+2026-11-06-multicursor-branch-diag	320 条实机 `[branch]` 日志：多光标 100 条 CROSS 里 93 条是同一视觉行的像素误判；未改生产代码
+2026-11-06-release-0.9.138	0.9.138-a1 发布完成：README 重写、门禁全绿、tag 与 GitHub Release 已推
+2026-11-07-a-like-vs-parity	实验开启后与 VS Code 1.0.1 的两处语义差异已对齐；实验关与短跳逐位不变
+2026-11-07-cadence	方向 B：`MAX_DT` 50ms → 1/60，跨行前缘 20ms 不再被一帧归零
+2026-11-07-cadence-ca	A0+A1 诊断字段与精确等待产出 0.9.141；C2 按用户决定暂停，不作为交付
+2026-11-08-c2-leading-snap	0.9.145 短跳前缘锁定改由 `leadingSnap` 控制、删除 80ms 门控；取证结论「recovery 不是主因」
+2026-11-08-fixed-dt	0.9.144 固定物理步长 1/120s（后于 0.9.149 撤回）；报告含一处墙钟方向更正
+2026-11-08-focus-snap	0.9.146 焦点回来后的第一次目标变化直接吸附；触发点是平台恢复光标，不是 `wasHidden`
+2026-11-08-focus-snap-consume	0.9.147 三处修正：归位机会只对焦点回来首帧有效 / 活跃档唤醒 / 预览 resync
+2026-11-08-leading-snap	`leadingSnap` 接线：非短跳且实验关时，对齐度 > 0.5 的前缘角固定 0ms
+2026-11-08-revert-fixed-step	0.9.149 相对 0.9.147 只撤固定步长，恢复 `min(rawDt, MAX_DT=50ms)`
+2026-11-09-breakband-maxdt	D2b **已作废**（测试设计有误：两字符 Enter 位移太小），只留 PROMPT 作历史
+2026-11-09-cross-shape-arch	D2c 取证：`0.10` 下 68/68 jump 都是标准 A-like `100/72/20/20`，形状本身即主诉来源；给出三个候选方案待用户选
+2026-11-09-delete-lag	D1 快进收主干；D2a 证明 `vp`/`px` 在按键后第 1 帧就都变了，「平台连续返回旧像素」假设被推翻
+2026-11-10-cleanup	收编 D2c 到 main（rebase + 快进，无 merge）、状态源统一到 `CLAUDE.md` §二、补 INDEX、出四份清理清单
+2026-11-10-rank-tiebreak	tiebreak 根因被自家日志证伪、用户实机否定；**已作废**；只保留证据与交接
+2026-11-10-shape-golden	形状金表轮次；最终以 MAX_DT 1/30 + 删焦点吸附 + `VShapeGolden` 交付 0.9.160；旧 PROMPT 已标作废
+2026-11-10-velocity-rootfix	残留速度根因推测，**暂挂**；未复现前不得据此改生产代码
+2026-11-14-comment-audit	修正 C-01…C-09 注释真实性（零行为变更）；6 文件剥注释后 `ALL_CODE_EQUIVALENT`，D0=0，门禁仅既有 `VSleep`/`VSleep2` 红
+2026-11-14-engineering-baseline	0.9.160 ff-only 收编 main；冻结 jar/XML 基线；建立架构、变更契约、场景、上游规格与 UI 调查设计；工作区只列清单
+2026-11-14-ui-rendering-research	R1/R2 原文 + 0.9.160 日志审计：`fps=` 非 tick、`[tick]`/`[paint]` 均为有偏采样；未定位瓶颈、未改代码；VSleep 仅台账
+2026-11-15-e01-frame-evidence	C1.1 E01 逐帧取证交付 0.9.162：detail 六条流（schema=2）、MarkE01、离线重放；schema=1 不变；只测不改，根因未定位
+2026-11-15-frame-telemetry	C1 帧测量层交付 0.9.161：Ctrl+Shift+A 开停、只测 TARGET、定长缓冲、停止后出汇总+CSV；关闭零开销、开启零分配；未改手感
+2026-11-15-s01-s08-acceptance	C1 的 S01–S08 实机验收：EDT 等待主导长间隔；E01 断带不是 tick 频率问题；C1 无逐帧几何
+2026-11-16-cross-shape-upstream-diff	0.9.165（`fix/cross-shape-upstream`，只做实验开）阶段 A/B/D 已交付并经两轮审查：detail-painted 流 + 残影检测 + 上游对照器 + 拉伸上限 100；合成证据 C1–C4 逐位一致、G1/G3 分叉=行内连续移动走短跳（X1）。5 组实机录制已出，客观数据在 `REPORT-OBJECTIVE-FOR-REVIEW.md`，**尚无裁决**；用户不认同「R1 引入断带」的回归归因。另有 `PROMPT-TIMELINE-RECONCILE.md`（时间轴对账，只读取证，待执行）：该报告里「上游」曲线用本机 tick 间隔喂 dt 且无滚动吸附，幅度不可引用
+2026-11-16-e01-first-frame-clock	0.9.163 已装：跨行首帧不预支时间、首次上屏前时钟暂停、paint 时刻取状态、局部重绘不撕裂；录制重放大变形帧 4/1/2/4 → 5/5/8/7；实机跨行拖动明显改善但仍有断带
+2026-11-16-fps-240-tier	0.9.164：240 档接入、白名单收敛为 `normalizeTargetFps`、`VFpsPersist` 28 条 + 变异；REPORT 写于安装前（四组实测与裁决未做）；之后用户已装 0.9.164，体感「丝滑、跨行不卡」；已提交 `feat/fps-240-tier`（未合并）
+2026-11-20-first-paint-wallclock	待执行（0.9.165→0.9.166）：决策会话裁决 D′-S1——第一次完整 paint 按墙钟、从跳变 tick 起算求姿势；**先做离线门槛（cur/dp/A × 4 类录制，go/no-go 先写死），通过才实现**；不消除 EDT 停顿，也不让后续 2–3 次 paint 各画不同姿势；D（后台直绘）本轮不做
+2026-11-20-paint-stall-investigation	只有 PROMPT v3 与 `FINAL-REPORT.md`（审查修正版，**子会话调查未验收**）：Enter/Backspace 断带＝EDT 排队 9–24ms + 第一次完整 paint 只画首帧 90.3px + R4 回退；`raw_dt` 25.29ms 是墙钟不是 dt；IDEA 实机未验证
+2026-11-21-drag-scope	N1/N2 收窄到「跳变那一刻文档行数变化」的跨行跳变：Enter/Backspace 保持 0.9.166，拖选 / 方向键 / 点击回到 0.9.165 逐位行为（0.000 px）；`VDragScope` 64 条、D0=0；已安装 0.9.167，实机验收待用户，未 push
+2026-11-21-nominal-step	0.9.166 Enter/Backspace 已验收；0.9.167 两组逐字闭环与拖选残影仍待验收
+2026-11-22-duration-tradeoff	只读离线取舍：A（gate 时慢角 100→85 ms）tick 侧收敛 318.0 → 280.5 ms（paint 侧 276.5 ms），最大单拍不变，代价是尾巴变短、斜度约减半；B（tick 上限 2 帧）`wall100` 省 20.7 ms 但卡顿后单拍跳到 452–575 px；C（累计丢弃上限）有「大跳变回归」风险；**没有 go/no-go，需用户裁决**；独立审查 1 个 HIGH（单调性断言取 min 会假绿）已修正
+2026-11-22-paint-no-extrapolate	0.9.168 N2-zero：gate=true 的完整 paint 不再外推，recovery / 50 ms 兜底保留旧语义；同批四事件 tick 侧逐位不变，相邻完整 paint 最大内部几何位移 550.67/378.24/460.35/392.17 → 330.59 px；AC-1 字面 1e-6 未达（实测 0.000887–0.000975 px）；已安装 0.9.168，实机验收待用户，未 push
+2026-11-22-telemetry-167	0.9.167 只测量：Enter/Backspace 的 100 ms 动画墙钟 `wall100` 中位 103.0 → 141.2 ms（+37%），主因是 N1 丢弃时间（净 N1 全程中位 61.1 ms），不是 R4 定格帧；与 0.9.166 代码路径逐位一致，额外变长来自该会话 EDT 更卡；`dt_ns` 早于 N1/N2 上限，不能直接当弹簧步长

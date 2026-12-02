@@ -1,6 +1,7 @@
 # REPORT · <YYYY-MM-DD> · <主题>
 
 > 模板来源：`D:\claudework\_templates\claude-workspace-workflow.md` §4.5 + 本项目补充。
+> 报告路径：`docs/sessions/<YYYY-MM-DD>-<主题>/REPORT.md`（与 PROMPT 同目录）。
 > 每一条结论都要附命令或输出；没有输出的，写「未验证」。
 
 ---
@@ -65,3 +66,10 @@
 ## 9. 建议下一轮 PROMPT 的重点
 
 1. <一到三条>
+
+## 10. 会话状态
+
+交付后把同目录 `SESSION-STATUS.md` 改为 `delivered`；用户验收后改为 `accepted` / `partially-accepted`，并填 `accepted_date`、`accepted_version`、`accepted_scope`、`evidence`（`partially-accepted` 还要填 `open_scope`）。
+
+- [ ] `SESSION-STATUS.md` 的 `state` 与本节结论一致
+- [ ] 若写 `accepted`，证据是用户原话或验收记录，不是「已安装 / 已发版」

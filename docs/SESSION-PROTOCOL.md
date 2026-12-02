@@ -123,7 +123,50 @@ bug 类必填；功能类写「为什么这样改」。
 
 ---
 
-## 五、代理与技能怎么分工
+## 五、会话状态 sidecar（P3 起）
+
+每个会话目录可以有 `docs/sessions/<目录>/SESSION-STATUS.md`，把「交付了没有 / 用户验收了没有」写成机器可读的事实。`docs/INDEX.md` 的「状态」列由 `VDocIndex` 从 sidecar 或文件结构推断生成，**不再抄 PROMPT 的 `> 状态：` 行**。
+
+状态机 8 值：
+
+| state | 含义 | INDEX 显示 |
+|---|---|---|
+| `planned` | 只有 PROMPT，尚未交付 | 待执行 |
+| `delivered` | 已交付，等待用户验收 | 已交付待验收 |
+| `accepted` | 用户明确验收通过 | 已验收 |
+| `partially-accepted` | 部分范围验收通过，其余在 `open_scope` | 部分验收 |
+| `rejected` | 用户明确否决 | 已否决 |
+| `abandoned` | 已作废，保留作历史 | 已作废 |
+| `suspended` | 暂挂，未作废 | 暂挂 |
+| `superseded` | 被后续会话取代 | 已被取代 |
+
+必填字段：
+
+```yaml
+---
+session: <目录名>
+state: <8 值之一>
+summary: <一句话结论>
+accepted_date: <YYYY-MM-DD>      # accepted / partially-accepted 必填
+accepted_version: <版本>          # 同上
+accepted_scope: <验收范围>        # 同上
+open_scope: <未验收范围>          # partially-accepted 必填（可为空）
+evidence: <path:line>            # accepted / partially-accepted 必填
+supersedes: -
+superseded_by: -
+---
+```
+
+硬规则：
+
+- **`accepted` 只允许用户明确验收**；文件存在、REPORT 写完、已安装、已打 tag / Release 都不算。
+- 旧目录没有 sidecar 时由 `VDocIndex` 推断（有交付报告 → `delivered`；只有 PROMPT → `planned`；只有交接 → `handoff`）。**推断永远不产生 `accepted`。**
+- 新建会话目录必须有 `SESSION-STATUS.md`（初始 `state: planned`）；38 个旧目录列在 `docs/_meta/session-baseline.txt`，允许暂时没有 sidecar。
+- 归档只收 `accepted` / `abandoned` / `superseded`；`docs/INDEX.md` 的会话表由 `VDocIndex --write` 生成，不手改。
+
+---
+
+## 六、代理与技能怎么分工
 
 | 阶段 | 点名用谁 | 注意 |
 |---|---|---|
@@ -140,7 +183,7 @@ bug 类必填；功能类写「为什么这样改」。
 
 ---
 
-## 六、五条硬约束
+## 七、五条硬约束
 
 1. 决策会话不写生产代码；执行会话不改验收标准。
 2. PROMPT 必须自包含；执行会话不许要求「回上一个会话看」。
@@ -150,7 +193,7 @@ bug 类必填；功能类写「为什么这样改」。
 
 ---
 
-## 七、发提示词前 / 交报告前的自检
+## 八、发提示词前 / 交报告前的自检
 
 **决策会话**：
 

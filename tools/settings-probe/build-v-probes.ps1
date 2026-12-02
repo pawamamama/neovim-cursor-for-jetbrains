@@ -178,6 +178,9 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         'VDocCheck',
         # 【2026-12-02】P2：新文档 frontmatter / 权威模型 / grandfather 清单。
         'VDocMeta',
+        # 【2026-12-02】P3：生成式文档索引。--check 与 docs/INDEX.md 逐字节比较；
+        # 路径 / 计数 / 行数 / 会话完整性都由 git ls-files 与 sidecar 推导。
+        'VDocIndex',
         # 【2026-10-28】把「打包时注入的兼容区间」纳入门禁。
         # until-build 留空 = 任何未来 IDE 都放行 → 平台 API 一移除，用户升级即崩
         # （NoSuchMethodError，现象像"IDE 坏了"）。B-2 守「模板里真有 until-build」，

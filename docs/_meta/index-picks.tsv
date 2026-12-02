@@ -1,0 +1,57 @@
+section	label	paths	description	last_checked
+必读		docs/STATE.md	**P0 状态实测快照**（版本 / tag / Release / worktree / 探针，附复核命令）	-
+必读		docs/AUTHORITY.md	**文档权威层级 / 状态机 / frontmatter 契约**（P2）	-
+必读		docs/ARCHITECTURE.md	**当前真实调用链 / 模块边界 / MAX_DT 职责 / 已验证 vs 待验证**	-
+必读		docs/CHANGE-CONTRACT.md	**每轮任务的权限、必跑检查与停止条件**	-
+必读		docs/SCENARIOS.md	**S01–S08 + E01 真实场景目录**（手工，未自动化）	-
+必读		docs/E01-FRAME-EVIDENCE.md	**C1.1 E01 逐帧取证**：schema=2 字段、data_flags、离线重放与录屏标记步骤	-
+必读		docs/upstream/SOURCE.md	真上游来源、版本、文件哈希、复核命令	-
+必读		docs/upstream/BEHAVIOR.md	真上游行为规则表（参数 / jump / 弹簧 / rank / dt）	-
+必读		docs/upstream/DEVIATIONS.md	与真上游的偏差，逐条分类为源码事实 / 产品选择 / 待验证	-
+必读		docs/design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md	**下一轮 UI 绘制瓶颈调查设计**（未执行）	-
+必读		docs/CURRENT-STATE-2026-11-04.md	⚠️ **@stale 历史快照，不是现状**（2026-11-04 的 A–E 状态与 `trailSize` 讨论）。现状看 `CLAUDE.md` §二	-
+必读		docs/WORKFLOW.md	**每次干活的五步顺序**（bug 第一步 = 复现 + 证据）	-
+必读		docs/SESSION-PROTOCOL.md	**决策会话 ↔ 执行会话**：PROMPT / REPORT 模板、代理与技能分工	-
+必读		docs/sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md	**给决策会话的交接**：本轮改了什么、门禁出错的真相、下一轮该生成什么	-
+必读		START-HERE.md	**导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么	-
+必读		docs/WORK-DISCIPLINE.md	**动手前必读**。13 条编号纪律 + 13 个专题（四-B~四-M）	-
+必读		docs/PROJECT-DECISIONS.md	**用户拍板的产品 / 流程决策记录**（AI 不得自行改判；遇到取舍先读这里）	-
+必读		docs/PARAMETER-MAP.md	每个参数是否跟随预设，含字段归属表	-
+必读		docs/NEXT-STEPS.md	待办 / 已完成 / 已放弃方向（状态真值看 `CLAUDE.md` §二）	-
+必读		docs/DECISIONS-PENDING.md	**待裁决 / 待验收事项汇总**（P3 手工种子）	-
+按任务查	改物理 / rank / 斜度	docs/design/RANK-COLLAPSE-FIX.md		0.9.77，未核对
+按任务查	**对齐真上游手感**	docs/upstream/SOURCE.md,docs/upstream/BEHAVIOR.md,docs/upstream/DEVIATIONS.md		2026-11-14，已核
+按任务查	旧的 VS Code 侧调研（含血缘更正）	docs/design/UPSTREAM-TRUTH-VS-1.0.1.md		2026-11-14，已核
+按任务查	调查绘制 / 帧率瓶颈	docs/design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md		2026-11-14，仅设计未执行
+按任务查	**采集插件内部帧数据**	docs/FRAME-TELEMETRY.md		2026-11-15，已核（C1 测量层 T-1..T-12 守门）
+按任务查	**上游 vs 我们各自做了什么**	docs/design/UPSTREAM-PITFALLS.md		0.9.93（2026-10-28 补分工一节）
+按任务查	改颜色 / 渐变 / 彩虹	docs/COLOR-STATE-DECISIONS.md		未核对
+按任务查	优化性能（含已证伪方向）	docs/PERFORMANCE-FPS.md		0.9.76，未核对
+按任务查	理解 IDEA 平台限制	docs/IDEA-PLATFORM-OPTIMIZATION.md		0.9.77，未核对
+按任务查	发版	docs/RELEASE-SAFETY.md		0.9.70，未核对
+按任务查	接手这个项目	docs/SKILL-neovide-cursor-plugin-handoff.md		0.9.98
+按任务查	离线编译打包插件（通用技巧）	docs/SKILL-jetbrains-plugin-offline-build.md		未核对
+按任务查	查历史 bug	docs/BUG-LOG.md		2026-11-04（§BUG-016 末尾有「结论汇总」；过程记录保留）
+按任务查	**2026-11-03 全天排查与决策材料**	docs/archive/decisions/DECISION-REPORT-2026-11-03.md		看文末「2026-11-04 更正」：已装 0.9.131、B 撤回、C 保留、A 暂缓
+按任务查	**Step C 交付（已验收）**	docs/archive/reports/STEP-C-FIX-REPORT-2026-11-04.md		2026-11-04：撤回 55ms 下限，真跨行前缘 0 ms
+按任务查	**Step B 交付（已撤回，勿当基线）**	docs/archive/reports/STEP-B-FIX-REPORT-2026-11-04.md		2026-11-04：用户从未感受到症状；仅作历史
+按任务查	**Step B 撤回报告**	docs/archive/reports/STEP-B-REVERT-REPORT-2026-11-04.md		2026-11-04：0.9.133 行为 = 0.9.131
+按任务查	**Step B 撤回后的决策材料**	docs/archive/decisions/DECISION-REPORT-2026-11-04-STEP-B.md		2026-11-04：已装版本已更正为 0.9.131
+按任务查	**A 施工提示词（暂缓）**	docs/archive/prompts/PROMPT-A-POPUP-FLICKER-2026-11-04.md		基线已更正为 0.9.131；A 暂缓不修
+按任务查	BUG-016 交接（2026-11-03）	docs/archive/handoffs/HANDOFF-2026-11-03-BUG-016.md		看文末「2026-11-04 更正」
+按任务查	**重构值不值得做 / 优先级怎么排**	docs/REFACTOR-FEASIBILITY.md		0.9.92，未核对
+按任务查	**平台 252 光标冻结修复（0.9.104 当时快照）**	docs/archive/reports/NIGHT-RUN-REPORT-2026-10-28.md		2026-10-28 当时记录；归档说明见文首
+按任务查	代码审计记录	docs/archive/reports/CODE-AUDIT-0.9.87.md		0.9.87（描述当时）
+按任务查	**注释审查记录（2026-11-04）**	docs/archive/reports/COMMENT-AUDIT-2026-11-04.md		本轮 9 处注释修正 + 证据；约定见 `CLAUDE.md §8.5`
+按任务查	**面板二次重构决策（2026-10-31）**	docs/archive/decisions/DECISIONS-PANEL-2026-10-31.md		2026-10-31，用户看完 0.9.108 实机后拍板
+按任务查	**数字输入框 / 辉光淡出 修复交付（2026-11-01）**	docs/archive/reports/FIX-INPUT-FADE-REPORT-2026-11-01.md		0.9.120，含根因、变异测试与验收步骤
+按任务查	**辉光淡出交付与决策层优化报告（2026-11-02）**	docs/archive/reports/GLOW-FADE-0.9.126-REPORT-2026-11-02.md		0.9.126，含 B 方案、113 探针、6 组变异、P0~P3 路线图
+按任务查	**v0.9.126 版本说明（功能 + 0.9.83 对比）**	docs/archive/reports/VERSION-0.9.126.md		面向用户/决策层；功能总览与 0.9.83 以来变化
+按任务查	**发版前最终审查（2026-11-01）**	docs/archive/reports/FINAL-AUDIT-2026-11-01.md		3 代理并行；P0 修复记录见 §十
+按任务查	**设置系统重构分步方案**	plans/settings-refactor.md		0.9.80 实测结论
+按任务查	清理清单与执行记录	plans/cleanup-inventory.md		0.9.61 实测
+按任务查	「加参数要改 8 处」的原始论证（**0.9.5 时代，勿当现状**）	docs/design/NEXT-REFACTOR.md		已加失效横幅
+按任务查	**连续输入时拖尾跳变的修复方案**	docs/TYPING-JITTER-PLAN.md		0.9.91，未核对
+按任务查	预览窗与真实光标拉伸不一致	docs/design/PREVIEW-STRETCH-MISMATCH.md		未核对
+按任务查	终端/控制台接管范围调研	docs/design/INPUT-ALL-SURFACES-RESEARCH.md		未核对（BUG-005 引用）
+按任务查	输入框接管的原始想法	docs/design/IDEAS-2026-10-21.md		未核对（BUG-005 引用）

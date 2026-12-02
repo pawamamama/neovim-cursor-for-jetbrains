@@ -1,0 +1,41 @@
+# 用途：P3（2026-12-02）会话基线——本文件中的旧目录允许暂时没有 SESSION-STATUS.md；
+# 不在此文件里的新会话目录必须自带 SESSION-STATUS.md（VDocIndex P-5 守门）。
+# 生成日期：2026-12-02。不要加入 docs/archive/sessions/ 下的未跟踪目录。
+2026-11-05-cross-shape-experiment
+2026-11-05-doc-handoff
+2026-11-06-a-like-hard-snap
+2026-11-06-a1-visual-line
+2026-11-06-multicursor-branch-diag
+2026-11-06-release-0.9.138
+2026-11-07-a-like-vs-parity
+2026-11-07-cadence
+2026-11-07-cadence-ca
+2026-11-08-c2-leading-snap
+2026-11-08-fixed-dt
+2026-11-08-focus-snap
+2026-11-08-focus-snap-consume
+2026-11-08-leading-snap
+2026-11-08-revert-fixed-step
+2026-11-09-breakband-maxdt
+2026-11-09-cross-shape-arch
+2026-11-09-delete-lag
+2026-11-10-cleanup
+2026-11-10-rank-tiebreak
+2026-11-10-shape-golden
+2026-11-10-velocity-rootfix
+2026-11-14-comment-audit
+2026-11-14-engineering-baseline
+2026-11-14-ui-rendering-research
+2026-11-15-e01-frame-evidence
+2026-11-15-frame-telemetry
+2026-11-15-s01-s08-acceptance
+2026-11-16-cross-shape-upstream-diff
+2026-11-16-e01-first-frame-clock
+2026-11-16-fps-240-tier
+2026-11-20-first-paint-wallclock
+2026-11-20-paint-stall-investigation
+2026-11-21-drag-scope
+2026-11-21-nominal-step
+2026-11-22-duration-tradeoff
+2026-11-22-paint-no-extrapolate
+2026-11-22-telemetry-167

@@ -1,7 +1,8 @@
 # PROMPT · <YYYY-MM-DD> · <主题>
 
 > 执行会话只读本文件，不要回翻对话。完成后把 REPORT 写到
-> `C:\Users\wangw\OneDrive\Desktop\Neovide-Cursor-计划\<主题>-REPORT.md`。
+> `docs/sessions/<YYYY-MM-DD>-<主题>/REPORT.md`（与 PROMPT 同目录）。
+> 执行会话必须创建 / 更新同目录 `SESSION-STATUS.md`：初始 `state: planned`，交付后改 `delivered`。
 > 项目：`D:\deepseekwork\neovim-cursor-pr`
 >
 > 模板来源：`D:\claudework\_templates\claude-workspace-workflow.md` §4.4 + 本项目补充。
@@ -37,9 +38,10 @@
 
 - `<path>`
 
-**报告（仓库外）：**
+**报告（与 PROMPT 同目录，随仓库跟踪）：**
 
-- `C:\Users\wangw\OneDrive\Desktop\Neovide-Cursor-计划\<主题>-REPORT.md`
+- `docs/sessions/<YYYY-MM-DD>-<主题>/REPORT.md`
+- `docs/sessions/<YYYY-MM-DD>-<主题>/SESSION-STATUS.md`
 
 其余文件只读。需要改清单外文件，先停下，在 REPORT 里写「阻塞：需要改 X，因为 Y」。
 
@@ -90,7 +92,7 @@ git ls-files '*.md' | wc -l
 
 ## 8. 报告要求
 
-按 `REPORT-TEMPLATE.md` 写，放到本 PROMPT 指定的桌面路径。必须包含：
+按 `REPORT-TEMPLATE.md` 写，放到 `docs/sessions/<YYYY-MM-DD>-<主题>/REPORT.md`。必须包含：
 结论 / 改动清单 / 证据 / 门禁数字 / 反证或变异测试 / 未验证项 / 遗留 / 下一轮建议。
 
 > 报告里不要写「已完成」却没有命令输出。
