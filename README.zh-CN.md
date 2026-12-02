@@ -7,7 +7,7 @@
 > 给 JetBrains IDE 换上 Neovide 风格的光标拖尾：光标矩形的四个角各挂一套阻尼弹簧，
 > 移动时被拉成一条渐隐的缎带，外面裹一层柔和的多层辉光。
 
-**当前版本：`v0.9.138-a1`**（2026-11-06）。
+**当前版本：`v0.9.168`**（2026-12-01）。状态见 [docs/STATE.md](docs/STATE.md)。
 A1「视觉行分支统一」已实现，并已由维护者在 **IntelliJ IDEA 2026.1.3**（Windows 11）
 上**实机验收通过**。
 
@@ -255,7 +255,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File build\offline-build.ps1 `
 
 延伸阅读：
 
-- [docs/CURRENT-STATE-2026-11-04.md](docs/CURRENT-STATE-2026-11-04.md) —— 当前版本、`trailSize`、A–E 状态
+- [docs/CURRENT-STATE-2026-11-04.md](docs/CURRENT-STATE-2026-11-04.md) —— 历史快照（@stale）
 - [docs/WORKFLOW.md](docs/WORKFLOW.md) —— 项目五步工作流
 - [docs/WORK-DISCIPLINE.md](docs/WORK-DISCIPLINE.md) —— 14 条项目纪律
 - [docs/PARAMETER-MAP.md](docs/PARAMETER-MAP.md) —— 哪些参数跟随预设

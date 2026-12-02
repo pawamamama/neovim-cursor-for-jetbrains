@@ -8,7 +8,7 @@
 > springs pull the caret rectangle into a fading ribbon, wrapped in a soft
 > multi-layer glow.
 
-**Current release: `v0.9.138-a1`** (2026-11-06).
+**Current release: `v0.9.168`** (2026-12-01). Status: [docs/STATE.md](docs/STATE.md).
 The A1 visual-line branch unification is implemented and has been verified
 hands-on by the maintainer on **IntelliJ IDEA 2026.1.3** (Windows 11).
 

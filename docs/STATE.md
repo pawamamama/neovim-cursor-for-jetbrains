@@ -17,7 +17,7 @@
 |---|---|---|
 | 已装 jar 版本 | **0.9.168** | 读 jar 内 `META-INF/plugin.xml` 的 `<version>`：<br>`unzip -p "$APPDATA/JetBrains/IntelliJIdea2026.1/plugins/neovide-cursor-pawamamama/lib/jetbrains-neovide-cursor-0.9.8.jar" META-INF/plugin.xml`（文件名恒为 `0.9.8.jar`，不能用文件名判版本） |
 | 本地 main HEAD | **以 `git log -1 --format=%H` 为准，不写死 hash** | `git log -1 --format=%H` |
-| 远程 fork main | **`dafffb6`**（`dafffb6312d337ca6a4d4002d64233bc2e7eeb77`） | `gh api repos/pawamamama/neovim-cursor-for-jetbrains/commits/main --jq '.sha'`（**不是**本地跟踪引用 `fork/main`） |
+| 远程 fork main | **以 `gh api` 为准，不写死 hash** | `gh api repos/pawamamama/neovim-cursor-for-jetbrains/commits/main --jq '.sha'`（**不是**本地跟踪引用 `fork/main`） |
 | tag | **`v0.9.168` → `dafffb6`** | `git tag -l 'v0.9.168'` + `git rev-list -n1 v0.9.168` |
 | Release | **已公开**：<https://github.com/pawamamama/neovim-cursor-for-jetbrains/releases/tag/v0.9.168> | `gh release view v0.9.168 --repo pawamamama/neovim-cursor-for-jetbrains` |
 | Release 资产 | `neovide-cursor-0.9.168-release-main.jar`，**361,328 字节**，sha256 **`a21401f5eab44f3e68f82cdabb6f84e65b86225be1424020b29e6652fd0ae451`** | `gh release view ... --json assets`（API `digest` 字段）；本地对照见 `build/SHA256SUMS-0.9.168.txt` |

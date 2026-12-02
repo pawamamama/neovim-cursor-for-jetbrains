@@ -101,7 +101,7 @@
 | 2026-11-05 | [2026-11-05-doc-handoff](sessions/2026-11-05-doc-handoff/) | `其他` | 只有 `HANDOFF-TO-DECISION.md`：记录双会话流程落地与当时 6 个文档提交（**无 PROMPT/REPORT**） |
 | 2026-11-05 | ~~2026-11-05-cross-line-density~~ | `空` | **空目录**（0 个文件、0 条 git 跟踪），2026-11-10 已删除（无链接，勿恢复） |
 
-> 未跟踪会话（待 P1/P2 决定入库或忽略，未计入 38/76）：2026-11-15-e01-mask-align（P+R）、2026-11-17-leading-snap-typing（仅 P）、2026-11-21-reset-replay（REPORT-TO-DECISION）、2026-11-21-timeline-consolidation（REPORT）。
+> 已归档到 docs/archive/sessions/2026-11/（仍未跟踪，不入库；未计入 38/76）：2026-11-15-e01-mask-align（P+R）、2026-11-17-leading-snap-typing（仅 P）、2026-11-21-reset-replay（REPORT-TO-DECISION）、2026-11-21-timeline-consolidation（REPORT）。
 
 ---
 
