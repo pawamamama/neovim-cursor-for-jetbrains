@@ -46,8 +46,8 @@ implementation: built
 | `contract` | 规则 / 契约，约束后续行为（如本文件、变更契约） | `docs/*.md` |
 | `reference` | 参考资料 / 调研 / 设计，不承诺是现状 | `docs/design/*.md`、`docs/*.md` |
 | `historical` | 当时有效、现已过期，保留作历史 | `docs/archive/**` |
-| `superseded` | 已被另一份文档取代，`superseded_by` 指向新文档 | `docs/archive/**` 或 `docs/*.md` |
-| `abandoned` | 已放弃的方向 / 作废的 PROMPT，不要重试 | `docs/archive/**` 或 `docs/*.md` |
+| `superseded` | 已被另一份文档取代，`superseded_by` 指向新文档 | `docs/archive/**` |
+| `abandoned` | 已放弃的方向 / 作废的 PROMPT，不要重试 | `docs/archive/**` |
 
 允许的流转：
 
@@ -60,6 +60,7 @@ current / contract ──过期──> historical
 
 **禁止**：`historical` / `superseded` / `abandoned` 出现在活跃扫描范围（M-3）；
 `current` / `contract` 出现在 `docs/archive/**`（M-4）。
+状态改为 `historical` / `superseded` / `abandoned` 后，**必须把文件移入 `docs/archive/`**，否则 M-3 会红。
 状态转换后要同步 `supersedes` / `superseded_by`，不要把旧文档直接删掉。
 
 ---
@@ -180,9 +181,9 @@ implementation: built
 ## 8. 复核命令
 
 ```bash
-# 单独跑元数据门禁（需先跑过一次全量门禁，生成 build/v2-probe/classes）
+# 单独跑元数据门禁（需先跑过一次全量门禁，生成 build/v2-probe/probe）
 java -Dfile.encoding=UTF-8 -Dneovide.repo=D:/deepseekwork/neovim-cursor-pr \
-     -cp build/v2-probe/classes VDocMeta
+     -cp build/v2-probe/probe VDocMeta
 
 # 全量门禁（唯一权威入口）
 pwsh -NoProfile -ExecutionPolicy Bypass -File tools\settings-probe\build-v-probes.ps1 \
