@@ -3,7 +3,7 @@
 > **本文件是 P0 阶段的状态实测快照，不是门禁唯一真值。**
 > 门禁仍守 `CLAUDE.md` / `START-HERE.md` / `docs/NEXT-STEPS.md` 三处；
 > P1 已在 CLAUDE/START/NEXT 加 STATE 指针并同步版本/探针；门禁仍守三处，STATE 是实测快照。
-> **三处已同步为 v0.9.168 / worktree 12 / 探针 132。** 改版本号或探针数仍必须同步那三处，
+> **三处已同步为 v0.9.168 / worktree 12 / 探针 133。** 改版本号或探针数仍必须同步那三处，
 > 否则门禁会红。
 >
 > **U0 决策（2026-12-01 用户确认）：** 本地保持不 push；worktree 只列清单；4 个未跟踪会话继续未跟踪；P1 保留三处 + STATE 指针。2026-12-02 已推送 P0/P1/P6 docs。
@@ -23,8 +23,8 @@
 | Release 资产 | `neovide-cursor-0.9.168-release-main.jar`，**361,328 字节**，sha256 **`a21401f5eab44f3e68f82cdabb6f84e65b86225be1424020b29e6652fd0ae451`** | `gh release view ... --json assets`（API `digest` 字段）；本地对照见 `build/SHA256SUMS-0.9.168.txt` |
 | 未推送提交 | **以远程 main 为基线**：`git rev-list --count <gh api 返回的 main>..HEAD`；每次 push 后为 0，文档提交后可能为 1，以命令为准 | `gh api repos/pawamamama/neovim-cursor-for-jetbrains/commits/main --jq '.sha'` 取远程 main，再跑 `git rev-list --count <sha>..HEAD`；`git log --oneline <sha>..HEAD` |
 | worktree | **12 个** | `git worktree list \| wc -l` |
-| 探针文件 | **132 个 `V*.java` / 147 个 `*.java`** | `ls tools/settings-probe/V*.java \| wc -l`；`ls tools/settings-probe/*.java \| wc -l` |
-| 注册探针 | **131 个**（`$mains` 静态计数，去重后） | `$mains` 数组本身 131 个唯一主类名、无重复；全脚本 grep 引号内 V 类名共 135，差额来自 `$informational` 的 3 个（`VOrder` / `VOrtho` / `VRegr2`）与注释 1 个（`VTextFacts`），不是数组重复登记。 |
+| 探针文件 | **133 个 `V*.java` / 148 个 `*.java`** | `ls tools/settings-probe/V*.java \| wc -l`；`ls tools/settings-probe/*.java \| wc -l` |
+| 注册探针 | **132 个**（`$mains` 静态计数，去重后） | `$mains` 数组本身 132 个唯一主类名、无重复；全脚本按 `grep -oE "'V[A-Za-z0-9_]+'" \| sort -u` 去重同为 132（`$informational` 的 3 个也在数组内，注释里的 `VTextFacts` 未加引号、不计入），不是数组重复登记。 |
 | 生产源码 | **56 个 `*.java`** | `find src/main/java -name '*.java' \| wc -l` |
 | D0 门禁 | **以命令为准** | 跑 `git diff --exit-code -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java`；输出为空且退出码 0 = 零 diff |
 
@@ -38,8 +38,8 @@
   `gh api repos/pawamamama/neovim-cursor-for-jetbrains/commits/main --jq '.sha'`
   取远程 main，再算 `git rev-list --count <远程 main>..HEAD`；每次 push 后为 0，
   文档提交后可能为 1，以命令为准，不要手抄上一版。
-- **`132 个 V*.java` 与 `131 个注册`不是同一口径。** 前者是磁盘文件数，后者是
-  `$mains` 数组里的唯一主类名数；132 与 131 的差异来自 3 个无 main 的 helper（`V0Env` / `VFields` / `VUi`）与 2 个定义在其它文件里的 main（`VCrossShapeExperiment`@`VAddSetting.java`、`VMultiBranchDiag`@`VTrailCap.java`），不是数组重复登记；不要用文件数直接相减推「哪个没登记」。
+- **`133 个 V*.java` 与 `132 个注册`不是同一口径。** 前者是磁盘文件数，后者是
+  `$mains` 数组里的唯一主类名数；133 与 132 的差异来自 3 个无 main 的 helper（`V0Env` / `VFields` / `VUi`）与 2 个定义在其它文件里的 main（`VCrossShapeExperiment`@`VAddSetting.java`、`VMultiBranchDiag`@`VTrailCap.java`），不是数组重复登记；不要用文件数直接相减推「哪个没登记」。
 - **版本号不要信文件名**：安装目录里的 jar 恒名 `jetbrains-neovide-cursor-0.9.8.jar`，
   必须读 jar 内 `META-INF/plugin.xml`。
 

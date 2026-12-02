@@ -176,6 +176,8 @@ $mains = @('VDefects', 'VScheme', 'VSnap', 'VPreset', 'VTools', 'VSpring', 'VHin
         # 【2026-10-28】把「文档里的状态数字」也纳入门禁：三处状态块版本一致、
         # 探针数一致且等于磁盘实测、状态文档里不写死 commit hash。
         'VDocCheck',
+        # 【2026-12-02】P2：新文档 frontmatter / 权威模型 / grandfather 清单。
+        'VDocMeta',
         # 【2026-10-28】把「打包时注入的兼容区间」纳入门禁。
         # until-build 留空 = 任何未来 IDE 都放行 → 平台 API 一移除，用户升级即崩
         # （NoSuchMethodError，现象像"IDE 坏了"）。B-2 守「模板里真有 until-build」，

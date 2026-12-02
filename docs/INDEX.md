@@ -1,13 +1,13 @@
 # 文档索引
 
-> 本项目有 **282 个** git 跟踪的 md 文件，其中 **126 份在 `docs/archive/`**，**其余 156 份**在活跃目录。
+> 本项目有 **286 个** git 跟踪的 md 文件，其中 **126 份在 `docs/archive/`**，**其余 160 份**在活跃目录。
 >
-> 分布（2026-12-01 实测）：根 6 + `docs/` 顶层 29 + `docs/design/` 12 + `docs/sessions/` 76
-> + `docs/upstream/` 3 + `plans/` 18 + `build/` 10 + `tools/` 2 = 156。
+> 分布（2026-12-02 实测）：根 6 + `docs/` 顶层 30 + `docs/design/` 12 + `docs/sessions/` 76
+> + `docs/upstream/` 3 + `docs/_templates/` 3 + `plans/` 18 + `build/` 10 + `tools/` 2 = 160。
 >
 > **只读下面标为「必读」的，其他按需查。** 归档目录里的东西**不是现状**。
 >
-> 最后更新：2026-12-01（登记 2026-11-22 三份会话 + 2026-11-21 drag-scope）
+> 最后更新：2026-12-02（P2：新增 `AUTHORITY.md` 与 3 份模板；登记 2026-11-22 三份会话 + 2026-11-21 drag-scope）
 
 > **计数口径（写之前先跑，不要手抄上一版）**：
 > ```
@@ -28,6 +28,7 @@
 | 文档 | 行数 | 内容 |
 |---|---|---|
 | [STATE.md](STATE.md) | 48 | **P0 状态实测快照**（版本 / tag / Release / worktree / 探针，附复核命令） |
+| [AUTHORITY.md](AUTHORITY.md) | 190 | **文档权威层级 / 状态机 / frontmatter 契约**（P2） |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 357 | **当前真实调用链 / 模块边界 / MAX_DT 职责 / 已验证 vs 待验证** |
 | [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md) | 176 | **每轮任务的权限、必跑检查与停止条件** |
 | [SCENARIOS.md](SCENARIOS.md) | 182 | **S01–S08 + E01 真实场景目录**（手工，未自动化） |

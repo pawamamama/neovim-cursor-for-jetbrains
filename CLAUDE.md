@@ -130,11 +130,11 @@ do not hold back on token usage.
 分支         main（2026-10-27 起；此前长期在 fix/f7-override-read）
 ```
 
-## 规模（实测 · 2026-11-21，命令见本节末尾）
+## 规模（实测 · 2026-12-02，命令见本节末尾）
 
 ```
 生产代码   src/main/java/.../neovidecursor/    56 文件 / 29,631 行
-探针       tools/settings-probe/*.java        147 文件 / 44,119 行（132 个 V*.java）
+探针       tools/settings-probe/*.java        148 文件 / 44,814 行（133 个 V*.java）
 基准       tools/bench/*.java                  16 文件
 ```
 
@@ -199,9 +199,10 @@ HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过�
 工作区       @verified 2026-11-14：主仓库在 main；worktree **12 个**（实测），清单与建议见
              `docs/sessions/2026-11-14-engineering-baseline/WORKSPACE-INVENTORY.md` —— **不要 reset / checkout / clean**
 D0 门禁      @verified 2026-11-14：core/NeovideConfig.java 零 diff（D0_EXIT=0）
-探针         132 个 V*.java / 147 个 *.java / 56 个源码 / **131 个注册探针**（2026-12-01 本 worktree 实测 @verified；
-             本轮新增 `VDragScope`（阶段 D：N1/N2 判据 = 文档行数变化；64 条断言），
-             另有 `VNominalStep`（跨行动画 N1/N2：每拍最多一个标称帧、欠账不补），契约变更非缺陷）；
+探针         133 个 V*.java / 148 个 *.java / 56 个源码 / **132 个注册探针**（2026-12-02 本 worktree 实测 @verified；
+             本轮新增 `VDocMeta`（P2 文档元数据门禁：frontmatter / 权威模型 / grandfather 清单），
+             另有 `VDragScope`（阶段 D：N1/N2 判据 = 文档行数变化；64 条断言）与
+             `VNominalStep`（跨行动画 N1/N2：每拍最多一个标称帧、欠账不补），后两者为契约变更非缺陷）；
              最近一次门禁见 `docs/sessions/2026-11-21-drag-scope/REPORT.md`；
              `VRegr2` R-5/R-6 为 informational；`VSleep`/`VSleep2` 环境敏感时红；
              **改动代码后必须重跑**，不要引用旧结果

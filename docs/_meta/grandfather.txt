@@ -1,0 +1,46 @@
+# 用途：P2（2026-12-02）起点已存在的文档豁免清单；列在这里的文件不要求 frontmatter（VDocMeta M-2 跳过）。
+# 生成日期：2026-12-02（P2 落地时按 docs/*.md + docs/design/*.md + docs/upstream/*.md 实测生成，共 43 条）。
+# 新文档不要追加到这里：新文档必须写 frontmatter；本清单只减不增。
+docs/ARCHITECTURE.md
+docs/BUG-LOG.md
+docs/CHANGE-CONTRACT.md
+docs/COLOR-STATE-DECISIONS.md
+docs/COMPATIBILITY.md
+docs/CURRENT-STATE-2026-11-04.md
+docs/E01-FRAME-EVIDENCE.md
+docs/FRAME-TELEMETRY.md
+docs/GITHUB-SUPPORT-CONTRIBUTORS-FORK.md
+docs/IDEA-PLATFORM-OPTIMIZATION.md
+docs/NEXT-STEPS.md
+docs/PARAMETER-MAP.md
+docs/PERFORMANCE-FPS.md
+docs/PROJECT-DECISIONS.md
+docs/REFACTOR-FEASIBILITY.md
+docs/RELEASE-SAFETY.md
+docs/SCENARIOS.md
+docs/SESSION-PROTOCOL.md
+docs/SKILL-jetbrains-plugin-offline-build.md
+docs/SKILL-neovide-cursor-plugin-handoff.md
+docs/SKILL-upstream-lessons-before-patching.md
+docs/STATE.md
+docs/THREE-DAY-PLAN.md
+docs/TYPING-JITTER-PLAN.md
+docs/UPSTREAM-COMPARE-2026-11-02.md
+docs/VIDEO-SCRIPT.md
+docs/WORK-DISCIPLINE.md
+docs/WORKFLOW.md
+docs/design/IDEAS-2026-10-21.md
+docs/design/INPUT-ALL-SURFACES-RESEARCH.md
+docs/design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md
+docs/design/INTELLIJ-UI-RENDERING-RESEARCH.md
+docs/design/ITERATIVE-DEVELOPMENT-UPGRADE-2026-11-14.md
+docs/design/NEXT-REFACTOR.md
+docs/design/PREVIEW-STRETCH-MISMATCH.md
+docs/design/PREVIEW-TYPING-SIM.md
+docs/design/RANK-COLLAPSE-FIX.md
+docs/design/UPSTREAM-PITFALLS.md
+docs/design/UPSTREAM-TRUTH-VS-1.0.1.md
+docs/design/UPSTREAM-VSCODE-RESEARCH.md
+docs/upstream/BEHAVIOR.md
+docs/upstream/DEVIATIONS.md
+docs/upstream/SOURCE.md
