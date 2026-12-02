@@ -3,8 +3,9 @@
 > 状态：**0.9.168 已发布（tag/Release 已公开；实机验收仍待用户）**；
 > 0.9.166 已由用户验收 Enter/Backspace；0.9.160 仍是手感开发基线（用户 2026-11-14 验收："比之前好但整体不是最终目标"）。
 > `crossShapeExperiment` 仍是实验开关，默认关，不建议日常使用。
-> 版本 / 探针数 / 工作区等状态真值一律看 `docs/STATE.md`（P0 实测）与 `CLAUDE.md` §二（门禁守卫） · 当前分支是否同步用
-> `git rev-list --left-right --count fork/main...HEAD` 核实（**不写死 hash**）· v0.9.168 已打 tag；历史 tag 不要用于判断已装
+> 版本 / 探针数 / 工作区等状态真值一律看 `docs/STATE.md`（P0 实测）与 `CLAUDE.md` §二（门禁守卫） · 当前分支是否同步：
+> 先 `gh api repos/pawamamama/neovim-cursor-for-jetbrains/commits/main --jq .sha` 取远程 main，再 `git rev-list --count <sha>..HEAD`；
+> 不要用本地 `fork/main` 跟踪引用（会过期，假报未推送数）（**不写死 hash**）· v0.9.168 已打 tag；历史 tag 不要用于判断已装
 > 本文最后更新：2026-12-01
 >
 > **下一阶段不是继续调动画参数，而是先做 IntelliJ / Swing 绘制瓶颈调查。**

@@ -61,7 +61,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File build\offline-build.ps1 -Version <
 8. 不加 UI 控件不问用户；字段名带中文（四-M）。
 9. 不写死 commit hash / 版本号 / 探针数；数字先跑命令再写。
 10. 不用文件名判断版本（恒为 `jetbrains-neovide-cursor-0.9.8.jar`，读 jar 内 `META-INF/plugin.xml`）。
-11. 不 `push` 走 https（代理会断）；用 `git push fork main`（SSH）。
+11. 不 `push` 走 https（代理会断）；用显式 `ssh://git@github.com/pawamamama/neovim-cursor-for-jetbrains.git main`；不要裸 `git push fork`（全局 `insteadOf` 会改写 HTTPS）。
 
 ## 文档入口
 
@@ -188,9 +188,10 @@ ui/         19 文件  绘制 + 帧调度 + Tools 菜单
              PyCharm 2025.2 装的是**上游 0.6.0**，用于对比，不是本地版 —— 见 docs/UPSTREAM-COMPARE-2026-11-02.md。
              tag 现状用 git tag 核实（v0.9.168 已打；历史 tag 不要用于判断已装版本）。
 HEAD         见 `git log -1`（**不写死 hash** —— 每提交一次就过期一次）
-远程         fork/main 与本机 HEAD 是否同步，**用命令核实，不在此写快照数字**：
-             git rev-list --left-right --count fork/main...HEAD  → 输出 0 0 表示已同步；
-             左边的 0 = 远程没有本地缺的提交，右边 = 本地未 push 的提交数
+远程         远程 main 与本机 HEAD 是否同步，**用命令核实，不在此写快照数字**：
+             先 gh api repos/pawamamama/neovim-cursor-for-jetbrains/commits/main --jq .sha 取远程 main，
+             再 git rev-list --count <sha>..HEAD  → 输出 0 表示已同步，N = 本地未 push 的提交数；
+             不要用本地 fork/main 跟踪引用（会过期，假报未推送数）
              ⚠️ 推送必须走 SSH：https 经本机代理 127.0.0.1:7897 会 TLS 中途断开
              （`error:0A000126 SSL unexpected eof`），绕过代理直连 443 也会超时。
              fork 的 remote 已改成 git@github.com:...。
