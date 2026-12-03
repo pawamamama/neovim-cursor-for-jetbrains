@@ -115,7 +115,21 @@ REPORT 与 delivered 同步后，原 VDocIndex 已重生 INDEX（253 行，write
 
 提交前已重新实核：最终两个脚本 SHA 与独立 GREEN547 输入一致；产品 247 文件零漂移、D0 零 diff；main 无跟踪改动，53 个已提交增量路径加本轮白名单与 main 未跟踪资料无冲突；9 份主库历史文档指纹保持。W3 两份准备文件保持未跟踪且不纳入本轮。真实远程 main 经显式 SSH443 `ls-remote` 确认为 41984ca，目标为 pawamamama 仓库。既有 code-reviewer / auto/dfmodel 的 Git 范围核对为 ready，**仅是范围与授权核对，不是第三轮代码独审**。
 
-本轮证据目录 `.scratch/workspace-w2/git-closeout-s0le5z_3/` 保存基线与范围核对；提交、快进、集成验证和推送以之后实际执行记录为准，未执行步骤不提前记作完成。
+本轮证据目录 `.scratch/workspace-w2/git-closeout-s0le5z_3/` 保存基线、范围核对和真实执行记录。
+
+### 本轮已执行的 Git 集成与验证
+
+- GREEN 提交：`96590d57c19374b37c409713046f097208f1fc56`，`feat: add W2 read-only workspace preflight`。准确提交 12 个白名单文件，最终 REPORT 已重新暂存；W0/W1 保存提交 `344bd02` 和 RED 测试提交 `de3a1a6` 均在祖先链上，未 squash。
+- main 已通过 `merge --ff-only refs/heads/docs/workspace-startup-w0` 从 41984ca 快进至上述 GREEN 提交；没有真实 merge 提交、冲突策略或强推。任务树和 main 的 646 个跟踪路径逐一核对 Git blob，均与该提交一致；两树跟踪状态干净。
+- 集成后最初的“原始字节全部相等”检查曾失败：两树有 87 个文件仅 LF/CRLF 不同，其中 14 个属于受保护产品集合。该失败保存于集成日志，随后逐文件确认仅为换行差异，Git 内容一致；**不声称两树原始 SHA 全相同**。任务树 247 个产品文件仍与原全量输入逐 SHA 一致；main 的原始字节另行冻结，不能冒用任务树旧 SHA。未修改换行或 Git 配置来追求字节相同。
+- 使用 main 自带的新工具，docs、source 和 src 子目录自动定位三次实跑均 exit 0（可含 WARN），root/HEAD 均为实际 main；没有用任务树外置脚本替 main 冒充已集成。main 三道文档门分别为 4/0、7/0、10/0，exit 均 0；验证期间 tracked 输入、HEAD 和实际 index 未变。
+- 主库原 9 份未跟踪历史文档逐 SHA 保留，任务树 W3 的 PROMPT / SESSION-STATUS 两文件仍未跟踪且原字节未变，没有混入 W2 提交。remote 配置未改；origin 上游未推送。
+
+- 集成后主决策在 **main 自带脚本** 上独立执行完整自检：`RESULT: GREEN (547 checks)`，exit 0，0 FAIL / 0 SKIP；646 个 tracked 文件、HEAD、实际 Git index 前后不变。日志 `main-selftest.log` SHA256 为 `1b9b70e3117a2ae8887bf7ef47936ce99d9db28d1d9e6c9746cb144883d0f2b5`，执行参数与核对见同证据目录 `main-selftest-verification.json`。这不是正式 W3 冷启动，也没有重跑环境敏感产品全量。
+
+GREEN 已通过显式 `ssh://git@ssh.github.com:443/pawamamama/neovim-cursor-for-jetbrains.git` 推送 `refs/heads/main:refs/heads/main`，exit 0；推送后 SSH443 `ls-remote` 与 GitHub commits/main API 两路读回均为 `96590d57c19374b37c409713046f097208f1fc56`。记录见 `push-green-verification.json`。未 force、未改 remote、未推 origin，上述 W0/W1 保存提交与 RED 提交均随祖先链保留。
+
+本段执行结果以独立的仅 REPORT 文档提交保存，再快进 main、正常推送；该文档提交不在自身正文写死自己的 hash，以避免自引用循环。最终文档门、提交/集成/推送及远程读回另存本轮证据目录的 `final-closeout.json`，须与 `git rev-parse refs/heads/main` / 在线 readback 核对；本段不提前保证后续命令成功。正式 W3 仅准备、未执行；Git 收口也不等于用户 accepted。
 
 ## 未验证项与遗留
 
