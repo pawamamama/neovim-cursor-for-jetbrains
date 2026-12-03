@@ -9,11 +9,11 @@ section	label	paths	description	last_checked
 必读		docs/upstream/BEHAVIOR.md	真上游行为规则表（参数 / jump / 弹簧 / rank / dt）	-
 必读		docs/upstream/DEVIATIONS.md	与真上游的偏差，逐条分类为源码事实 / 产品选择 / 待验证	-
 必读		docs/design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md	**下一轮 UI 绘制瓶颈调查设计**（未执行）	-
-必读		docs/WORKFLOW.md	**每次干活的五步顺序**（bug 第一步 = 复现 + 证据）	-
+必读		docs/WORKFLOW.md	**每次干活的五步顺序**（开工含手动只读预检；bug 第一步 = 复现 + 证据）	-
 必读		docs/SESSION-PROTOCOL.md	**主决策 ↔ 执行 / 手工双会话**：单主决策编排、PROMPT / REPORT 模板、代理与技能分工	-
 必读		docs/sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md	**给决策会话的交接**：本轮改了什么、门禁出错的真相、下一轮该生成什么	-
 必读		START-HERE.md	**导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么	-
-必读		docs/WORK-DISCIPLINE.md	**动手前必读**。13 条编号纪律 + 13 个专题（四-B~四-M）	-
+必读		docs/WORK-DISCIPLINE.md	**动手前必读**。13 条编号纪律 + 13 个专题（四-B~四-M）；§八 核真与编排六条（聚焦证据边界）	-
 必读		docs/PROJECT-DECISIONS.md	**用户拍板的产品 / 流程决策记录**（AI 不得自行改判；遇到取舍先读这里）	-
 必读		docs/PARAMETER-MAP.md	每个参数是否跟随预设；当前 29 工厂 / 13 预设同源，26 为历史口径	2026-12-02
 必读		docs/NEXT-STEPS.md	待办 / 已完成 / 已放弃方向（状态真值看 `CLAUDE.md` §二）	-

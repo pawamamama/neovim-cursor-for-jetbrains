@@ -21,6 +21,11 @@ $repo = git rev-parse --show-toplevel
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) { throw '当前目录不在 Git 工作树中' }
 $repo = $repo.Trim()
 
+# 0b) 手动只读开工预检（默认离线、不跑全量、不加锁、不联网、不读用户配置）
+#     文档任务用 -Type docs；工具任务用 -Type tooling；源码任务用 -Type source 并显式加 -Libs <路径>
+#     -Json 取完整结果（stdout 只有一个 JSON 对象）
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/workspace-check.ps1') -Repo $repo -Type docs
+
 # 1) 全量门禁 = 本项目的「测试」，唯一权威；看最后一行 RESULT
 pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/settings-probe/build-v-probes.ps1') -Repo $repo
 
@@ -39,6 +44,12 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/offline-bu
 `<版本>`、`<底包.jar>`、`<版本>` 是必须填入的模板，不是可直接执行的值。
 **禁止整块粘贴执行**：第 3、4 条是打包 / 安装示例，默认未授权；在任务树 / worktree 里也不要退回主库。
 `-Repo` 必须指向当前工作树根：漏传会默认编译主库，得到假绿。
+
+0b 是**手动只读预检**，只在当轮授权时运行：它默认离线、不跑全量、不加锁、不联网、不读用户配置；
+exit 0 只表示声明的契约 / 依赖 / 证据没有失败（可能有 WARN），exit 1 表示这些声明不满足，
+**都不代表产品门禁，也不代表用户验收**；参数 / 解析 / 环境无法解释时 exit 2。
+它不替代第 1 条全量门禁，不设成自动 hook，不与安装命令混跑。预检是否通过以当轮实际运行输出为准，
+本文不预先声明结果。
 
 - **没有 JUnit**：探针就是测试；`build-v-probes.ps1` 是唯一入口，**不能只跑一个探针**
   （脚本没有选择参数，全部注册探针一起跑）。

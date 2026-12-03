@@ -29,13 +29,20 @@ Gradle 也完整入库（`build.gradle.kts` / `gradlew` / `gradle/wrapper/`）�
 
 ---
 
-## 1. 三道门禁（改完必跑）
+## 1. 开工预检与三道门禁（改完必跑）
+
+**开工时手动跑一次只读预检；改完仍必须跑下面的 D0 + 全量门禁。**
 
 ```powershell
 # 0) 解析当前 Git 工作树根（根目录 / src 子目录都指向同一棵树；任务树里不要退回主库）
 $repo = git rev-parse --show-toplevel
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) { throw '当前目录不在 Git 工作树中' }
 $repo = $repo.Trim()
+
+# ⓪ 手动只读预检（默认离线、不跑全量、不加锁、不联网、不读用户配置）
+#   文档任务用 -Type docs；工具任务用 -Type tooling；源码任务用 -Type source 并显式 -Libs
+#   -Json 取完整结果
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/workspace-check.ps1') -Repo $repo -Type docs
 
 # ① D0：core/NeovideConfig.java 必须零 diff
 git -C $repo diff --exit-code HEAD -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java
@@ -45,9 +52,14 @@ git -C $repo diff --exit-code HEAD -- src/main/java/com/github/yyyolo7a79/neovid
 pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/settings-probe/build-v-probes.ps1') -Repo $repo
 ```
 
-**当前基线**：以最近一次全量门禁为准（**不要引用这里的旧数字**）——
-`VDocCheck` 4/4 绿、其余探针 0 失败；`VRegr2` 的 R-5/R-6 是 informational，不计入失败门。
-门禁结果与探针数见 `CLAUDE.md` §二。
+**⓪ 不是门禁**：exit 0 只表示声明的契约 / 依赖 / 证据没有失败（可能有 WARN），
+exit 1 表示这些声明不满足，参数 / 解析错误 exit 2；**都不证明产品行为或用户验收**。
+它不替代下面的全量门禁，也不设为自动 hook；预检是否通过以当轮实际运行输出为准。
+
+**当前基线**：本文不预先给出通过结论，以本轮全量门禁最后一行 `RESULT` 与完整日志为准。
+计时 / 环境敏感项（如 `VSleep` / `VSleep2`）和 informational（`VRegr2` 的 R-5/R-6）
+若当次未通过，按真实名单与数字披露，不追绿、不预测本轮结果；也不把「多数探针 exit 0」
+简称为整个门禁通过。门禁结果与探针数见 `CLAUDE.md` §二。
 
 ---
 

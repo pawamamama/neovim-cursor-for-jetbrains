@@ -22,8 +22,8 @@ implementation: specified
 | D-01 | duration-tradeoff 的 A/B/C 取舍 | A 慢角 100→85 ms：tick 收敛 318.0→280.5 ms，代价是尾巴变短、斜度约减半；B tick 上限 2 帧：`wall100` 省 20.7 ms，但卡顿后单拍跳到 452–575 px；C 累计丢弃上限：有「大跳变回归」风险 | `docs/sessions/2026-11-22-duration-tradeoff/REPORT.md:18-35` | 2026-11-22 | open | 用户选定 A/B/C 或明确「都不做」后，决策会话写下一份 PROMPT |
 | D-02 | 0.9.167「拖尾变长」是否处理 | 处理（继续收窄墙钟）/ 本轮不动（接受 +37% 墙钟） | `docs/sessions/2026-11-22-telemetry-167/REPORT-TO-DECISION.md:79` | 2026-11-22 | open | 用户确认是否接受当前时长；若处理，先定基线是 167 还是 165 |
 | D-04 | cross-shape 时间轴对账裁决 | 接受当前对账 / 重做上游曲线 / 暂缓 | `docs/sessions/2026-11-16-cross-shape-upstream-diff/REPORT-TIMELINE.md:3` | 2026-11-20 | open | 用户裁决后更新 cross-shape 结论，不再把「上游」曲线当幅度依据 |
-| D-05 | `slope < 0` 的语义 | 继续 clamp 成 0（纯矩形）/ 按 javadoc 用 k 推导 | `CLAUDE.md:726` | 2026-12-02 | open | 用户确认有没有手工设过负值；确认后改语义或维持并更新 javadoc |
-| D-06 | 双拼强度是否做成参数条 | 做成参数（约 10 处改动）/ 保持常量 `DUAL_TONE_LUMA_FACTOR = 0.58f` | `CLAUDE.md:727` | 2026-12-02 | open | 用户决定；若做，按 `CLAUDE.md` §7.0 参数落点清单排期 |
+| D-05 | `slope < 0` 的语义 | 继续 clamp 成 0（纯矩形）/ 按 javadoc 用 k 推导 | `CLAUDE.md` §7.2「需要用户拍板」 | 2026-12-02 | open | 用户确认有没有手工设过负值；确认后改语义或维持并更新 javadoc |
+| D-06 | 双拼强度是否做成参数条 | 做成参数（约 10 处改动）/ 保持常量 `DUAL_TONE_LUMA_FACTOR = 0.58f` | `CLAUDE.md` §7.2「需要用户拍板」 | 2026-12-02 | open | 用户决定；若做，按 `CLAUDE.md` §7.0 参数落点清单排期 |
 
 ## B. 等待用户实机验收 / 输入（无选项）
 

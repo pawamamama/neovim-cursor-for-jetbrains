@@ -261,20 +261,37 @@ $null = Invoke-Case A3 $fb3 @('-Repo', (Join-Path $fb3 'missing-subdir'), '-Json
 $fb4 = New-Fixture 'repo-file'
 $null = Invoke-Case A4 $fb4 @('-Repo', (Join-Path $fb4 'docs/README.md'), '-Json') 2
 $plain = Join-Path $Output 'plain-dir'; New-Item -ItemType Directory -Force -Path $plain | Out-Null
-$null = Invoke-Case A5 $plain @('-Repo', $plain, '-Json') 2
+# W2 fix: 该夹具位于任务树的 .scratch 内，Git 默认会向上解析到任务根（PROMPT 允许子目录解析 toplevel）。
+# 用 GIT_CEILING_DIRECTORIES 让 Git 在 Output 处停止，才真正测到「不在任何工作树里的普通目录」。
+$null = Invoke-Case A5 $plain @('-Repo', $plain, '-Json') 2 -Environment @{ GIT_CEILING_DIRECTORIES = $Output }
 $fb6 = New-Fixture '中文 目录-带 空格'
 $null = Invoke-Case A6 $fb6 @('-Repo', $fb6, '-Json') 0 { param($id, $j) Check "$id.root" (PathEq $j.root $fb6) "root=$($j.root)" } -WorkDir $Output
 $fb7 = New-Fixture 'human'
+# W2 review fix: 人类摘要不只数行数，固定关键字段与 RESULT，防止字段被删仍绿。
 $null = Invoke-Case A7 $fb7 @() 0 {
-    param($id, $j, $r) $lines = @($r.Stdout -split "\r?\n" | Where-Object { $_.Trim() -ne '' }).Count
+    param($id, $j, $r)
+    $lines = @($r.Stdout -split "\r?\n" | Where-Object { $_.Trim() -ne '' }).Count
     Check "$id.summary-lines" ($lines -ge 1 -and $lines -le 20) "lines=$lines"
+    foreach ($pat in @('root: ', 'head: ', 'branch: ', 'type: observe', 'evidence: ', 'remote: checked=false sync=unknown', 'concurrency: not_locked', 'RESULT: PASS')) {
+        # W2 review round2: Detail 改为中性匹配值；条件不变，PASS 行不再出现误导性的 missing。
+        Check "$id.field:$pat" ($r.Stdout -match [regex]::Escape($pat)) "pattern='$pat'"
+    }
 } -NoJson
 $fb7b = New-Fixture 'human-many-docs'; 1..15 | ForEach-Object { Add-Untracked $fb7b "docs/note-$_.md" "# note $_`n" }
-$null = Invoke-Case A7b-human $fb7b @('-Repo', $fb7b) 0 { param($id, $j, $r) Check "$id.json-hint" ($r.Stdout -match '-Json') 'human summary must point to -Json for the full list' } -NoJson -WorkDir $Output
+# W2 review fix: 15 个未跟踪文档只显示 8 个，必须明确截断总数 +7，而不是静默吞掉。
+$null = Invoke-Case A7b-human $fb7b @('-Repo', $fb7b) 0 {
+    param($id, $j, $r)
+    Check "$id.json-hint" ($r.Stdout -match '-Json') 'human summary must point to -Json for the full list'
+    Check "$id.truncated" ($r.Stdout -match 'untracked docs:' -and $r.Stdout -match '\(\+7 more\)') 'must show 8 of 15 and the remaining count'
+ } -NoJson -WorkDir $Output
 $null = Invoke-Case A7b-json $fb7b @('-Repo', $fb7b, '-Json') 0 {
     param($id, $j, $r) $n = @(1..15 | Where-Object { $r.Stdout -match "docs/note-$_\.md" }).Count; Check "$id.all-untracked" ($n -eq 15) "matched=$n"
 } -WorkDir $Output
 $null = Invoke-Case A8 $fb7 @('-Repo', $fb7, '-Type', 'bogus', '-Json') 2 { param($id, $j) Check "$id.exitfield" ($j.exit -eq 2) "json.exit=$($j.exit)" }
+# W2 review fix: 未知命名参数必须走 args.unknown -> exit2 且 stdout 仍是单个 JSON（不是 PowerShell 绑定错误文本）。
+$null = Invoke-Case A9 $fb7 @('-Repo', $fb7, '-Bogus', '-Json') 2 {
+    param($id, $j) Check "$id.finding" (@($j.findings | Where-Object { $_.id -eq 'args.unknown' }).Count -eq 1) 'expected exactly one args.unknown finding'
+}
 
 # ---------- B. 严格契约 ----------
 $fb = New-Fixture 'contract-clean'
@@ -305,6 +322,32 @@ $invalid = [ordered]@{
     B25 = (Contract-Variant 'b25' { param($x) $x['unexpectedField'] = 'x' })
 }
 foreach ($id in $invalid.Keys) { $null = Invoke-Case $id $fb @('-Repo', $fb, '-Contract', $invalid[$id], '-Json') 2 }
+# W2 review fix: 路径魔法 / Windows ADS / 尾点尾空格 / 驱动相对都必须 exit2，不能被当成可分析相对路径。
+$c = Base-Contract $fb; $c.allowedPaths = @('tools/x:y.ps1'); $null = Invoke-Case B27 $fb @('-Repo', $fb, '-Contract', (New-Contract 'b27' $c), '-Json') 2
+$c = Base-Contract $fb; $c.allowedPaths = @('docs/README.md.'); $null = Invoke-Case B27b $fb @('-Repo', $fb, '-Contract', (New-Contract 'b27b' $c), '-Json') 2
+$c = Base-Contract $fb; $c.allowedPaths = @('docs/README.md '); $null = Invoke-Case B27c $fb @('-Repo', $fb, '-Contract', (New-Contract 'b27c' $c), '-Json') 2
+$c = Base-Contract $fb; $c.declaredDirty = @('C:docs/README.md'); $null = Invoke-Case B27d $fb @('-Repo', $fb, '-Contract', (New-Contract 'b27d' $c), '-Json') 2
+# W2 review fix: writer 在 allowedPaths 之外必须精确 exit1 且带 contract.writer-not-allowed。
+$fbw = New-Fixture 'writer-not-allowed'
+$c = Base-Contract $fbw; $c.writers = @(@{name='w';paths=@('tools/other.ps1')})
+$null = Invoke-Case B26 $fbw @('-Repo', $fbw, '-Contract', (New-Contract 'b26' $c), '-Json') 1 {
+    param($id, $j) Check "$id.finding" (@($j.findings | Where-Object { $_.id -eq 'contract.writer-not-allowed' }).Count -eq 1) 'expected exactly one writer-not-allowed finding'
+}
+# W2 review fix: declaredDirty 目录前缀必须检查「实际路径被声明前缀覆盖」，tracked 与 untracked 都不能虚假 declared-missing。
+$fb30 = New-Fixture 'declared-dir-tracked'; Set-Text $fb30 'docs/README.md' '# changed'
+$c = Base-Contract $fb30; $c.declaredDirty = @('docs')
+$null = Invoke-Case B30 $fb30 @('-Repo', $fb30, '-Contract', (New-Contract 'b30' $c), '-Json') 0 {
+    param($id, $j) Check "$id.no-missing-warn" (@($j.findings | Where-Object { $_.id -eq 'contract.declared-missing' }).Count -eq 0) 'directory declaration must not report declared-missing'
+}
+$fb31 = New-Fixture 'declared-dir-untracked'; Add-Untracked $fb31 'src/main/java/New.java' 'class New {}'
+$c = Base-Contract $fb31; $c.declaredDirty = @('src/main/java')
+$null = Invoke-Case B31 $fb31 @('-Repo', $fb31, '-Contract', (New-Contract 'b31' $c), '-Json') 0 {
+    param($id, $j) Check "$id.no-missing-warn" (@($j.findings | Where-Object { $_.id -eq 'contract.declared-missing' }).Count -eq 0) 'untracked directory declaration must not report declared-missing'
+}
+# W2 review fix: Contract 也要有 2 MiB 上限，防止异常输入被整文件读入。
+$bigContract = Join-Path $script:ContractRoot 'b29.json'
+$null = Write-NewFile $bigContract (' ' * 2097153)
+$null = Invoke-Case B29 $fb @('-Repo', $fb, '-Contract', $bigContract, '-Json') 2
 $fb17 = New-Fixture 'allowed-dir'; Add-Untracked $fb17 'src/gen/New.java' 'class New {}'
 $c = Base-Contract $fb17; $c.allowedPaths = @('src/gen'); $null = Invoke-Case B17 $fb17 @('-Repo', $fb17, '-Contract', (New-Contract 'b17' $c), '-Json') 0
 $fb18 = New-Fixture 'allowed-boundary'; Add-Untracked $fb18 'src/generated/X.java' 'class X {}'
@@ -343,7 +386,13 @@ $null = Invoke-Case B24c $fbr @('-Repo', $fbr, '-Contract', (New-Contract 'b24c'
 # ---------- C. 运行物只统计 ----------
 $fc = New-Fixture 'runtime-artifacts'
 Add-Untracked $fc '.scratch/run.bin' 'x'; Add-Untracked $fc 'build/v2-probe/classes/X.class' 'x'; Add-Untracked $fc 'dist/local.jar' 'x'; Add-Untracked $fc '.claude/tmp' 'x'
-$null = Invoke-Case C1 $fc @('-Repo', $fc, '-Json') 0 { param($id, $j) Check "$id.clean" ($j.counts.fail -eq 0) "fail=$($j.counts.fail)" }
+# W2 review fix: 运行物必须精确计数 4，且不能出现在 findings 里（只统计、不哈希、不点名成生产文件）。
+$null = Invoke-Case C1 $fc @('-Repo', $fc, '-Json') 0 {
+    param($id, $j)
+    Check "$id.clean" ($j.counts.fail -eq 0) "fail=$($j.counts.fail)"
+    Check "$id.runtime-count" ($j.counts.runtime -eq 4) "runtime=$($j.counts.runtime)"
+    Check "$id.no-runtime-findings" (@($j.findings | Where-Object { $_.message -match '\.scratch/run\.bin|build/v2-probe/classes/X\.class|dist/local\.jar|\.claude/tmp' }).Count -eq 0) 'runtime artifacts must not leak into findings'
+}
 
 # ---------- D. 依赖 ----------
 $fd = New-Fixture 'deps'
@@ -372,6 +421,11 @@ $goodJar = Join-Path $Output 'deps/base.jar'; [IO.File]::WriteAllBytes($goodJar,
 $null = Invoke-Case D13 $fd @('-Repo', $fd, '-Type', 'packaging', '-Json', '-Javac', (Join-Path $fd 'no-javac'), '-Libs', $libs, '-BaseJar', $goodJar) 1
 $null = Invoke-Case D14 $fd @('-Repo', $fd, '-Type', 'behavior', '-Json', '-Javac', (Join-Path $jdk21 'bin/javac'), '-Libs', $libs) 0
 $null = Invoke-Case D15 $fd @('-Repo', $fd, '-Type', 'refactor', '-Json', '-Javac', (Join-Path $jdk21 'bin/javac'), '-Libs', $libs) 0
+# W2 review fix: gate 参数名大小写不敏感；$libs 必须和 $Libs 一样能提供默认值。
+$fd16 = New-Fixture 'deps-gate-libs-lower' -Extra @{ 'tools/settings-probe/build-v-probes.ps1' = ("param([string]`$Repo = 'x', [string]`$libs = '$libs')`n" + $script:Gates['ok']) }
+$null = Invoke-Case D16 $fd16 @('-Repo', $fd16, '-Type', 'source', '-Json', '-Javac', (Join-Path $jdk21 'bin/javac')) 0 {
+    param($id, $j) Check "$id.libs" ($j.dependencies.libs.state -eq 'ok') "libs=$($j.dependencies.libs.state)"
+} -Environment @{ NEOVIDE_IDEA_LIBS = $null }
 
 # ---------- E. 注册数 / AST 常量 ----------
 function Count-Checks([string]$Id, $J) {
@@ -393,15 +447,215 @@ $classes9 = Join-Path $fe9 'build/v2-probe/classes'; $probe9 = Join-Path $fe9 'b
 New-Item -ItemType Directory -Force -Path $classes9, $probe9 | Out-Null
 $class9 = Join-Path $classes9 'X.class'
 [IO.File]::WriteAllText($class9, 'x', $script:Utf8)
-# W2 fix: 改 class 文件 mtime（不是目录 mtime），证明「缓存比源码旧」判据看的是文件。
+# W2 review fix: 改 class 文件 mtime（不是目录 mtime），证明「缓存比源码旧」判据看的是文件。
 [IO.File]::SetLastWriteTimeUtc($class9, [datetime]'2000-01-01')
-$null = Invoke-Case E9 $fe9 @('-Repo', $fe9, '-Type', 'tooling', '-Json') 0 { param($id, $j) Check "$id.warn" ($j.counts.warn -ge 1) "warn=$($j.counts.warn)" }
+# W2 review fix: probe 目录也放一个 class，确保 stale 不是被「probe 目录缺失」的另一条 WARN 掩盖。
+[IO.File]::WriteAllText((Join-Path $probe9 'Y.class'), 'y', $script:Utf8)
+$null = Invoke-Case E9 $fe9 @('-Repo', $fe9, '-Type', 'tooling', '-Json') 0 {
+    param($id, $j)
+    Check "$id.cache-stale" (@($j.findings | Where-Object { $_.id -eq 'cache.stale' }).Count -eq 1) 'expected exactly one cache.stale finding'
+    Check "$id.no-cache-missing" (@($j.findings | Where-Object { $_.id -eq 'cache.missing' }).Count -eq 0) 'probe dir exists with class; must not report cache.missing'
+}
 $fe9b = New-Fixture 'gate-missing-probe'
 $classes9b = Join-Path $fe9b 'build/v2-probe/classes'
 New-Item -ItemType Directory -Force -Path $classes9b | Out-Null
 [IO.File]::WriteAllText((Join-Path $classes9b 'X.class'), 'x', $script:Utf8)
-# W2 fix: 覆盖 probe 目录缺失（缓存不完整）也必须 WARN。
-$null = Invoke-Case E9b $fe9b @('-Repo', $fe9b, '-Type', 'tooling', '-Json') 0 { param($id, $j) Check "$id.warn" ($j.counts.warn -ge 1) "warn=$($j.counts.warn)" }
+# W2 review fix: 覆盖 probe 目录缺失（缓存不完整）也必须 WARN，且 finding id 精确为 cache.missing。
+$null = Invoke-Case E9b $fe9b @('-Repo', $fe9b, '-Type', 'tooling', '-Json') 0 {
+    param($id, $j)
+    Check "$id.cache-missing" (@($j.findings | Where-Object { $_.id -eq 'cache.missing' }).Count -eq 1) 'expected exactly one cache.missing finding'
+    Check "$id.no-cache-stale" (@($j.findings | Where-Object { $_.id -eq 'cache.stale' }).Count -eq 0) 'incomplete cache must not be reported as stale'
+}
+
+# ---------- E2. AST 变量名 / 动态重绑定（W2 review fix） ----------
+function New-CustomGate([string]$Id, [string]$GateText) {
+    $d = New-Fixture $Id
+    Set-Text $d 'tools/settings-probe/build-v-probes.ps1' $GateText
+    return $d
+}
+$multiGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @(",
+        "    'V1',  # first",
+        "    # a comment line",
+        "    'V2'",
+        ")",
+        "`$informational = @('V2')",
+        ''
+    ) -join "`n")
+$fe10 = New-CustomGate 'gate-multiline' $multiGate
+$null = Invoke-Case E10 $fe10 @('-Repo', $fe10, '-Type', 'tooling', '-Json') 0 { param($id, $j) Count-Checks $id $j }
+$upperGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$MAINS = @('V1', 'V2')",
+        "`$INFORMATIONAL = @('V2')",
+        ''
+    ) -join "`n")
+$fe11 = New-CustomGate 'gate-uppercase' $upperGate
+$null = Invoke-Case E11 $fe11 @('-Repo', $fe11, '-Type', 'tooling', '-Json') 0 { param($id, $j) Count-Checks $id $j }
+$scopedGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "`$script:mains = @('V9')",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe12 = New-CustomGate 'gate-scoped' $scopedGate
+$null = Invoke-Case E12 $fe12 @('-Repo', $fe12, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'scoped rebound must FAIL gate.ast' }
+$indexGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "`$mains[0] = 'V3'",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe13 = New-CustomGate 'gate-index-write' $indexGate
+$null = Invoke-Case E13 $fe13 @('-Repo', $fe13, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'index write must FAIL gate.ast' }
+$memberGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "`$mains.Count = 1",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe13b = New-CustomGate 'gate-member-write' $memberGate
+$null = Invoke-Case E13b $fe13b @('-Repo', $fe13b, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'member write must FAIL gate.ast' }
+$funcGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "function f { `$mains = @('V1', 'V2') }",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe14 = New-CustomGate 'gate-function-local' $funcGate
+$null = Invoke-Case E14 $fe14 @('-Repo', $fe14, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'function-local assignment must FAIL gate.ast' }
+$setVarGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "Set-Variable -Name mains -Value @('V9')",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe15 = New-CustomGate 'gate-set-variable' $setVarGate
+$null = Invoke-Case E15 $fe15 @('-Repo', $fe15, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'Set-Variable must FAIL gate.ast' }
+$newVarGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "New-Variable -Name mains -Value @('V9')",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe15b = New-CustomGate 'gate-new-variable' $newVarGate
+$null = Invoke-Case E15b $fe15b @('-Repo', $fe15b, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'New-Variable must FAIL gate.ast' }
+# W2 review round2: -Name 是计算出来的变量名时，不能因为命令名本身是字符串常量就当作已解析 Name。
+$computedVarGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "`$n = 'mains'",
+        "Set-Variable -Name `$n -Value @('V9')",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe15c = New-CustomGate 'gate-set-variable-computed' $computedVarGate
+$null = Invoke-Case E15c $fe15c @('-Repo', $fe15c, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'computed Set-Variable name must FAIL gate.ast' }
+# W2 review round2: 变量写入类命令的默认别名同样保守拒绝，不按别名去求值目标。
+$svAliasGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "sv -Name mains -Value @('V9')",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe23 = New-CustomGate 'gate-sv-alias' $svAliasGate
+$null = Invoke-Case E23 $fe23 @('-Repo', $fe23, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'sv alias must FAIL gate.ast' }
+# W2 review round2: Set-Item 可以写 variable: 驱动器；无法安全分析时一律保守拒绝。
+$setItemGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "Set-Item -Path variable:\mains -Value @('V9')",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe24 = New-CustomGate 'gate-set-item-variable' $setItemGate
+$null = Invoke-Case E24 $fe24 @('-Repo', $fe24, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'Set-Item variable: must FAIL gate.ast' }
+# W2 review round2: New/Remove/Clear-Item 只在显式 variable: 路径时拒绝（真实 gate 的正常 New-Item 不受影响）。
+$newItemVarGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "New-Item -Path variable:\mains -Value @('V9') -Force",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe24b = New-CustomGate 'gate-new-item-variable' $newItemVarGate
+$null = Invoke-Case E24b $fe24b @('-Repo', $fe24b, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'New-Item variable: must FAIL gate.ast' }
+$foreachGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "foreach (`$mains in @('V9')) { }",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe16 = New-CustomGate 'gate-foreach-bind' $foreachGate
+$null = Invoke-Case E16 $fe16 @('-Repo', $fe16, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'foreach binding must FAIL gate.ast' }
+$emptyGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @()",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe17 = New-CustomGate 'gate-empty-mains' $emptyGate
+$null = Invoke-Case E17 $fe17 @('-Repo', $fe17, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'empty mains must FAIL gate.ast' }
+$methodGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "`$mains.Add('V3')",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe18 = New-CustomGate 'gate-method-mutate' $methodGate
+$null = Invoke-Case E18 $fe18 @('-Repo', $fe18, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'method mutation must FAIL gate.ast' }
+$incGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "`$mains++",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe19 = New-CustomGate 'gate-increment' $incGate
+$null = Invoke-Case E19 $fe19 @('-Repo', $fe19, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'increment must FAIL gate.ast' }
+# W2 review fix: 大小写不同的第二次赋值是同一个变量；动态 RHS 不能因为第一次是常量就被当成 2 个登记。
+$dynOverrideGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "`$MAINS = Get-Probes",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe21 = New-CustomGate 'gate-uppercase-dynamic' $dynOverrideGate
+$null = Invoke-Case E21 $fe21 @('-Repo', $fe21, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'case-insensitive dynamic override must FAIL gate.ast' }
+# W2 review fix: 未知动态执行（Invoke-Expression）保守拒绝。
+$dynExprGate = (@(
+        "param([string]`$Repo = 'x', [string]`$Libs = 'y')",
+        "`$mains = @('V1', 'V2')",
+        "Invoke-Expression '`$mains = 1'",
+        "`$informational = @()",
+        ''
+    ) -join "`n")
+$fe22 = New-CustomGate 'gate-invoke-expression' $dynExprGate
+$null = Invoke-Case E22 $fe22 @('-Repo', $fe22, '-Type', 'tooling', '-Json') 1 { param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'Invoke-Expression must FAIL gate.ast' }
+# W2 review fix: gate 路径本身是重解析点时保守拒绝，绝不 ParseFile 读取外部目标。
+$fe20 = New-Fixture 'gate-reparse' -Omit @('tools/settings-probe/build-v-probes.ps1', 'tools/settings-probe/V1.java', 'tools/settings-probe/V2.java', 'tools/settings-probe/Helper.java')
+$tgt20 = Join-Path $Output 'gate-reparse-target'; New-Item -ItemType Directory -Force -Path $tgt20 | Out-Null
+[IO.File]::WriteAllText((Join-Path $tgt20 'build-v-probes.ps1'), (Get-Gate 'ok'), $script:Utf8)
+[IO.File]::WriteAllText((Join-Path $tgt20 'V1.java'), "class V1 {}`n", $script:Utf8)
+[IO.File]::WriteAllText((Join-Path $tgt20 'V2.java'), "class V2 {}`n", $script:Utf8)
+[IO.File]::WriteAllText((Join-Path $tgt20 'Helper.java'), "class Helper {}`n", $script:Utf8)
+try {
+    New-Item -ItemType Directory -Force -Path (Join-Path $fe20 'tools') | Out-Null
+    New-Item -ItemType Junction -Path (Join-Path $fe20 'tools/settings-probe') -Target $tgt20 -ErrorAction Stop | Out-Null
+    $null = Invoke-Case E20 $fe20 @('-Repo', $fe20, '-Type', 'tooling', '-Json') 1 {
+        param($id, $j) Check "$id.gate-ast" (@($j.findings | Where-Object { $_.id -eq 'gate.ast' }).Count -eq 1) 'reparse gate path must FAIL gate.ast'
+    }
+} catch { Skip 'E20' "cannot create junction: $($_.Exception.Message)" }
 
 # ---------- F. 证据 schema1 ----------
 $fv = New-Fixture 'evidence'; $scope = @('src/main/java', 'tools/settings-probe'); $ev1 = New-Evidence 'f1' $fv $scope
@@ -435,12 +689,64 @@ $null = Invoke-Case F11 $fv @('-Repo', $fv, '-Evidence', (New-Evidence 'f11' $fv
 $fvu = New-Fixture 'evidence-unknown-key'
 $evU = New-Evidence 'f13' $fvu $scope @{ unexpectedField = 'x' }
 $null = Invoke-Case F13 $fvu @('-Repo', $fvu, '-Evidence', $evU, '-Json') 2
+# W2 review fix: 证据 scope 必须 literal；:(exclude) 魔法不能拿到 verified（旧实现会漏掉被排除的 tracked 文件）。
+$fvm = New-Fixture 'evidence-pathspec-magic' -Extra @{ 'src/main/java/Other.java' = "class Other {}`n" }
+$otherHash = Get-Sha (Join-Path $fvm 'src/main/java/Other.java')
+$magicFiles = [ordered]@{ 'src/main/java/Other.java' = $otherHash }
+$evMagic = New-Evidence 'f14' $fvm @('src/main/java', ':(exclude)src/main/java/Example.java') @{ files = $magicFiles }
+$null = Invoke-Case F14 $fvm @('-Repo', $fvm, '-Evidence', $evMagic, '-Json') 2
+# W2 review fix: 空 tracked 展开必须 FAIL，不能因为 files 非空就绿。
+$emptyFiles = [ordered]@{ 'src/main/java/Example.java' = ('a' * 64) }
+$evEmpty = New-Evidence 'f15' $fv @('src/nonexistent') @{ files = $emptyFiles }
+$null = Invoke-Case F15 $fv @('-Repo', $fv, '-Evidence', $evEmpty, '-Json') 1 {
+    param($id, $j) Check "$id.scope-empty" (@($j.findings | Where-Object { $_.id -eq 'evidence.scope-empty' }).Count -eq 1) 'empty tracked scope must FAIL evidence.scope-empty'
+}
+# W2 review fix: 证据 hash 必须是字符串，不能把单元素数组强转成字符串后通过。
+$arrFiles = [ordered]@{ 'src/main/java/Other.java' = @(('b' * 64)) }
+$evArr = New-Evidence 'f16' $fvm @('src/main/java') @{ files = $arrFiles }
+$null = Invoke-Case F16 $fvm @('-Repo', $fvm, '-Evidence', $evArr, '-Json') 2
+# W2 review fix: scope 下被 .git/info/exclude 隐藏的生产输入也必须 FAIL；只按 scope 枚举，不递归全库。
+$fvi = New-Fixture 'evidence-ignored'
+[IO.File]::AppendAllText((Join-Path $fvi '.git/info/exclude'), "src/main/java/Ignored.java`n", $script:Utf8)
+Add-Untracked $fvi 'src/main/java/Ignored.java' 'class Ignored {}'
+$evIgnored = New-Evidence 'f17' $fvi @('src/main/java')
+$null = Invoke-Case F17 $fvi @('-Repo', $fvi, '-Evidence', $evIgnored, '-Json') 1 {
+    param($id, $j) Check "$id.ignored-input" (@($j.findings | Where-Object { $_.id -eq 'evidence.ignored-input' }).Count -eq 1) 'ignored production input must FAIL evidence.ignored-input'
+}
+# W2 review fix: 有效 evidence + 更早 deps FAIL，evidence.state 必须仍是 verified（只看本块新增 FAIL）。
+$fve = New-Fixture 'evidence-deps'
+$evDep = New-Evidence 'f18' $fve @('src/main/java')
+$null = Invoke-Case F18 $fve @('-Repo', $fve, '-Type', 'source', '-Javac', (Join-Path $fve 'no-javac'), '-Libs', $libs, '-Evidence', $evDep, '-Json') 1 {
+    param($id, $j)
+    Check "$id.state" ($j.evidence.state -eq 'verified') "state=$($j.evidence.state)"
+    Check "$id.deps-fail" (@($j.findings | Where-Object { $_.id -eq 'deps.jdk' }).Count -eq 1) 'deps.jdk FAIL must still exist'
+}
+# W2 review fix: 证据文件路径经过 junction 时拒绝，避免 OpenRead 读穿到根外。
+$fj = New-Fixture 'evidence-reparse'
+$tgtR = Join-Path $Output 'reparse-target'; New-Item -ItemType Directory -Force -Path $tgtR | Out-Null
+try {
+    New-Item -ItemType Junction -Path (Join-Path $fj 'src/main/java/link') -Target $tgtR -ErrorAction Stop | Out-Null
+    $reparseFiles = Get-ScopeFiles $fj @('src/main/java')
+    $reparseFiles['src/main/java/link/External.java'] = ('c' * 64)
+    $evReparse = New-Evidence 'f19' $fj @('src/main/java') @{ files = $reparseFiles }
+    $null = Invoke-Case F19 $fj @('-Repo', $fj, '-Evidence', $evReparse, '-Json') 2
+} catch { Skip 'F19' "cannot create junction: $($_.Exception.Message)" }
+# W2 review fix: scope 里带冒号/ADS 必须 exit2（与契约路径同一规则）。
+$evColon = New-Evidence 'f20' $fvm @('src/main/java:ads') @{ files = [ordered]@{ 'src/main/java/Other.java' = $otherHash } }
+$null = Invoke-Case F20 $fvm @('-Repo', $fvm, '-Evidence', $evColon, '-Json') 2
 
 # ---------- G/H. 真实树 + 静态 AST ----------
 $isGit = ((& git -C $Repo rev-parse --is-inside-work-tree 2>$null) | Out-String).Trim() -eq 'true'
 if ($isGit) {
     $null = Invoke-Case R1 $Repo @('-Repo', $Repo, '-Json') 0 { param($id, $j) Check "$id.root" (PathEq $j.root $Repo) "root=$($j.root)" } -TrackedOnly -WorkDir $Output
-    $null = Invoke-Case R2 $Repo @('-Repo', $Repo, '-Type', 'tooling', '-Json') 0 { param($id, $j) Check "$id.type" ($j.type -eq 'tooling') "type=$($j.type)" } -TrackedOnly -WorkDir $Output
+    $null = Invoke-Case R2 $Repo @('-Repo', $Repo, '-Type', 'tooling', '-Json') 0 {
+        param($id, $j)
+        Check "$id.type" ($j.type -eq 'tooling') "type=$($j.type)"
+        # W2 review fix: 真实 gate 必须仍解析出 133 个登记 / 134 个 V* / 149 个 java；多行带注释数组是常态。
+        Check "$id.registered" ($j.counts.registered -eq 133) "registered=$($j.counts.registered)"
+        Check "$id.vFiles" ($j.counts.vFiles -eq 134) "vFiles=$($j.counts.vFiles)"
+        Check "$id.javaFiles" ($j.counts.javaFiles -eq 149) "javaFiles=$($j.counts.javaFiles)"
+    } -TrackedOnly -WorkDir $Output
 } else { Skip 'R1' 'Repo is not a git work tree'; Skip 'R2' 'Repo is not a git work tree' }
 if ($script:ToolMissing) {
     Check 'H1.no-write-net-exec' $false "MISSING_TOOL: $Tool"; Check 'H2.argv-readonly' $false "MISSING_TOOL: $Tool"; Check 'H3.ast-parse' $false "MISSING_TOOL: $Tool"

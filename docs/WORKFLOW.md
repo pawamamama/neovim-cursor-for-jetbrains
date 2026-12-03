@@ -16,6 +16,18 @@
 
 ## 开工前 30 秒（每次）
 
+0. **手动只读预检**（不是门禁；结果以当轮实际运行输出为准）：
+   ```powershell
+   $repo = git rev-parse --show-toplevel
+   if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) { throw '当前目录不在 Git 工作树中' }
+   $repo = $repo.Trim()
+   pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/workspace-check.ps1') -Repo $repo -Type docs
+   ```
+   默认离线、只读、不跑全量、不加锁、不联网、不读用户配置；`-Json` 取完整结果。
+   工具任务用 `-Type tooling`；源码任务用 `-Type source` 并按依赖提示显式 `-Libs`。
+   exit 0 只表示声明契约 / 依赖 / 证据没有失败（可能有 WARN），exit 1 表示这些声明不满足，
+   参数 / 解析错误 exit 2；**不是产品门禁或验收**，不替代第 4 步的全量门禁。
+
 1. `git status --porcelain` —— 工作区若有别人的改动，先问，别顺手提交。
 2. `git log -1 --oneline`；需要判断是否已推送时，**在线查询真实远程**（例如 `gh api repos/<owner>/<repo>/commits/main --jq .sha` 或 `git ls-remote`），
    不要用本地缓存的 `fork/main` 跟踪引用下结论。网络不可用时写 `unknown`，**不得报告「已同步」**。

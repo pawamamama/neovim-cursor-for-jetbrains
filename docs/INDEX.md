@@ -3,9 +3,9 @@
 > 本文件由 tools/settings-probe/VDocIndex.java 生成，不要手改。
 > 生成：java ... VDocIndex --write ；校验：java ... VDocIndex
 > 统计口径：只统计 git ls-files 已跟踪的 md；未跟踪文件不计入。
-> 本项目有 298 个已跟踪 md：126 份在 docs/archive/，172 份在活跃目录。
-> 分布：根 6 + docs 顶层 31 + design 12 + sessions 87 + upstream 3 + _templates 3 + plans 18 + build 10 + tools 2 = 172。
-> 会话：40 个目录 / 87 份 md（直接位于会话目录的 85 份，嵌套 evidence 2 份）。
+> 本项目有 301 个已跟踪 md：126 份在 docs/archive/，175 份在活跃目录。
+> 分布：根 6 + docs 顶层 31 + design 12 + sessions 90 + upstream 3 + _templates 3 + plans 18 + build 10 + tools 2 = 175。
+> 会话：41 个目录 / 90 份 md（直接位于会话目录的 88 份，嵌套 evidence 2 份）。
 
 ## 第一层：必读
 
@@ -21,11 +21,11 @@
 | [upstream/BEHAVIOR.md](upstream/BEHAVIOR.md) | 117 | 真上游行为规则表（参数 / jump / 弹簧 / rank / dt） |
 | [upstream/DEVIATIONS.md](upstream/DEVIATIONS.md) | 105 | 与真上游的偏差，逐条分类为源码事实 / 产品选择 / 待验证 |
 | [design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md](design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md) | 168 | **下一轮 UI 绘制瓶颈调查设计**（未执行） |
-| [WORKFLOW.md](WORKFLOW.md) | 150 | **每次干活的五步顺序**（bug 第一步 = 复现 + 证据） |
+| [WORKFLOW.md](WORKFLOW.md) | 162 | **每次干活的五步顺序**（开工含手动只读预检；bug 第一步 = 复现 + 证据） |
 | [SESSION-PROTOCOL.md](SESSION-PROTOCOL.md) | 271 | **主决策 ↔ 执行 / 手工双会话**：单主决策编排、PROMPT / REPORT 模板、代理与技能分工 |
 | [sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md](sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md) | 100 | **给决策会话的交接**：本轮改了什么、门禁出错的真相、下一轮该生成什么 |
-| [START-HERE.md](../START-HERE.md) | 244 | **导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么 |
-| [WORK-DISCIPLINE.md](WORK-DISCIPLINE.md) | 747 | **动手前必读**。13 条编号纪律 + 13 个专题（四-B~四-M） |
+| [START-HERE.md](../START-HERE.md) | 256 | **导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么 |
+| [WORK-DISCIPLINE.md](WORK-DISCIPLINE.md) | 810 | **动手前必读**。13 条编号纪律 + 13 个专题（四-B~四-M）；§八 核真与编排六条（聚焦证据边界） |
 | [PROJECT-DECISIONS.md](PROJECT-DECISIONS.md) | 232 | **用户拍板的产品 / 流程决策记录**（AI 不得自行改判；遇到取舍先读这里） |
 | [PARAMETER-MAP.md](PARAMETER-MAP.md) | 216 | 每个参数是否跟随预设；当前 29 工厂 / 13 预设同源，26 为历史口径 |
 | [NEXT-STEPS.md](NEXT-STEPS.md) | 362 | 待办 / 已完成 / 已放弃方向（状态真值看 `CLAUDE.md` §二） |
@@ -186,6 +186,7 @@
 
 | 日期 | 目录 | 完整 | 状态 | 一句话结论 |
 |---|---|---|---|---|
+| 2026-12-02 | [2026-12-02-workspace-w2](sessions/2026-12-02-workspace-w2/) | `P+R` | 已交付待验收 | W2 手动只读开工预检已交付；最终独立自检547通过，产品全量FAILED2如实保留 |
 | 2026-12-02 | [2026-12-02-workspace-w1](sessions/2026-12-02-workspace-w1/) | `P+R` | 已交付待验收 | W1 注释与当前地图已交付；56 文件分级核查、28 个 Java 仅注释、109 class 全字节等价；全量 FAILED 2 个既有计时探针；Java 独审 PASS，文档两轮问题修正，末段由主决策核实未做第三轮独审 |
 | 2026-12-02 | [2026-12-02-workspace-w0](sessions/2026-12-02-workspace-w0/) | `P+R` | 已交付待验收 | W0 已完成并做第 1 轮定点修正：开工命令/协议/模板/状态收口 + 第一轮审查 1 HIGH/1 MEDIUM/1 LOW 修正；最终独立复审 PASS 0 阻塞；全量门禁原日志 FAILED 2 个环境敏感探针（VSleep/VSleep2），本轮未重跑 |
 | 2026-11-22 | [2026-11-22-telemetry-167](sessions/2026-11-22-telemetry-167/) | `仅 R` | 已交付待验收 | 0.9.167 只测量：Enter/Backspace 的 100 ms 动画墙钟 `wall100` 中位 103.0 → 141.2 ms（+37%），主因是 N1 丢弃时间（净 N1 全程中位 61.1 ms），不是 R4 定格帧；与 0.9.166 代码路径逐位一致，额外变长来自该会话 EDT 更卡；`dt_ns` 早于 N1/N2 上限，不能直接当弹簧步长 |
