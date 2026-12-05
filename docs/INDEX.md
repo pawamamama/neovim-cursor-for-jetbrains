@@ -3,15 +3,15 @@
 > 本文件由 tools/settings-probe/VDocIndex.java 生成，不要手改。
 > 生成：java ... VDocIndex --write ；校验：java ... VDocIndex
 > 统计口径：只统计 git ls-files 已跟踪的 md；未跟踪文件不计入。
-> 本项目有 301 个已跟踪 md：126 份在 docs/archive/，175 份在活跃目录。
-> 分布：根 6 + docs 顶层 31 + design 12 + sessions 90 + upstream 3 + _templates 3 + plans 18 + build 10 + tools 2 = 175。
-> 会话：41 个目录 / 90 份 md（直接位于会话目录的 88 份，嵌套 evidence 2 份）。
+> 本项目有 305 个已跟踪 md：126 份在 docs/archive/，179 份在活跃目录。
+> 分布：根 6 + docs 顶层 32 + design 12 + sessions 93 + upstream 3 + _templates 3 + plans 18 + build 10 + tools 2 = 179。
+> 会话：42 个目录 / 93 份 md（直接位于会话目录的 91 份，嵌套 evidence 2 份）。
 
 ## 第一层：必读
 
 | 文档 | 行数 | 内容 |
 |---|---|---|
-| [STATE.md](STATE.md) | 53 | **P0 状态实测快照**（版本 / tag / Release / worktree / 探针，附复核命令；2026-12-02 标注 W1 未安装边界） |
+| [STATE.md](STATE.md) | 70 | **P0 状态实测快照**（版本 / tag / Release / worktree / 探针，附复核命令；2026-12-02 标注 W1 未安装边界） |
 | [AUTHORITY.md](AUTHORITY.md) | 205 | **文档权威层级 / 状态机 / frontmatter 契约**（P2） |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 520 | **当前真实调用链**：六参 updateClocked / 阶段 D / N1/N2 / 7 条 detail 流 / 预览边界（2026-12-02 核真） |
 | [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md) | 212 | **每轮任务的权限、必跑检查与停止条件**；§4 旧基线已标为 2026-11-14 历史 |
@@ -21,10 +21,12 @@
 | [upstream/BEHAVIOR.md](upstream/BEHAVIOR.md) | 117 | 真上游行为规则表（参数 / jump / 弹簧 / rank / dt） |
 | [upstream/DEVIATIONS.md](upstream/DEVIATIONS.md) | 105 | 与真上游的偏差，逐条分类为源码事实 / 产品选择 / 待验证 |
 | [design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md](design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md) | 168 | **下一轮 UI 绘制瓶颈调查设计**（未执行） |
-| [WORKFLOW.md](WORKFLOW.md) | 162 | **每次干活的五步顺序**（开工含手动只读预检；bug 第一步 = 复现 + 证据） |
-| [SESSION-PROTOCOL.md](SESSION-PROTOCOL.md) | 271 | **主决策 ↔ 执行 / 手工双会话**：单主决策编排、PROMPT / REPORT 模板、代理与技能分工 |
+| [WORKFLOW.md](WORKFLOW.md) | 181 | **每次干活的五步顺序**（开工含手动只读预检；bug 第一步 = 复现 + 证据） |
+| [SESSION-PROTOCOL.md](SESSION-PROTOCOL.md) | 288 | **主决策 ↔ 执行 / 手工双会话**：单主决策编排、PROMPT / REPORT 模板、代理与技能分工 |
+| [sessions/2026-12-03-workspace-w5/PROMPT.md](sessions/2026-12-03-workspace-w5/PROMPT.md) | 91 | **W5 进行中契约**：可移植打包与使用补遗；会话文档当前未跟踪，**未进生成 INDEX** |
+| [sessions/2026-12-03-workspace-w5/SESSION-STATUS.md](sessions/2026-12-03-workspace-w5/SESSION-STATUS.md) | 17 | W5 会话状态（未跟踪，未进生成 INDEX；delivered ≠ accepted，本行不预写结果） |
 | [sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md](sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md) | 100 | **给决策会话的交接**：本轮改了什么、门禁出错的真相、下一轮该生成什么 |
-| [START-HERE.md](../START-HERE.md) | 256 | **导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么 |
+| [START-HERE.md](../START-HERE.md) | 277 | **导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么 |
 | [WORK-DISCIPLINE.md](WORK-DISCIPLINE.md) | 810 | **动手前必读**。13 条编号纪律 + 13 个专题（四-B~四-M）；§八 核真与编排六条（聚焦证据边界） |
 | [PROJECT-DECISIONS.md](PROJECT-DECISIONS.md) | 232 | **用户拍板的产品 / 流程决策记录**（AI 不得自行改判；遇到取舍先读这里） |
 | [PARAMETER-MAP.md](PARAMETER-MAP.md) | 216 | 每个参数是否跟随预设；当前 29 工厂 / 13 预设同源，26 为历史口径 |
@@ -47,6 +49,7 @@
 | 发版 | [RELEASE-SAFETY.md](RELEASE-SAFETY.md) | 162 | 0.9.70，未核对 |
 | 接手这个项目 | [SKILL-neovide-cursor-plugin-handoff.md](SKILL-neovide-cursor-plugin-handoff.md) | 166 | 0.9.98 |
 | 离线编译打包插件（通用技巧） | [SKILL-jetbrains-plugin-offline-build.md](SKILL-jetbrains-plugin-offline-build.md) | 148 | 未核对 |
+| **插件离线打包（W5 新入口）** | [BUILDING.md](BUILDING.md) | 187 | 2026-12-03 |
 | 查历史 bug | [BUG-LOG.md](BUG-LOG.md) | 1620 | 2026-11-04（§BUG-016 末尾有「结论汇总」；过程记录保留） |
 | **2026-11-03 全天排查与决策材料** | [archive/decisions/DECISION-REPORT-2026-11-03.md](archive/decisions/DECISION-REPORT-2026-11-03.md) | 249 | 看文末「2026-11-04 更正」：已装 0.9.131、B 撤回、C 保留、A 暂缓 |
 | **Step C 交付（已验收）** | [archive/reports/STEP-C-FIX-REPORT-2026-11-04.md](archive/reports/STEP-C-FIX-REPORT-2026-11-04.md) | 328 | 2026-11-04：撤回 55ms 下限，真跨行前缘 0 ms |
@@ -88,6 +91,7 @@
 - [ARCHITECTURE.md](ARCHITECTURE.md) — 当前架构（2026-12-02 核真）
 - [AUTHORITY.md](AUTHORITY.md) — 文档权威模型（AUTHORITY）
 - [BUG-LOG.md](BUG-LOG.md) — Bug 记录（按发现顺序，含已被推翻的错误结论）
+- [BUILDING.md](BUILDING.md) — 离线打包（BUILDING）
 - [CHANGE-CONTRACT.md](CHANGE-CONTRACT.md) — 变更契约（AI 与人类执行会话共用）
 - [COLOR-STATE-DECISIONS.md](COLOR-STATE-DECISIONS.md) — 颜色与帧率：状态理清与决策
 - [COMPATIBILITY.md](COMPATIBILITY.md) — 适用范围调研：哪些 IDE、哪些版本、哪些操作系统
@@ -186,6 +190,7 @@
 
 | 日期 | 目录 | 完整 | 状态 | 一句话结论 |
 |---|---|---|---|---|
+| 2026-12-03 | [2026-12-03-workspace-w5](sessions/2026-12-03-workspace-w5/) | `P+R` | 已交付待验收 | W5无底包源码打包、21项工具回归与干净clone构建已验证，日常入口补遗已交付 |
 | 2026-12-02 | [2026-12-02-workspace-w2](sessions/2026-12-02-workspace-w2/) | `P+R` | 已交付待验收 | W2 手动只读开工预检已交付；最终独立自检547通过，产品全量FAILED2如实保留 |
 | 2026-12-02 | [2026-12-02-workspace-w1](sessions/2026-12-02-workspace-w1/) | `P+R` | 已交付待验收 | W1 注释与当前地图已交付；56 文件分级核查、28 个 Java 仅注释、109 class 全字节等价；全量 FAILED 2 个既有计时探针；Java 独审 PASS，文档两轮问题修正，末段由主决策核实未做第三轮独审 |
 | 2026-12-02 | [2026-12-02-workspace-w0](sessions/2026-12-02-workspace-w0/) | `P+R` | 已交付待验收 | W0 已完成并做第 1 轮定点修正：开工命令/协议/模板/状态收口 + 第一轮审查 1 HIGH/1 MEDIUM/1 LOW 修正；最终独立复审 PASS 0 阻塞；全量门禁原日志 FAILED 2 个环境敏感探针（VSleep/VSleep2），本轮未重跑 |
