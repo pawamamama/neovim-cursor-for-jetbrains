@@ -11,6 +11,8 @@ section	label	paths	description	last_checked
 必读		docs/design/INTELLIJ-UI-RENDERING-RESEARCH-PLAN.md	**下一轮 UI 绘制瓶颈调查设计**（未执行）	-
 必读		docs/WORKFLOW.md	**每次干活的五步顺序**（开工含手动只读预检；bug 第一步 = 复现 + 证据）	-
 必读		docs/SESSION-PROTOCOL.md	**主决策 ↔ 执行 / 手工双会话**：单主决策编排、PROMPT / REPORT 模板、代理与技能分工	-
+必读		docs/sessions/2026-12-03-workspace-w5/PROMPT.md	**W5 进行中契约**：可移植打包与使用补遗；会话文档当前未跟踪，**未进生成 INDEX**	2026-12-03
+必读		docs/sessions/2026-12-03-workspace-w5/SESSION-STATUS.md	W5 会话状态（未跟踪，未进生成 INDEX；delivered ≠ accepted，本行不预写结果）	2026-12-03
 必读		docs/sessions/2026-11-05-doc-handoff/HANDOFF-TO-DECISION.md	**给决策会话的交接**：本轮改了什么、门禁出错的真相、下一轮该生成什么	-
 必读		START-HERE.md	**导航页**（不是状态真值）：门禁命令 / 地形 / 能做什么不能做什么	-
 必读		docs/WORK-DISCIPLINE.md	**动手前必读**。13 条编号纪律 + 13 个专题（四-B~四-M）；§八 核真与编排六条（聚焦证据边界）	-
@@ -30,6 +32,7 @@ section	label	paths	description	last_checked
 按任务查	发版	docs/RELEASE-SAFETY.md		0.9.70，未核对
 按任务查	接手这个项目	docs/SKILL-neovide-cursor-plugin-handoff.md		0.9.98
 按任务查	离线编译打包插件（通用技巧）	docs/SKILL-jetbrains-plugin-offline-build.md		未核对
+按任务查	**插件离线打包（W5 新入口）**	docs/BUILDING.md	W5 C writer 计划新增：构建接口/外部依赖唯一说明；**截至 2026-12-03 已落盘但未 tracked、未进生成 INDEX**，落盘前勿当可用文档	2026-12-03
 按任务查	查历史 bug	docs/BUG-LOG.md		2026-11-04（§BUG-016 末尾有「结论汇总」；过程记录保留）
 按任务查	**2026-11-03 全天排查与决策材料**	docs/archive/decisions/DECISION-REPORT-2026-11-03.md		看文末「2026-11-04 更正」：已装 0.9.131、B 撤回、C 保留、A 暂缓
 按任务查	**Step C 交付（已验收）**	docs/archive/reports/STEP-C-FIX-REPORT-2026-11-04.md		2026-11-04：撤回 55ms 下限，真跨行前缘 0 ms

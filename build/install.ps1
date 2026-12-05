@@ -57,6 +57,11 @@
 param(
     [Parameter(Mandatory = $true)][string]$Version,
     [string]$BaseJar = '',
+    # 可选：转发给 offline-build.ps1 的平台 jar 目录与 JDK 根。
+    # 留空时由 offline-build.ps1 按 NEOVIDE_IDEA_LIBS / IDEA_HOME/lib、
+    # JAVA_HOME / PATH 自行解析；这里只做透传，不写死本机路径。
+    [string]$Libs = '',
+    [string]$JdkHome = '',
     [switch]$KeepLog,
     # 只装不启动 IDEA。用户要求：「安装之后不用启动」——
     # 每次安装都强拉 IDE 会打断他手上的工作，也抢焦点。
@@ -233,11 +238,23 @@ if ($DryRun) {
 
 # ==================== 1. 编译打包 ====================
 Write-Host "`n========== 1/6 编译打包 =========="
-& pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'offline-build.ps1') `
-    -Version $Version -OutName $jarName -BaseJar $BaseJar
+# 每次安装使用新的独占输出目录：同版本重复安装不再撞「目标已存在」，
+# 也不删除 / 改名任何旧 jar。install 自身不新增公开 -Repo 参数，
+# 这里只把已解析的脚本树根显式转发给 offline-build。
+$installOutputDir = Join-Path $repo ('dist/install-' + [guid]::NewGuid().ToString('N'))
+$buildArgs = @(
+    '-NoProfile', '-ExecutionPolicy', 'Bypass',
+    '-File', (Join-Path $PSScriptRoot 'offline-build.ps1'),
+    '-Repo', $repo,
+    '-Version', $Version, '-OutName', $jarName, '-BaseJar', $BaseJar,
+    '-OutputDirectory', $installOutputDir
+)
+if ($Libs) { $buildArgs += @('-Libs', $Libs) }
+if ($JdkHome) { $buildArgs += @('-JdkHome', $JdkHome) }
+& pwsh @buildArgs
 if ($LASTEXITCODE -ne 0) { throw "打包失败" }
 
-$newJar = Join-Path $repo "dist\$jarName"
+$newJar = Join-Path $installOutputDir $jarName
 if (-not (Test-Path $newJar)) { throw "产物不存在：$newJar" }
 
 # ==================== 2. 关闭 IDEA ====================

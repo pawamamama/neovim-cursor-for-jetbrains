@@ -14,6 +14,23 @@
 > **2026-12-02 W1 边界**：本轮只做注释与共享文档核真，**未安装、未 commit/push**。
 > 已装版本仍以本表实测为准；W1 注释不构成发布内容，也不代表观感验收。
 
+## 当前治理进度（2026-12-03：W4 收尾 / W5 已交付未验收）
+
+> 本节只是阶段指针，**不替代**下面的 P0 实测表；P0 表是 2026-12-02 的**历史快照**，
+> 本轮的 W4/W5 事实只在下面这张阶段表里更新，不改动 P0 表里的装机快照。
+> 工作树数、分支、HEAD 一律以命令实跑为准，不沿用旧数字。
+
+| 阶段 | 截至 2026-12-03 的事实 | 证据 / 边界 |
+|---|---|---|
+| W0–W2 | 已提交并 ff-only 集成 main；main 基线 `ffa841b` | `docs/sessions/2026-12-02-workspace-w2/REPORT.md` |
+| W3 | 主体演练已交付，严格 actual-index 全程字节不变未达；会话仍 `delivered` | `D:/deepseekwork/_wt-workspace-w0/docs/sessions/2026-12-03-workspace-w3/REPORT.md` |
+| W4 | 只读盘点 + 329 项逐项方案已交付；**候选与旧资料均未搬移、未删除，用户未 accepted**；但历史验证产物删除事故**仍保留、未逆转**（`oldDeletionIncidentReversed=false`）；`executedTrue=0`、`allHistoricalRequirementsMet=false` | `D:/deepseekwork/_wt-workspace-w0/.scratch/workspace-w4/run-20261203/finalization/itemized-closeout/FINAL-STATE.json`；6 份会话文档仍在 W0 树未跟踪 |
+| W5 | **已实现并验证交付，未 accepted**：新树 `D:/deepseekwork/_w5`，分支 `tooling/workspace-w5`，base `ffa841b`；最终构建脚本/测试在强化版 21 用例上 GREEN 21/0，原树与 650 tracked 干净 clone 均从源码打包成功，VBuildDecl 补测 9/0；产品全量仅一份 PASS1816/FAIL9（含计时与 VDocIndex 红，**不是全绿**）；**未 commit/push/merge、未安装** | `docs/sessions/2026-12-03-workspace-w5/REPORT.md`；`git -C D:/deepseekwork/_w5 rev-parse --abbrev-ref HEAD`；`git -C D:/deepseekwork/_w5 log -1 --format=%H` |
+
+工作树：2026-12-03 实测 **16 棵已注册**（旧 15 棵全部保留），复核
+`git -C D:/deepseekwork/_w5 worktree list | wc -l`。**16 只是当次采样，不是永久常量**，
+以后以命令实跑为准。下面状态表里的「worktree 12」是 2026-12-02 P0 历史快照，**不是现状**。
+
 ## 状态表
 
 | 项 | 值 | 来源 / 复核命令 |

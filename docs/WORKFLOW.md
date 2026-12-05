@@ -14,6 +14,22 @@
 
 ---
 
+## 先分清四种「跑」（用户最常混）
+
+| 说法 | 入口 | 证明什么 | 不证明什么 |
+|---|---|---|---|
+| 预检 | `tools/workspace-check.ps1` | 声明的契约 / 依赖 / 证据没有失败 | 产品行为、能打包、能安装 |
+| 测试 | `tools/settings-probe/build-v-probes.ps1` | 源码行为符合探针断言 | jar 能生成、IDE 里观感对 |
+| 打包 | `build/offline-build.ps1` | 能生成一个结构正确的 jar | 已安装、已发布、用户验收 |
+| 安装 | `build/install.ps1` | 插件写进了 IDE 插件目录 | 观感对、兼容所有平台 |
+
+四件事互不替代。打包与安装的唯一用法分别见 `docs/BUILDING.md` 与 `CLAUDE.md` §三；
+**只打包不安装**时不要调用 `install.ps1`。
+`-Repo` 只传给支持它的入口（预检 / 测试 / 打包）；`install.ps1` **没有** `-Repo` 参数，用
+`Join-Path $repo 'build/install.ps1'` 定位到当前树。
+
+---
+
 ## 开工前 30 秒（每次）
 
 0. **手动只读预检**（不是门禁；结果以当轮实际运行输出为准）：
@@ -130,7 +146,10 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
 ```
 
 - 只 stage 自己改的文件；`git status --porcelain` 逐个确认（陷阱 10）。
-- 需要安装时：先 `install.ps1 -Version <ver> -DryRun` 看备份/丢弃清单，再 `-NoStart`。
+- 需要安装时：先 `install.ps1 -Version '<x.y.z>' -DryRun` 看备份/丢弃清单，再 `-NoStart`。
+  `-Version` 只接受数字 `x.y.z`（不含 `v` / `beta`），占位符必须替换并加引号；`install.ps1` 没有 `-Repo`。
+  **打包与安装是两件事**：只要 jar 时用 `build/offline-build.ps1`，用法见 `docs/BUILDING.md`，
+  不要为了拿 jar 去跑安装。
 - 装完从 jar 内读 `<version>` 确认，不要用文件名。
 - 文档只改「该改的那一份」：状态数字看 `docs/STATE.md` 的实测快照与会话 sidecar，
   文档路径/行数看 `docs/INDEX.md`（由 `VDocIndex` 生成），待办改 `NEXT-STEPS`，
@@ -151,7 +170,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
 | 新设置项 / 新参数 | 1→2→3→4→5 | 照 §7.0 落点清单；六层全接 |
 | 只改探针 | 1→3→4→5 | 改断言方向要写理由 + 变异测试 |
 | 只改文档 | 1→2→5 | 数字跑命令；链接查断链；全量门禁可跳过（VDocCheck 除外） |
-| 打包发版 | 2→4→5 | 版本号从 jar 读；先 `-DryRun` |
+| 打包发版 | 2→4→5 | 版本号从 jar 读；先 `-DryRun`；只打包按 `docs/BUILDING.md`，不跑 install；版本参数只写数字 `x.y.z` 并加引号 |
 
 ---
 

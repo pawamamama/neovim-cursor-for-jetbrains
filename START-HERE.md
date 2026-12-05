@@ -1,11 +1,29 @@
 # 开发档案 —— 从这里开始
 
-> **版本：v0.9.168**（0.9.164 + detail-painted 遥测流 / 跨行对照取证 / 拉伸上限对齐上游 100 · 最后更新：2026-12-01）
+> **版本：v0.9.168**（0.9.164 + detail-painted 遥测流 / 跨行对照取证 / 拉伸上限对齐上游 100 · 最后更新：2026-12-03）
 >
 > **这一页是导航页，不是状态真值。** 版本 / 探针数 / 工作区 / main 状态一律看 `docs/STATE.md`（P0 实测）与 `CLAUDE.md` §二（门禁守卫）；P1 已落地。
 > 本页只保留 `VDocCheck` D-1/D-2 要求的版本号与探针数两行，其余数字不在此维护（防漂移）。
 >
 > 如果你是新会话，读完这一页就知道该干什么。
+
+---
+
+## 使用入口（先读这 12 行）
+
+你只需要对主会话说清四件事：
+
+1. **目标**：要改什么、要看到什么。
+2. **验收**：怎么算做好（哪个场景、哪条命令、什么观感）。
+3. **禁止**：这轮不能碰什么（安装 / 提交 / 改 Java / 联网 / 动配置……）。
+4. **是否安装**：只改文档、只打包、还是打完要装。
+
+PROMPT、文件白名单、子代理分工由主决策写；你只做最终验收（`accepted` 只能由你触发）。
+**预检 ≠ 测试 ≠ 打包 ≠ 安装**：预检是只读体检，测试是全量探针，打包只产 jar，安装才动 IDE。
+命令一律先用 `$repo = git rev-parse --show-toplevel` 定位当前树。`-Repo` 只传给支持它的入口
+（`workspace-check.ps1`、`build-v-probes.ps1`、`offline-build.ps1`）；`install.ps1` **没有** `-Repo` 参数，
+用 `Join-Path $repo 'build/install.ps1'` 定位。不要把 `main` 当成所有命令的默认目标。
+构建/打包的唯一用法见 [docs/BUILDING.md](docs/BUILDING.md)；阶段进度见桌面计划 §10，本页不抄表。
 
 ---
 
@@ -15,8 +33,9 @@
 光标移动时不是简单平移，而是四角各自挂阻尼弹簧、按运动方向分配不同时长，
 把矩形拉成平行四边形 —— 视觉上就是「拖尾」，不是叠加残影。
 
-**技术栈**：Java 21。日常用 `javac` 直接编译 + 手写 `plugin.xml`（快）；
-Gradle 也完整入库（`build.gradle.kts` / `gradlew` / `gradle/wrapper/`），需要平台构件时用它。**两条路径并存。**
+**技术栈**：Java 21。日常编译 / 打包走离线 `javac` + `jar`（`build/offline-build.ps1`，
+唯一用法见 `docs/BUILDING.md`）。Gradle 文件仍在库（`build.gradle.kts` / `gradlew` / `gradle/wrapper/`），
+但本地 IDE 路径、旧版本号和 wrapper 缓存都**未验证** —— 只作备用方向，不是可用路径。
 
 **规模**（2026-12-02 实测，`wc -l` 口径）：
 ```
@@ -244,14 +263,15 @@ matchAnimPreset 比较          13 个（与上面同源）
 ## 8. 常用命令
 
 ```powershell
-# 编译
-$libs='D:\deepseekwork\_idea-anim\idea-libs'
-$cp=(Get-ChildItem -LiteralPath $libs -Filter '*.jar' | ForEach-Object { $_.FullName }) -join ';'
-Get-ChildItem -Recurse -File -Filter *.java 'src\main\java' | ForEach-Object { $_.FullName } | Set-Content build\v2-probe\srcs.txt
-javac --release 21 -nowarn -g -encoding UTF-8 -classpath $cp -d build\v2-probe\classes "@build\v2-probe\srcs.txt"
+# 0) 先解析当前树根；下面的命令都指向这棵树，不写死主库
+$repo = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) { throw '当前目录不在 Git 工作树中' }
+$repo = $repo.Trim()
 
-# 打包 + 安装（先跟用户确认）
-# 2026-10-28 起：清空之前备份个人配置、装完全量还原（一个字段都不丢）
-# 只看清单不动手：加 -DryRun
-pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version <本次版本> -NoStart
+# 全量门禁（唯一权威测试入口；看最后一行 RESULT，不要手写 javac 代替）
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/settings-probe/build-v-probes.ps1') -Repo $repo
+
+# 只打包 / 安装是另外两件事，唯一用法见 docs/BUILDING.md 与 CLAUDE.md §三。
+# 安装示例：install.ps1 没有 -Repo；-Version 必须是数字 x.y.z，占位符必须替换并加引号。
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/install.ps1') -Version '<x.y.z>' -NoStart
 ```

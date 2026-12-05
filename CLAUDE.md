@@ -1,7 +1,7 @@
 # CLAUDE.md —— 接手这份工作前先读
 
 > 写给一个**全新会话的 Claude**：读完这一份就能直接干活，不需要再问任何人。
-> 生成时间：2026-10-25 深夜 · 最后校订：2026-11-04（增执行摘要与工作流入口）· 提交号见 `git log -1`（**不写死 hash**：写死必然下一次提交就过期）
+> 生成时间：2026-10-25 深夜 · 最后校订：2026-12-03（W5 打包用法与 Gradle 边界）· 提交号见 `git log -1`（**不写死 hash**：写死必然下一次提交就过期）
 
 ---
 
@@ -32,18 +32,25 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/settings-p
 # 2) D0：核心配置必须零 diff
 git -C $repo diff --exit-code HEAD -- src/main/java/com/github/yyyolo7a79/neovidecursor/core/NeovideConfig.java
 
-# 3) 打包安装（先 -DryRun 看备份/丢弃清单，再真装）
-pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/install.ps1') -Version <版本> -DryRun
-pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/install.ps1') -Version <版本> -NoStart
+# 3) 只打包不安装（唯一用法见 docs/BUILDING.md；先 -DryRun 看计划，再实打）
+#    无底包源码模式默认，-FromScratch 可显式声明；显式 -BaseJar 只给安装脚本的 legacy overlay
+#    占位符必须替换并加引号；-Version 只接受数字 x.y.z（不含 v / beta）
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/offline-build.ps1') `
+  -Repo $repo -Version '<x.y.z>' -OutName 'neovide-cursor-<x.y.z>.jar' `
+  -Libs '<平台jar目录>' -JdkHome '<JDK21+目录>' -FromScratch `
+  -OutputDirectory "<尚不存在的绝对新目录>" -DryRun
 
-# 4) 只打包不安装
-pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/offline-build.ps1') -Version <版本> -OutName neovide-cursor-<版本>.jar -BaseJar <底包.jar>
+# 4) 安装（是另一件事：会写 IDE 插件目录并处理用户配置；先 -DryRun 看清单，再真装）
+#    install.ps1 没有 -Repo 参数；占位符必须替换并加引号，-Version 只接受数字 x.y.z
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/install.ps1') -Version '<x.y.z>' -DryRun
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/install.ps1') -Version '<x.y.z>' -NoStart
 ```
 
 **先只执行第 0 条**解析当前 Git 根；之后只运行当轮授权的具体命令组。
-`<版本>`、`<底包.jar>`、`<版本>` 是必须填入的模板，不是可直接执行的值。
+`<x.y.z>`、`<平台jar目录>`、`<JDK21+目录>`、`<尚不存在的绝对新目录>` 是必须替换的模板，不是可直接执行的值。
 **禁止整块粘贴执行**：第 3、4 条是打包 / 安装示例，默认未授权；在任务树 / worktree 里也不要退回主库。
-`-Repo` 必须指向当前工作树根：漏传会默认编译主库，得到假绿。
+`-Repo` 只传给支持它的入口（预检 / 全量门禁 / 打包）；`install.ps1` 没有 `-Repo`。
+全量门禁与打包的 `-Repo` 必须指向当前工作树根：漏传会默认编译主库，得到假绿。
 
 0b 是**手动只读预检**，只在当轮授权时运行：它默认离线、不跑全量、不加锁、不联网、不读用户配置；
 exit 0 只表示声明的契约 / 依赖 / 证据没有失败（可能有 WARN），exit 1 表示这些声明不满足，
@@ -54,8 +61,12 @@ exit 0 只表示声明的契约 / 依赖 / 证据没有失败（可能有 WARN�
 - **没有 JUnit**：探针就是测试；`build-v-probes.ps1` 是唯一入口，**不能只跑一个探针**
   （脚本没有选择参数，全部注册探针一起跑）。
 - 编译细节（裸 javac / 平台 classpath）见 §三。
-- Gradle 虽在库，但 `gradle.properties` 仍写 `pluginVersion=0.4.3` / `platformVersion=2025.2.1`，
-  与现状不符且未验证可跑 —— **日常用第 0–2 条；打包 / 安装按当轮授权，先 `-DryRun`**。
+- **Gradle 是未验证备用，不是日常路径**：`build.gradle.kts` 的本地 IDE 路径、
+  `gradle.properties` 的 `pluginVersion=0.4.3` / `platformVersion=2025.2.1`、wrapper 缓存
+  都未验证；本轮**不改 Gradle、不下载、不宣称可用**。
+- 打包 / 安装边界：**只打包**用 `build/offline-build.ps1`（唯一用法见 `docs/BUILDING.md`，
+  先 `-DryRun`）；**安装**才用 `build/install.ps1`，先 `-DryRun` 看清单。
+  预检 ≠ 测试 ≠ 打包 ≠ 安装，四件事不要互相替代。
 
 ## 五步工作流
 
@@ -144,9 +155,9 @@ do not hold back on token usage.
 ```
 项目根目录   D:\deepseekwork\neovim-cursor-pr
 语言         Java 21
-构建         **两条路径并存**：① 日常用 javac 直接编译 + 手写 plugin.xml（快）
-             ② Gradle 也完整入库（build.gradle.kts / settings.gradle.kts /
-                gradlew / gradle/wrapper/），IDE 集成或需要平台构件时用它
+构建         **离线 javac + jar 为主**：`build/offline-build.ps1`，唯一用法见 `docs/BUILDING.md`
+             Gradle 文件仍在库（build.gradle.kts / settings.gradle.kts / gradlew / gradle/wrapper/），
+             但本地 IDE 路径、旧版本与 wrapper 缓存均未验证 —— **只作未验证备用，不是可用路径**
 仓库         https://github.com/pawamamama/neovim-cursor-for-jetbrains
 分支         main（2026-10-27 起；此前长期在 fix/f7-override-read）
 ```
@@ -302,9 +313,20 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools/settings-p
 
 ## 打包安装
 
+**只打包不安装**（不碰 IDE 插件目录）：用 `build/offline-build.ps1`，
+唯一用法与外部依赖见 `docs/BUILDING.md`。下面这条是**安装**，不是打包测试。
+
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File build\install.ps1 -Version <本次版本> -NoStart
+# install.ps1 没有 -Repo；-Version 只接受数字 x.y.z，占位符必须替换并加引号
+$repo = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repo)) { throw '当前目录不在 Git 工作树中' }
+$repo = $repo.Trim()
+pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'build/install.ps1') -Version '<x.y.z>' -NoStart
 ```
+
+按 W5 修正设计，install 的**编译段**会为每次安装生成唯一 `dist/install-<唯一ID>/` 并从该目录取新 jar，
+不覆盖旧产物；备份 / 关闭 IDE / dropFields / 还原 / 目标 jar 流程不变。
+该设计是否落地以 W5 REPORT 与最终 verification 为准，本文不宣称已安装成功。
 
 **⚠️ 这个脚本每次都会清空用户配置**（用户 0.9.70 明确要求的行为）。
 所以「改了设置重启就没了」不是 bug，是安装脚本清空。
